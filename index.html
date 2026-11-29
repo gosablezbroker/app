@@ -821,14 +821,16 @@ function show(id,fixed){
             if(w&&w.style.display==="none")return"";
             return el.value.trim();
           });
+          // Se espera la respuesta del servidor: solo se muestra "enviado" si el siniestro quedó registrado.
+          // Si falla (sin señal, archivos pesados, etc.) se avisa y el cliente puede volver a intentar.
+          const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),120000);
+          let resp=null;
           try{
-            // El envío del mail (al cliente, con copia a consultas@gosalbez.com.ar), los archivos
-            // adjuntos y el registro en la planilla los hace el Apps Script del lado del servidor.
-            // mode:"no-cors" significa que nunca sabremos acá si salió bien o mal, por eso mostramos
-            // igual la confirmación y dejamos los botones de respaldo (email/WhatsApp) por si el mail
-            // automático no llegara (los adjuntos en ese caso hay que reenviarlos a mano).
-            fetch(CFG.sheetsUrl,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({sheet:s.sheetName,receipt:rcpt,row,clientMail,subject,bodyText,files,idToken})}).catch(()=>{});
-          }catch(e){}
+            const rr=await fetch(CFG.sheetsUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},signal:ctl.signal,body:JSON.stringify({sheet:s.sheetName,receipt:rcpt,row,clientMail,subject,bodyText,files,idToken})});
+            resp=await rr.json();
+          }catch(e){resp=null}
+          clearTimeout(tm);
+          if(!resp||resp.ok===false||resp.sheet===false)throw new Error("No pudimos registrar el envío. Revisá tu conexión y tocá Enviar de nuevo (si tenés archivos pesados, probá con menos fotos).");
         }
         // Éxito: se reemplaza todo el panel (formulario incluido) por únicamente el mensaje
         // de confirmación y un botón para volver al menú principal.
