@@ -1794,7 +1794,7 @@ function uaFecha(v){
 function uaFmt(d){ return d ? d.toLocaleDateString("es-AR") + (d.getHours() || d.getMinutes() ? " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0") : "") : ""; }
 async function renderUsuApp(forzar){
   $("btnUaRef").onclick = () => renderUsuApp(true);
-  $("btnUaNuevo").onclick = clienteNuevo;
+  $("btnUaNuevo").onclick = () => clienteNuevo();
   if(forzar || !ua.cargado){
     $("uaBody").innerHTML = `<div class="loading">Cargando…</div>`;
     try{
