@@ -2121,8 +2121,15 @@ function openFicha(row){
       let ins = "";
       if(insp && insp["Fecha inspeccion"]) ins += `<div class="detailRow"><div class="lbl">Propuesta del cliente</div><div class="val"><b>${esc(insp["Fecha inspeccion"])}</b> · ${esc(insp.Lugar || "")}${insp.Localidad ? ", " + esc(insp.Localidad) : ""}</div></div>`;
       else if(est === "Inspección pendiente") ins += `<p style="margin:0 0 8px;font-size:.9rem">Ya se le pidió al cliente. Está esperando que elija fecha y lugar.</p>`;
-      ins += `<button class="btn sm" id="fcInsp">${est === "Inspección pendiente" ? "Reenviar pedido de inspección" : "Solicitar inspección"}</button>`;
-      html += card(2, "Inspección del vehículo", "Le llega un mail al asegurado para que elija fecha, lugar y localidad desde la app.", ins);
+      ins += `<button class="btn sm" id="fcInsp">${est === "Inspección pendiente" ? "Reenviar pedido de inspección" : "Pedir que la coordine el cliente"}</button>
+        <div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px"><b style="font-size:.9rem">O coordinarla yo</b><p class="muted" style="margin:2px 0 8px;font-size:.82rem">Cargá día, hora y lugar: se guarda y el cliente recibe un mail con los datos (con copia a siniestros@).</p>
+        <div class="fw"><label>Fecha *</label><input id="icFecha" type="date" value="${insp && /^\d{2}\/\d{2}\/\d{4}/.test(insp["Fecha inspeccion"] || "") ? String(insp["Fecha inspeccion"]).slice(6, 10) + "-" + String(insp["Fecha inspeccion"]).slice(3, 5) + "-" + String(insp["Fecha inspeccion"]).slice(0, 2) : ""}"></div>
+        <div class="fw"><label>Hora <small class="muted">(opcional)</small></label><input id="icHora" type="time"></div>
+        <div class="fw"><label>Lugar (dirección) *</label><input id="icLugar" type="text" value="${esc(insp ? insp.Lugar || "" : "")}"></div>
+        <div class="fw"><label>Localidad *</label><input id="icLoc" type="text" value="${esc(insp ? insp.Localidad || "" : "")}"></div>
+        <div class="fw"><label>Aviso para el cliente <small class="muted">(opcional)</small></label><input id="icNota" type="text" placeholder="Ej: llevar cédula verde y DNI"></div>
+        <button class="btn sm pri" id="fcCoord">${insp && insp["Fecha inspeccion"] ? "Actualizar y avisar al cliente" : "Guardar y avisar al cliente"}</button></div>`;
+      html += card(2, "Inspección del vehículo", "Pedile al cliente que elija fecha y lugar desde la app, o coordinala vos y avisale.", ins);
       let rc = "";
       if(rec) rc += `<div style="margin-bottom:8px;font-size:.9rem">Reclamo iniciado el ${esc(rec.Fecha || "")}. Estado: <select id="fcRecEst">${RECST.concat(RECST.includes(rec.Estado) ? [] : [rec.Estado]).map(e => `<option${e === rec.Estado ? " selected" : ""}>${esc(e)}</option>`).join("")}</select></div>`;
       rc += `<button class="btn sm" id="fcHab">${hab ? "Reenviar instructivo" : "Habilitar y enviar instructivo"}</button>`;
@@ -2151,6 +2158,18 @@ function openFicha(row){
         if(r.ok){ row.Estado = "Inspección pendiente"; renderTable(); pintar(); $("fcMsg").innerHTML = r.mail ? `<div class="ok">Listo: mail enviado a ${esc(r.enviadoA || "el asegurado")}.</div>` : `<div class="err">${esc(r.aviso || "No se pudo enviar el mail.")}</div>`; }
         else { err(r.error || "No se pudo solicitar la inspección."); bi.disabled = false; } }
       catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); bi.disabled = false; }
+    };
+    const bc = $("fcCoord");
+    if(bc) bc.onclick = async () => {
+      const fecha = $("icFecha").value, hora = $("icHora").value, lugar = $("icLugar").value.trim(), loc = $("icLoc").value.trim(), nota = $("icNota").value.trim();
+      if(!fecha){ err("Elegí la fecha."); return; }
+      if(!lugar || !loc){ err("Completá el lugar y la localidad."); return; }
+      if(!confirm(`¿Guardar la inspección para el ${fecha.split("-").reverse().join("/")}${hora ? " a las " + hora : ""} y avisarle al cliente por mail?`)) return;
+      bc.disabled = true; bc.textContent = "Enviando…";
+      try{ const r = await apiPost({action:"admin_inspeccion_coordinar", key:KEY, tramite:t, fecha, hora, lugar, localidad:loc, nota});
+        if(r.ok){ hubInsp[t] = Object.assign({}, hubInsp[t] || {}, {Tramite:t, "Fecha inspeccion": r.inspeccion.fecha, Lugar: r.inspeccion.lugar, Localidad: r.inspeccion.localidad}); if(!String(row.Estado || "") || row.Estado === "Recibido") row.Estado = "Inspección pendiente"; renderTable(); pintar(); $("fcMsg").innerHTML = r.mail ? `<div class="ok">Listo: inspección guardada y mail enviado a ${esc(r.enviadoA || "el asegurado")}.</div>` : `<div class="err">${esc(r.aviso || "Quedó guardada, pero no se pudo enviar el mail.")}</div>`; }
+        else { err(r.error || "No se pudo guardar la inspección."); bc.disabled = false; bc.textContent = "Guardar y avisar al cliente"; } }
+      catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); bc.disabled = false; bc.textContent = "Guardar y avisar al cliente"; }
     };
     const bh = $("fcHab");
     if(bh) bh.onclick = async () => {
