@@ -952,8 +952,9 @@ async function cargarEndosos(box,tab){
    ${pols.length?`<div class="fw"><label>Completar con una de mis pólizas</label><select id="enPol"><option value="">Elegir…</option>${pols.map((p,i)=>`<option value="${i}">${escH(p.compania)} · ${escH(p.poliza)}${p.bien?" · "+escH(p.bien):""}</option>`).join("")}</select></div>`:""}
    <div class="fw"><label>Número de póliza *</label><input id="enNro" type="text" inputmode="numeric"></div>
    <div id="enPago">
-     <div class="fw"><label>Marca de la tarjeta *</label><select id="enMarca"><option value="">Elegir…</option>${END_MARCAS.map(m=>`<option>${m}</option>`).join("")}</select></div>
-     <div class="fw"><label>Número de tarjeta de crédito * <small style="color:var(--mut)">(solo números)</small></label><input id="enTarj" type="text" inputmode="numeric" autocomplete="off" maxlength="19" placeholder="Sin espacios ni guiones"></div>
+     <div class="fw"><label>Medio de pago *</label><select id="enMedio"><option value="T">Tarjeta de crédito</option><option value="C">CBU (débito en cuenta)</option></select></div>
+     <div class="fw" id="enMarcaW"><label>Marca de la tarjeta *</label><select id="enMarca"><option value="">Elegir…</option>${END_MARCAS.map(m=>`<option>${m}</option>`).join("")}</select></div>
+     <div class="fw"><label id="enTarjL">Número de tarjeta de crédito * <small style="color:var(--mut)">(solo números)</small></label><input id="enTarj" type="text" inputmode="numeric" autocomplete="off" maxlength="22" placeholder="Sin espacios ni guiones"></div>
    </div>
    <div id="enDatos">
      <div class="fw"><label>Sección *</label><select id="enSec"><option value="">Elegir…</option>${END_SECCIONES.map(m=>`<option>${m}</option>`).join("")}</select></div>
@@ -968,6 +969,7 @@ async function cargarEndosos(box,tab){
    </div><div id="enMis" style="display:none">${lista}</div>`;
   const pintaTab=t=>{$("enNuevo").style.display=t==="n"?"":"none";$("enMis").style.display=t==="m"?"":"none";box.querySelectorAll(".enTab").forEach(b=>{const on=b.dataset.et===t;b.style.background=on?"var(--ac)":"transparent";b.style.color=on?"#fff":"var(--tx)"})};
   box.querySelectorAll(".enTab").forEach(b=>b.onclick=()=>pintaTab(b.dataset.et));pintaTab(tab||"n");
+  $("enMedio").onchange=()=>{const c=$("enMedio").value==="C";$("enMarcaW").style.display=c?"none":"";$("enTarjL").innerHTML=c?'CBU * <small style="color:var(--mut)">(22 números)</small>':'Número de tarjeta de crédito * <small style="color:var(--mut)">(solo números)</small>';$("enTarj").value="";$("enTarj").maxLength=c?22:19};
   const tipo=$("enTipo");
   const ajusta=()=>{
     const t=tipo.value,pago=t==="Cambio de forma de pago";
@@ -994,8 +996,12 @@ async function cargarEndosos(box,tab){
     if(!fecha){say("Indicá la fecha.");return}
     if(fecha<hoyL()){say("La fecha no puede ser anterior a hoy.");return}
     if(pago){
-      if(!$("enMarca").value){say("Elegí la marca de la tarjeta.");return}
-      if(!/^\d{13,19}$/.test($("enTarj").value)){say("Revisá el número de tarjeta: solo números, entre 13 y 19 dígitos.");return}
+      if($("enMedio").value==="C"){
+        if(!/^\d{22}$/.test($("enTarj").value)){say("Revisá el CBU: son 22 números, sin espacios ni guiones.");return}
+      }else{
+        if(!$("enMarca").value){say("Elegí la marca de la tarjeta.");return}
+        if(!/^\d{13,19}$/.test($("enTarj").value)){say("Revisá el número de tarjeta: solo números, entre 13 y 19 dígitos.");return}
+      }
     }else{
       if(!$("enSec").value){say("Elegí la sección.");return}
       if(/auto/i.test($("enSec").value)&&!$("enPat").value.trim()){say("Indicá la patente.");return}
@@ -1007,7 +1013,7 @@ async function cargarEndosos(box,tab){
     b.disabled=true;b.textContent="Enviando…";say("");
     try{
       const files=[];for(const f of fs)files.push({name:f.name,type:/^image\//.test(f.type)?"image/jpeg":f.type,data:await archivoB64(f)});
-      const j=await misFetch("endoso_crear",{tipo:t,poliza:nro,seccion:pago?"":$("enSec").value,patente:pago?"":$("enPat").value.trim(),asegurado:pago?"":$("enAseg").value.trim(),fecha,tarjeta:pago?$("enTarj").value:"",marca:pago?$("enMarca").value:"",detalle:t==="Otro endoso"?$("enDet").value.trim():"",files});
+      const j=await misFetch("endoso_crear",{tipo:t,poliza:nro,seccion:pago?"":$("enSec").value,patente:pago?"":$("enPat").value.trim(),asegurado:pago?"":$("enAseg").value.trim(),fecha,tarjeta:pago?$("enTarj").value:"",marca:pago?($("enMedio").value==="C"?"CBU":$("enMarca").value):"",detalle:t==="Otro endoso"?$("enDet").value.trim():"",files});
       if(!j.ok||!j.tramite)throw new Error(j.error||"Todavía no está habilitado el envío. Probá más tarde.");
       box.innerHTML=`<div style="background:rgba(26,155,91,.1);border:1px solid #1a9b5b;border-radius:12px;padding:16px"><b>¡Recibimos tu pedido!</b><div style="font-size:1.4rem;font-weight:800;margin:8px 0;letter-spacing:.5px">${escH(j.tramite)}</div><div style="font-size:.9rem">Este es tu <b>número de gestión</b>.${j.mail?" Te mandamos un mail con el detalle.":""} Podés seguir el estado desde acá.</div></div><div class="btns" style="margin-top:14px"><button type="button" class="btn" id="enOtro">Ver mis pedidos</button></div>`;
       $("enOtro").onclick=()=>cargarEndosos(box,"m");
