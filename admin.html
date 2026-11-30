@@ -439,7 +439,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div id="ipBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewUsuApp" class="hide">
-        <div class="panelTitle"><h2>Usuarios registrados por la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaSin">Sin confirmar el mail</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
+        <div class="panelTitle"><h2>Usuarios registrados por la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaLink">Enlaces directos</button> <button class="btn sm" id="btnUaSin">Sin confirmar el mail</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
         <div id="uaBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewEstudios" class="hide">
@@ -1796,6 +1796,7 @@ async function renderUsuApp(forzar){
   $("btnUaRef").onclick = () => renderUsuApp(true);
   $("btnUaNuevo").onclick = () => clienteNuevo();
   $("btnUaSin").onclick = () => sinConfirmar();
+  $("btnUaLink").onclick = () => enlacesDirectos();
   if(forzar || !ua.cargado){
     $("uaBody").innerHTML = `<div class="loading">Cargando…</div>`;
     try{
@@ -1829,6 +1830,31 @@ function pintarUsuApp(){
   const qi = $("uaQ");
   qi.oninput = () => { ua.q = qi.value; const pos = qi.selectionStart; pintarUsuApp(); const n = $("uaQ"); n.focus(); n.setSelectionRange(pos, pos); };
   $("uaBody").querySelectorAll("[data-ua]").forEach(tr => tr.onclick = () => abrirFichaUsuario(tr.dataset.ua));
+}
+const LINKS_APP = [["cred","Descargar credencial"],["auto","Denunciar siniestro automotor"],["hog","Denunciar siniestro Hogar / Comercio"],["mispol","Mis pólizas"],["endosos","Endosos / bajas"],["altas","Mis cotizaciones y altas"],["mis","Mis siniestros"],["cotihogar","Cotizar seguro de Hogar"],["otras","Otras consultas"],["grua","Teléfonos de grúa / asistencia"]];
+function enlacesDirectos(email, nombre){
+  $("modalTitle").textContent = "Enlaces directos a la app";
+  $("printSub").textContent = "";
+  $("modalBody").innerHTML = `<p class="muted" style="margin:0 0 12px">Elegí a qué pantalla de la app querés llevar al cliente. Cuando toque el enlace, ingresa y cae directo ahí (si no está conectado, primero le pide su mail y contraseña).</p>
+    <div class="fw"><label>Pantalla</label><select id="elIr">${LINKS_APP.map(l => `<option value="${l[0]}">${esc(l[1])}</option>`).join("")}</select></div>
+    <div class="fw"><label>Enlace</label><div style="display:flex;gap:8px"><input id="elUrl" type="text" readonly style="flex:1"><button class="btn sm" id="elCopy">Copiar</button></div></div>
+    <div class="fw"><label>Mail del cliente</label><input id="elMail" type="email" placeholder="cliente@mail.com" value="${esc(email || "")}"></div>
+    <div class="fw"><label>Mensaje <small class="muted">(opcional)</small></label><textarea id="elMsj" rows="2" placeholder="Ej: Entrá acá para descargar tu credencial"></textarea></div>
+    <div id="elMsg"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="elSend">Enviar por mail (con copia a mí)</button><a class="btn" id="elWa" target="_blank" rel="noopener">Compartir por WhatsApp</a></div>`;
+  const base = "https://app.gosalbez.com.ar/?ir=";
+  const pinta = () => { const u = base + $("elIr").value; $("elUrl").value = u; $("elWa").href = "https://wa.me/?text=" + encodeURIComponent(($("elMsj").value.trim() ? $("elMsj").value.trim() + "\n" : "") + u); };
+  $("elIr").onchange = pinta; $("elMsj").oninput = pinta; pinta();
+  $("elCopy").onclick = async () => { try{ await navigator.clipboard.writeText($("elUrl").value); $("elMsg").innerHTML = `<div class="ok">Enlace copiado.</div>`; }catch(e){ $("elUrl").select(); $("elMsg").innerHTML = `<div class="ok">Seleccionado: copialo con Ctrl+C.</div>`; } };
+  $("elSend").onclick = async () => {
+    const m = $("elMail").value.trim().toLowerCase(), b = $("elSend");
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){ $("elMsg").innerHTML = `<div class="err">Escribí un mail válido.</div>`; return; }
+    b.disabled = true; b.textContent = "Enviando…";
+    const r = await apiPost({action:"admin_enviar_link", key:KEY, email:m, ir:$("elIr").value, mensaje:$("elMsj").value.trim(), nombre:nombre || ""}).catch(() => ({ok:false, error:"No se pudo conectar."}));
+    b.disabled = false; b.textContent = "Enviar por mail (con copia a mí)";
+    $("elMsg").innerHTML = r.ok ? `<div class="ok">Listo: mail enviado a ${esc(m)}.</div>` : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`;
+  };
+  $("modalOverlay").classList.remove("hide");
 }
 async function sinConfirmar(){
   $("modalTitle").textContent = "Registrados sin confirmar el mail";
@@ -1928,11 +1954,12 @@ function abrirFichaUsuario(email){
   }).join("")}</tbody></table></div>` : '<p class="muted">Todavía no le cargaste pólizas. Hacelo desde “Mis pólizas (clientes)”.</p>';
   const sinHtml = sins.length ? `<div class="tblwrap"><table><thead><tr><th>Trámite</th><th>Fecha</th><th>Patente</th><th>Estado</th><th></th></tr></thead><tbody>${sins.map(r => `<tr><td><b>${esc(r.Tramite)}</b></td><td>${esc(uaFmt(uaFecha(r.Fecha)).split(" ")[0] || r.Fecha || "")}</td><td>${esc(r.Patente || "")}</td><td><span class="chip" style="cursor:default">${esc(r.Estado || "Recibido")}</span></td><td><button class="btn sm" data-ua-sin="${esc(r.Tramite)}">Gestionar</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">No cargó siniestros.</p>';
   const movHtml = ev.length ? `<div style="max-height:360px;overflow:auto">${ev.map(e => `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--bd);font-size:.9rem"><span class="muted" style="flex:none;width:118px;font-size:.8rem">${esc(uaFmt(e.d))}</span><span class="chip" style="cursor:default;flex:none;align-self:flex-start;font-size:.72rem">${esc(e.tipo)}</span><span style="flex:1;min-width:0">${esc(e.txt)}</span></div>`).join("")}</div>` : '<p class="muted">Todavía no hay movimientos.</p>';
-  $("modalBody").innerHTML = `<div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(u.Nombre || "Sin nombre")}</b><br><span class="muted">${esc(email)}${u.Proveedor ? " · ingresa con " + esc(u.Proveedor) : ""}${u.Estado ? " · " + esc(u.Estado) : ""}</span>${/google/i.test(u.Proveedor || "") ? "" : ` <button class="btn sm" id="uaClave" style="margin-left:8px">Cambiar contraseña</button>`}</div>
+  $("modalBody").innerHTML = `<div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(u.Nombre || "Sin nombre")}</b><br><span class="muted">${esc(email)}${u.Proveedor ? " · ingresa con " + esc(u.Proveedor) : ""}${u.Estado ? " · " + esc(u.Estado) : ""}</span>${/google/i.test(u.Proveedor || "") ? "" : ` <button class="btn sm" id="uaClave" style="margin-left:8px">Cambiar contraseña</button>`} <button class="btn sm" id="uaLink" style="margin-left:8px">Enviar enlace directo</button></div>
     <div id="uaMsg"></div>
     ${card("Cuentas vinculadas (familia / empresa)", vincHtml)}
     ${card(`Pólizas que le cargamos (${pols.length})`, polHtml)}${card(`Siniestros que cargó (${sins.length})`, sinHtml)}${card(`Movimientos (${ev.length})`, movHtml)}`;
   if($("uaClave")) $("uaClave").onclick = () => clienteNuevo(email);
+  $("uaLink").onclick = () => enlacesDirectos(email, u.Nombre || "");
   const vqRecargar = async () => { const g = await apiPost({action:"admin_grupos_list", key:KEY}).catch(() => ({ok:false})); if(g.ok) ua.grupos = g.rows || []; abrirFichaUsuario(email); };
   $("vqAdd").onclick = async () => {
     const m = $("vqMail").value.trim().toLowerCase(), b = $("vqAdd");

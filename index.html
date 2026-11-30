@@ -1335,7 +1335,9 @@ function authFailed(j){
 let DEEP=null;
 try{
   const q=new URLSearchParams(location.search);
-  if(q.get("ir")&&(q.get("siniestro")||q.get("ir")==="mispolizas"||q.get("ir")==="endosos"||q.get("ir")==="altas")){DEEP={t:q.get("siniestro")||"",ir:q.get("ir")};try{sessionStorage.setItem("gz_deep",JSON.stringify(DEEP))}catch(e){}}
+  const IR_ALIAS={mispolizas:"mispol",polizas:"mispol",siniestros:"mis",credencial:"cred",denunciar:"auto",hogar:"hog"};
+  const IRK=(q.get("ir")||"").toLowerCase(),IRID=IR_ALIAS[IRK]||IRK;
+  if(IRK&&(q.get("siniestro")||(typeof S!=="undefined"&&S.some(x=>x.id===IRID)))){DEEP={t:q.get("siniestro")||"",ir:q.get("siniestro")?IRK:IRID};try{sessionStorage.setItem("gz_deep",JSON.stringify(DEEP))}catch(e){}}
   else{try{const g=sessionStorage.getItem("gz_deep");if(g)DEEP=JSON.parse(g)}catch(e){}}
 }catch(e){}
 let PRE=null;
@@ -1349,6 +1351,7 @@ async function irDirecto(){
   const d=DEEP;DEEP=null;
   try{sessionStorage.removeItem("gz_deep")}catch(e){}
   try{history.replaceState(null,"",location.pathname)}catch(e){}
+  if(!d.t&&S.some(x=>x.id===d.ir)){try{show(d.ir);irAlPanel()}catch(e){}return}
   if(d.ir==="mispolizas"){try{show("mispol");irAlPanel()}catch(e){}return}
   if(d.ir==="endosos"){try{show("endosos");irAlPanel()}catch(e){}return}
   if(d.ir==="altas"){try{show("altas");irAlPanel()}catch(e){}return}
