@@ -1846,7 +1846,10 @@ function clienteNuevo(){
     if(pass.length < 8){ $("cnMsg").innerHTML = `<div class="err">La contraseña tiene que tener al menos 8 caracteres.</div>`; return; }
     b.disabled = true; b.textContent = "Creando…";
     const r = await apiPost({action:"admin_cliente_alta", key:KEY, email:mail, nombre:$("cnNom").value.trim(), password:pass, enviar:$("cnEnv").checked}).catch(e => ({ok:false, error:"No se pudo conectar."}));
-    if(r.ok){
+    if(r.ok && r.existente){
+      $("cnMsg").innerHTML = r.reset ? `<div class="ok">Ese mail <b>ya tenía una cuenta</b> en la app (seguramente la creó el cliente y no confirmó su mail, por eso no figuraba en la lista). Le enviamos el mail de Google para que <b>elija su propia contraseña</b>; al hacerlo queda confirmado y ya puede ingresar. Tu contraseña provisoria no se aplicó.</div>` : `<div class="err">Ese mail ya tenía una cuenta y no pudimos enviarle el enlace para elegir contraseña. Que toque «Olvidé mi contraseña» en la pantalla de ingreso.</div>`;
+      b.style.display = "none";
+    }else if(r.ok){
       $("cnMsg").innerHTML = `<div class="ok">Listo. Acceso creado para ${esc(mail)}.${$("cnEnv").checked ? (r.mail ? " Le enviamos el mail con los datos." : " No se pudo enviar el mail: pasale vos los datos.") : ""}${r.verificacion === false ? " <b>Ojo:</b> no pudimos mandarle el mail de confirmación; al ingresar puede pedir «Reenviar»." : " También le llega un mail de Google para confirmar su dirección (que toque el enlace)."}<br>Contraseña provisoria: <b>${esc(pass)}</b></div>`;
       b.style.display = "none"; ua.cargado = false;
     }else{
