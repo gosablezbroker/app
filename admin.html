@@ -659,6 +659,11 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
             <span class="muted" style="margin-left:8px">Trae la póliza y el certificado Mercosur directo de Swiss Medical.</span>
           </div>
           <div id="docRows"></div>
+          <div id="docEnvio" style="margin-top:14px;padding:14px;border:1px solid var(--bd);border-radius:14px;background:var(--tint)">
+            <b>Enviar copias al asegurado</b>
+            <p class="muted" style="margin:4px 0 10px;font-size:.85rem">Le mandamos un mail con la póliza y la credencial adjuntas (las que estén cargadas arriba) y el aviso de que puede gestionar todo desde la app. Vos recibís copia.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="docMail" type="email" placeholder="mail del asegurado" style="flex:1 1 240px"><button class="btn pri" id="docEnviar">Enviar póliza y credencial</button></div>
+          </div>
         </div>
 
         <div style="margin-top:28px;padding-top:18px;border-top:1px solid var(--bd)">
@@ -2235,6 +2240,21 @@ async function loadDocs(){
 }
 function renderDocs(){
   const pat = normPat($("v_Patente").value), pol = $("v_Poliza").value.trim();
+  if(!$("docMail").value.trim()) $("docMail").value = $("v_Email").value.trim();
+  $("docEnviar").onclick = async () => {
+    const mail = $("docMail").value.trim(), b = $("docEnviar");
+    $("docMsg").innerHTML = "";
+    if(!pat){ $("docMsg").innerHTML = `<div class="err">Falta la patente.</div>`; return; }
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ $("docMsg").innerHTML = `<div class="err">Escribí un mail válido del asegurado.</div>`; return; }
+    if(!vehDocs.some(x => String(x.poliza||"").trim() === pol)){ $("docMsg").innerHTML = `<div class="err">Primero cargá la póliza o la credencial en PDF.</div>`; return; }
+    if(!confirm("¿Enviar la póliza y la credencial a " + mail + "?")) return;
+    b.disabled = true; b.textContent = "Enviando…";
+    try{
+      const r = await apiPost({action:"admin_docs_enviar", key:KEY, patente:pat, poliza:pol, email:mail, asegurado:$("v_Asegurado").value.trim(), compania:$("v_Compania").value.trim()});
+      $("docMsg").innerHTML = r.ok ? `<div class="ok">Listo, enviamos ${esc(r.enviados.join(" y "))} a ${esc(mail)}.</div>` : `<div class="err">${esc(r.error || "No se pudo enviar el mail.")}</div>`;
+    }catch(e){ $("docMsg").innerHTML = `<div class="err">No se pudo conectar. Probá de nuevo.</div>`; }
+    b.disabled = false; b.textContent = "Enviar póliza y credencial";
+  };
   if(!pat){
     $("docRows").innerHTML = `<p class="muted">Cargá primero la patente para poder adjuntar los PDF.</p>`;
     return;
