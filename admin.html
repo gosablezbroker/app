@@ -1780,7 +1780,7 @@ async function renderInspPend(){
 }
 
 // ---- Gestión con App clientes: usuarios registrados, sus pólizas, siniestros y movimientos ----
-const ua = {cargado:false, usuarios:[], pol:[], sin:[], rec:[], insp:[], cons:[], cot:[], q:""};
+const ua = {cargado:false, grupos:[], usuarios:[], pol:[], sin:[], rec:[], insp:[], cons:[], cot:[], q:""};
 function uaFecha(v){
   if(!v) return null;
   if(v instanceof Date) return v;
@@ -1800,7 +1800,8 @@ async function renderUsuApp(forzar){
     $("uaBody").innerHTML = `<div class="loading">Cargando…</div>`;
     try{
       const L = sh => apiGet({action:"admin_list", key:KEY, sheet:sh}).then(r => r.ok ? (r.rows || []) : []).catch(() => []);
-      const [u, a, s1, r1, i1, c1, c2] = await Promise.all([L("Usuarios"), apiPost({action:"admin_cliente_polizas_list", key:KEY}), L("Mis siniestros"), L("Reclamos terceros"), L("Inspecciones"), L("Otras consultas"), L("Cotizacion Hogar")]);
+      const [u, a, s1, r1, i1, c1, c2, gr] = await Promise.all([L("Usuarios"), apiPost({action:"admin_cliente_polizas_list", key:KEY}), L("Mis siniestros"), L("Reclamos terceros"), L("Inspecciones"), L("Otras consultas"), L("Cotizacion Hogar"), apiPost({action:"admin_grupos_list", key:KEY}).catch(() => ({ok:false}))]);
+      ua.grupos = gr && gr.ok ? (gr.rows || []) : [];
       ua.usuarios = u.filter(x => x.Email);
       ua.pol = a.ok ? (a.rows || []) : [];
       ua.sin = s1; ua.rec = r1; ua.insp = i1; ua.cons = c1; ua.cot = c2;
@@ -1916,6 +1917,11 @@ function abrirFichaUsuario(email){
   const card = (t, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin-bottom:14px;background:var(--card)"><b style="font-size:1rem">${t}</b><div style="margin-top:8px">${inner}</div></div>`;
   $("modalTitle").textContent = u.Nombre || email;
   $("printSub").textContent = "Usuario de la app: " + email;
+  const gids = new Set(ua.grupos.filter(g => g.email === email).map(g => g.grupo));
+  const miembros = ua.grupos.filter(g => gids.has(g.grupo) && g.email !== email);
+  const vincHtml = `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Los mails vinculados ven <b>todas las pólizas y gestiones</b> de este grupo y pueden hacer trámites. Cada uno ingresa con su propio mail y contraseña.</p>
+    ${miembros.length ? miembros.map(m => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bd)"><span>${esc(m.email)}</span><button class="btn sm" data-vq="${esc(m.email)}">Quitar</button></div>`).join("") : '<p class="muted" style="margin:0 0 8px">Todavía no tiene cuentas vinculadas.</p>'}
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="vqMail" type="email" placeholder="mail a vincular" style="flex:1;min-width:200px"><button class="btn sm pri" id="vqAdd">Vincular</button></div><div id="vqMsg"></div>`;
   const polHtml = pols.length ? `<div class="tblwrap"><table><thead><tr><th>Compañía</th><th>Póliza</th><th>Ramo</th><th>Bien</th><th>Vigencia</th><th>PDF</th></tr></thead><tbody>${pols.map(p => {
     const ds = allDocs.filter(d => String(d.poliza || "").trim() === String(p.Poliza).trim() && normPat(d.patente) === normPat(p.DocKey));
     return `<tr><td>${esc(p.Compania)}</td><td><b>${esc(p.Poliza)}</b></td><td>${esc(p.Ramo)}</td><td style="white-space:normal">${esc(p.Bien)}</td><td>${esc(p.Inicio)} → ${esc(p.Fin)}</td><td>${["Poliza","Credencial"].map(tp => `${tp === "Poliza" ? "Póliza" : "Credencial"}: ${ds.some(d => d.tipo === tp) ? "✔" : "—"}`).join("<br>")}</td></tr>`;
@@ -1924,8 +1930,23 @@ function abrirFichaUsuario(email){
   const movHtml = ev.length ? `<div style="max-height:360px;overflow:auto">${ev.map(e => `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--bd);font-size:.9rem"><span class="muted" style="flex:none;width:118px;font-size:.8rem">${esc(uaFmt(e.d))}</span><span class="chip" style="cursor:default;flex:none;align-self:flex-start;font-size:.72rem">${esc(e.tipo)}</span><span style="flex:1;min-width:0">${esc(e.txt)}</span></div>`).join("")}</div>` : '<p class="muted">Todavía no hay movimientos.</p>';
   $("modalBody").innerHTML = `<div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(u.Nombre || "Sin nombre")}</b><br><span class="muted">${esc(email)}${u.Proveedor ? " · ingresa con " + esc(u.Proveedor) : ""}${u.Estado ? " · " + esc(u.Estado) : ""}</span>${/google/i.test(u.Proveedor || "") ? "" : ` <button class="btn sm" id="uaClave" style="margin-left:8px">Cambiar contraseña</button>`}</div>
     <div id="uaMsg"></div>
+    ${card("Cuentas vinculadas (familia / empresa)", vincHtml)}
     ${card(`Pólizas que le cargamos (${pols.length})`, polHtml)}${card(`Siniestros que cargó (${sins.length})`, sinHtml)}${card(`Movimientos (${ev.length})`, movHtml)}`;
   if($("uaClave")) $("uaClave").onclick = () => clienteNuevo(email);
+  const vqRecargar = async () => { const g = await apiPost({action:"admin_grupos_list", key:KEY}).catch(() => ({ok:false})); if(g.ok) ua.grupos = g.rows || []; abrirFichaUsuario(email); };
+  $("vqAdd").onclick = async () => {
+    const m = $("vqMail").value.trim().toLowerCase(), b = $("vqAdd");
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){ $("vqMsg").innerHTML = `<div class="err">Escribí un mail válido.</div>`; return; }
+    b.disabled = true; b.textContent = "…";
+    const r = await apiPost({action:"admin_grupo_agregar", key:KEY, email, vincular:m}).catch(() => ({ok:false, error:"No se pudo conectar."}));
+    if(r.ok) vqRecargar(); else { b.disabled = false; b.textContent = "Vincular"; $("vqMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo vincular.")}</div>`; }
+  };
+  $("modalBody").querySelectorAll("[data-vq]").forEach(b => b.onclick = async () => {
+    if(!confirm("¿Quitar " + b.dataset.vq + " de este grupo? Dejará de ver las pólizas y gestiones del resto.")) return;
+    b.disabled = true;
+    const r = await apiPost({action:"admin_grupo_quitar", key:KEY, email:b.dataset.vq}).catch(() => ({ok:false}));
+    if(r.ok) vqRecargar(); else { b.disabled = false; $("vqMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo quitar.")}</div>`; }
+  });
   $("modalBody").querySelectorAll("[data-ua-sin]").forEach(b => b.onclick = () => {
     const row = ua.sin.find(r => String(r.Tramite) === b.dataset.uaSin); if(!row) return;
     hubRec = {}; ua.rec.forEach(x => hubRec[String(x.Tramite)] = x); hubInsp = {}; ua.insp.forEach(x => hubInsp[String(x.Tramite)] = x);
