@@ -439,7 +439,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div id="ipBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewUsuApp" class="hide">
-        <div class="panelTitle"><h2>Usuarios registrados por la app</h2><button class="btn sm" id="btnUaRef">Actualizar</button></div>
+        <div class="panelTitle"><h2>Usuarios registrados por la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
         <div id="uaBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewEstudios" class="hide">
@@ -1794,6 +1794,7 @@ function uaFecha(v){
 function uaFmt(d){ return d ? d.toLocaleDateString("es-AR") + (d.getHours() || d.getMinutes() ? " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0") : "") : ""; }
 async function renderUsuApp(forzar){
   $("btnUaRef").onclick = () => renderUsuApp(true);
+  $("btnUaNuevo").onclick = clienteNuevo;
   if(forzar || !ua.cargado){
     $("uaBody").innerHTML = `<div class="loading">Cargando…</div>`;
     try{
@@ -1826,6 +1827,33 @@ function pintarUsuApp(){
   const qi = $("uaQ");
   qi.oninput = () => { ua.q = qi.value; const pos = qi.selectionStart; pintarUsuApp(); const n = $("uaQ"); n.focus(); n.setSelectionRange(pos, pos); };
   $("uaBody").querySelectorAll("[data-ua]").forEach(tr => tr.onclick = () => abrirFichaUsuario(tr.dataset.ua));
+}
+function clienteNuevo(){
+  $("modalTitle").textContent = "Nuevo cliente en la app";
+  $("printSub").textContent = "";
+  $("modalBody").innerHTML = `<p class="muted" style="margin:0 0 12px">Creás el acceso del cliente con una contraseña provisoria. Ingresa a app.gosalbez.com.ar con su mail y esa clave. Le recomendamos cambiarla desde «Olvidé mi contraseña».</p>
+    <div class="fw"><label>Nombre y apellido</label><input id="cnNom" type="text"></div>
+    <div class="fw"><label>Mail del cliente *</label><input id="cnMail" type="email" placeholder="cliente@mail.com"></div>
+    <div class="fw"><label>Contraseña provisoria * <small class="muted">(mínimo 8 caracteres)</small></label><div style="display:flex;gap:8px"><input id="cnPass" type="text" style="flex:1" autocomplete="off"><button type="button" class="btn sm" id="cnGen">Generar</button></div></div>
+    <div style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:.92rem"><input type="checkbox" id="cnEnv" checked style="width:auto;flex:none"><span onclick="document.getElementById('cnEnv').click()" style="cursor:pointer">Enviarle por mail el usuario y la contraseña (con copia a mí)</span></div>
+    <div id="cnMsg"></div><button class="btn" id="cnOk" style="background:var(--ac);color:#fff">Crear acceso</button>`;
+  const gen = () => { const c = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; const r = crypto.getRandomValues(new Uint32Array(10)); return Array.from(r, n => c[n % c.length]).join(""); };
+  $("cnGen").onclick = () => { $("cnPass").value = gen(); };
+  $("cnPass").value = gen();
+  $("cnOk").onclick = async () => {
+    const mail = $("cnMail").value.trim(), pass = $("cnPass").value, b = $("cnOk");
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ $("cnMsg").innerHTML = `<div class="err">Escribí un mail válido.</div>`; return; }
+    if(pass.length < 8){ $("cnMsg").innerHTML = `<div class="err">La contraseña tiene que tener al menos 8 caracteres.</div>`; return; }
+    b.disabled = true; b.textContent = "Creando…";
+    const r = await apiPost({action:"admin_cliente_alta", key:KEY, email:mail, nombre:$("cnNom").value.trim(), password:pass, enviar:$("cnEnv").checked}).catch(e => ({ok:false, error:"No se pudo conectar."}));
+    if(r.ok){
+      $("cnMsg").innerHTML = `<div class="ok">Listo. Acceso creado para ${esc(mail)}.${$("cnEnv").checked ? (r.mail ? " Le enviamos el mail con los datos." : " No se pudo enviar el mail: pasale vos los datos.") : ""}${r.verificacion === false ? " <b>Ojo:</b> no pudimos mandarle el mail de confirmación; al ingresar puede pedir «Reenviar»." : " También le llega un mail de Google para confirmar su dirección (que toque el enlace)."}<br>Contraseña provisoria: <b>${esc(pass)}</b></div>`;
+      b.style.display = "none"; ua.cargado = false;
+    }else{
+      $("cnMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo crear el acceso.")}</div>`; b.disabled = false; b.textContent = "Crear acceso";
+    }
+  };
+  $("modalOverlay").classList.remove("hide");
 }
 function abrirFichaUsuario(email){
   const u = ua.usuarios.find(x => uaMail(x.Email) === email) || {Email:email};
