@@ -439,7 +439,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div id="ipBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewUsuApp" class="hide">
-        <div class="panelTitle"><h2>Usuarios registrados por la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
+        <div class="panelTitle"><h2>Usuarios registrados por la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaSin">Sin confirmar el mail</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
         <div id="uaBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewEstudios" class="hide">
@@ -1795,6 +1795,7 @@ function uaFmt(d){ return d ? d.toLocaleDateString("es-AR") + (d.getHours() || d
 async function renderUsuApp(forzar){
   $("btnUaRef").onclick = () => renderUsuApp(true);
   $("btnUaNuevo").onclick = () => clienteNuevo();
+  $("btnUaSin").onclick = () => sinConfirmar();
   if(forzar || !ua.cargado){
     $("uaBody").innerHTML = `<div class="loading">Cargando…</div>`;
     try{
@@ -1827,6 +1828,24 @@ function pintarUsuApp(){
   const qi = $("uaQ");
   qi.oninput = () => { ua.q = qi.value; const pos = qi.selectionStart; pintarUsuApp(); const n = $("uaQ"); n.focus(); n.setSelectionRange(pos, pos); };
   $("uaBody").querySelectorAll("[data-ua]").forEach(tr => tr.onclick = () => abrirFichaUsuario(tr.dataset.ua));
+}
+async function sinConfirmar(){
+  $("modalTitle").textContent = "Registrados sin confirmar el mail";
+  $("printSub").textContent = "";
+  $("modalBody").innerHTML = `<div class="loading">Consultando…</div>`;
+  $("modalOverlay").classList.remove("hide");
+  const r = await apiPost({action:"admin_sin_validar", key:KEY}).catch(() => ({ok:false, error:"No se pudo conectar."}));
+  if(!r.ok){ $("modalBody").innerHTML = `<div class="err">${esc(r.error || "No se pudo consultar.")}</div>`; return; }
+  const L = r.usuarios || [];
+  const fe = v => { const d = uaFecha(v); return d ? d.toLocaleDateString("es-AR") + " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0") : "—"; };
+  $("modalBody").innerHTML = `<p class="muted" style="margin:0 0 10px">Se registraron pero todavía no tocaron el enlace del mail de confirmación; por eso no pueden ingresar ni figuran en la lista de usuarios. Total de cuentas: ${r.total}. Sin confirmar: <b>${L.length}</b>.</p>` + (L.length ? `<div class="tblwrap"><table><thead><tr><th>Mail</th><th>Nombre</th><th>Se registró</th><th></th></tr></thead><tbody>${L.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(u.nombre || "—")}</td><td>${esc(fe(u.creado))}</td><td style="white-space:nowrap"><button class="btn sm" data-val="${esc(u.email)}">Confirmar a mano</button> <button class="btn sm" data-cla="${esc(u.email)}">Darle contraseña</button></td></tr>`).join("")}</tbody></table></div><div id="svMsg"></div><p class="muted" style="font-size:.82rem">«Confirmar a mano» deja la cuenta habilitada sin que toque el enlace (usalo si el mail le cayó en spam). «Darle contraseña» le pone una provisoria y la confirma.</p>` : `<p class="muted">No hay nadie pendiente de confirmar.</p>`);
+  $("modalBody").querySelectorAll("[data-val]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "…";
+    const x = await apiPost({action:"admin_validar_mail", key:KEY, email:b.dataset.val}).catch(() => ({ok:false, error:"No se pudo conectar."}));
+    if(x.ok){ b.closest("tr").remove(); $("svMsg").innerHTML = `<div class="ok">Listo: ${esc(b.dataset.val)} ya puede ingresar.</div>`; ua.cargado = false; }
+    else { b.disabled = false; b.textContent = "Confirmar a mano"; $("svMsg").innerHTML = `<div class="err">${esc(x.error || "No se pudo.")}</div>`; }
+  });
+  $("modalBody").querySelectorAll("[data-cla]").forEach(b => b.onclick = () => clienteNuevo(b.dataset.cla));
 }
 function clienteNuevo(emailFijo){
   const modoClave = !!emailFijo;
