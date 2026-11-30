@@ -1657,13 +1657,17 @@ function mostrarLinkAlta(t, link, mailOk, mail){
   $("lkCopy").onclick = async () => { try{ await navigator.clipboard.writeText(link); $("lkMsg").innerHTML = `<div class="ok">Link copiado.</div>`; }catch(e){ $("lkInp").select(); $("lkMsg").innerHTML = `<div class="muted">Seleccionado: copialo con Ctrl+C.</div>`; } };
   $("modalOverlay").classList.remove("hide");
 }
+// Datos sensibles (CBU / tarjeta): se muestran enmascarados y se ven completos solo al tocar "Ver completo".
+function secVal(v){ v = String(v || "").replace(/\D/g, ""); return v ? {sec: v} : ""; }
+function fv(v){ return v && typeof v === "object" && v.sec ? `<span data-secnum="${esc(v.sec)}" data-ver="0">•••• ${esc(v.sec.slice(-4))}</span> <a href="#" data-secver="1" style="font-weight:normal;font-size:.85em">Ver completo</a>` : esc(v); }
+document.addEventListener("click", e => { const l = e.target.closest && e.target.closest("[data-secver]"); if(!l) return; e.preventDefault(); const sp = l.previousElementSibling; const open = sp.dataset.ver === "1"; sp.textContent = open ? "•••• " + sp.dataset.secnum.slice(-4) : sp.dataset.secnum; sp.dataset.ver = open ? "0" : "1"; l.textContent = open ? "Ver completo" : "Ocultar"; });
 function abrirAlta(t){
   const x = alt.rows.find(r => r.tramite === t); if(!x) return;
   const link = alt.base + x.token;
   const docs = sinDocs.filter(d => String(d.tramite) === t);
   const filas = [["Tipo", x.tipo], ["Compañía", x.compania], ["Vigencia", x.desde ? x.desde + " al " + x.hasta : ""], ["Cobertura", x.cobertura], ["Suma asegurada", x.suma ? "$ " + x.suma : ""], ["Costo mensual", "$ " + x.costo], ["Mensaje", x.nota], ["Mail del envío", x.emailEnvio]];
-  const dat = [["Tomador", x.nombre], ["DNI / CUIT", x.documento], ["Domicilio", x.domicilio ? x.domicilio + ", " + x.localidad : ""], ["Provincia", x.provincia], ["Celular", x.celular], ["Mail", x.email], ["CBU / Tarjeta", x.pago], ["Vehículo", x.marcaModelo], ["Año", x.anio], ["Patente", x.patente], ["Motor", x.motor], ["Chasis", x.chasis], ["Cláusula de no repetición", x.nrRazon ? x.nrRazon + " — CUIT " + x.nrCuit : ""], ["Beneficiario", x.benRazon ? x.benRazon + " — CUIT " + x.benCuit : ""], ["Aceptada el", x.aceptada]].filter(f => f[1]);
-  const fl = a => a.filter(f => f[1]).map(f => `<div><span class="muted">${esc(f[0])}:</span> <b>${esc(f[1])}</b></div>`).join("");
+  const dat = [["Tomador", x.nombre], ["DNI / CUIT", x.documento], ["Domicilio", x.domicilio ? x.domicilio + ", " + x.localidad : ""], ["Provincia", x.provincia], ["Celular", x.celular], ["Mail", x.email], ["CBU / Tarjeta", secVal(x.pago)], ["Vehículo", x.marcaModelo], ["Año", x.anio], ["Patente", x.patente], ["Motor", x.motor], ["Chasis", x.chasis], ["Cláusula de no repetición", x.nrRazon ? x.nrRazon + " — CUIT " + x.nrCuit : ""], ["Beneficiario", x.benRazon ? x.benRazon + " — CUIT " + x.benCuit : ""], ["Aceptada el", x.aceptada]].filter(f => f[1]);
+  const fl = a => a.filter(f => f[1]).map(f => `<div><span class="muted">${esc(f[0])}:</span> <b>${fv(f[1])}</b></div>`).join("");
   $("modalTitle").textContent = "Trámite " + t; $("printSub").textContent = x.tipo;
   $("modalBody").innerHTML = `<div style="line-height:1.75;font-size:.94rem;margin-bottom:12px">${fl(filas)}</div>
     <div style="margin-bottom:12px"><b>Cotización adjunta</b><div style="margin-top:4px">${docs.map(d => `<div><a href="#" data-aldoc="${esc(d.id)}">${esc(d.archivo)}</a></div>`).join("") || '<span class="muted">Sin archivo.</span>'}</div></div>
@@ -1724,8 +1728,8 @@ function abrirEndoso(t){
   $("modalTitle").textContent = "Gestión " + t;
   $("printSub").textContent = x.tipo;
   const filas = [["Pedido", x.tipo], ["Cliente", (x.nombre || "—") + " · " + x.email], ["Póliza", x.poliza + (x.compania ? " · " + x.compania : "")], ["Sección", x.seccion], ["Patente", x.patente], ["Asegurado", x.asegurado],
-    [x.tipo === "Baja de póliza" ? "Fecha de baja" : x.tipo === "Cambio de forma de pago" ? "Desde el" : "Fecha del cambio", x.fechaPedida], [x.marca === "CBU" ? "Medio de pago" : "Marca de tarjeta", x.marca], [x.marca === "CBU" ? "CBU" : "Nº de tarjeta", x.tarjeta], ["Pedido el", x.fecha]].filter(f => f[1]);
-  $("modalBody").innerHTML = `<div style="line-height:1.75;font-size:.94rem;margin-bottom:12px">${filas.map(f => `<div><span class="muted">${esc(f[0])}:</span> <b>${esc(f[1])}</b></div>`).join("")}</div>
+    [x.tipo === "Baja de póliza" ? "Fecha de baja" : x.tipo === "Cambio de forma de pago" ? "Desde el" : "Fecha del cambio", x.fechaPedida], [x.marca === "CBU" ? "Medio de pago" : "Marca de tarjeta", x.marca], [x.marca === "CBU" ? "CBU" : "Nº de tarjeta", secVal(x.tarjeta)], ["Pedido el", x.fecha]].filter(f => f[1]);
+  $("modalBody").innerHTML = `<div style="line-height:1.75;font-size:.94rem;margin-bottom:12px">${filas.map(f => `<div><span class="muted">${esc(f[0])}:</span> <b>${fv(f[1])}</b></div>`).join("")}</div>
     ${x.detalle ? `<div style="background:var(--tint);border-radius:12px;padding:10px 14px;margin-bottom:12px;white-space:pre-wrap;font-size:.92rem"><b>Detalle del cliente:</b>\n${esc(x.detalle)}</div>` : ""}
     <div style="margin-bottom:12px"><b>Documentación (${docs.length})</b><div id="enDocs" style="margin-top:6px">${docs.map(d => `<div><a href="#" data-endoc="${esc(d.id)}">${esc(d.archivo)}</a></div>`).join("") || '<span class="muted">Sin archivos adjuntos.</span>'}</div></div>
     <div class="fw"><label>Estado</label><select id="enEst">${en.estados.map(e => `<option${e === x.estado ? " selected" : ""}>${esc(e)}</option>`).join("")}</select></div>
