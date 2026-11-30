@@ -1828,12 +1828,13 @@ function pintarUsuApp(){
   qi.oninput = () => { ua.q = qi.value; const pos = qi.selectionStart; pintarUsuApp(); const n = $("uaQ"); n.focus(); n.setSelectionRange(pos, pos); };
   $("uaBody").querySelectorAll("[data-ua]").forEach(tr => tr.onclick = () => abrirFichaUsuario(tr.dataset.ua));
 }
-function clienteNuevo(){
-  $("modalTitle").textContent = "Nuevo cliente en la app";
+function clienteNuevo(emailFijo){
+  const modoClave = !!emailFijo;
+  $("modalTitle").textContent = modoClave ? "Cambiar contraseña" : "Nuevo cliente en la app";
   $("printSub").textContent = "";
   $("modalBody").innerHTML = `<p class="muted" style="margin:0 0 12px">Creás el acceso del cliente con una contraseña provisoria. Ingresa a app.gosalbez.com.ar con su mail y esa clave. Le recomendamos cambiarla desde «Olvidé mi contraseña».</p>
-    <div class="fw"><label>Nombre y apellido</label><input id="cnNom" type="text"></div>
-    <div class="fw"><label>Mail del cliente *</label><input id="cnMail" type="email" placeholder="cliente@mail.com"></div>
+    ${modoClave ? "" : `<div class="fw"><label>Nombre y apellido</label><input id="cnNom" type="text"></div>`}
+    <div class="fw"><label>Mail del cliente *</label><input id="cnMail" type="email" placeholder="cliente@mail.com"${modoClave ? ` value="${esc(emailFijo)}" readonly` : ""}></div>
     <div class="fw"><label>Contraseña provisoria * <small class="muted">(mínimo 8 caracteres)</small></label><div style="display:flex;gap:8px"><input id="cnPass" type="text" style="flex:1" autocomplete="off"><button type="button" class="btn sm" id="cnGen">Generar</button></div></div>
     <div style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:.92rem"><input type="checkbox" id="cnEnv" checked style="width:auto;flex:none"><span onclick="document.getElementById('cnEnv').click()" style="cursor:pointer">Enviarle por mail el usuario y la contraseña (con copia a mí)</span></div>
     <div id="cnMsg"></div><button class="btn" id="cnOk" style="background:var(--ac);color:#fff">Crear acceso</button>`;
@@ -1845,15 +1846,18 @@ function clienteNuevo(){
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ $("cnMsg").innerHTML = `<div class="err">Escribí un mail válido.</div>`; return; }
     if(pass.length < 8){ $("cnMsg").innerHTML = `<div class="err">La contraseña tiene que tener al menos 8 caracteres.</div>`; return; }
     b.disabled = true; b.textContent = "Creando…";
-    const r = await apiPost({action:"admin_cliente_alta", key:KEY, email:mail, nombre:$("cnNom").value.trim(), password:pass, enviar:$("cnEnv").checked}).catch(e => ({ok:false, error:"No se pudo conectar."}));
+    const r = await apiPost({action: modoClave ? "admin_cliente_clave" : "admin_cliente_alta", key:KEY, email:mail, nombre: modoClave ? "" : $("cnNom").value.trim(), password:pass, enviar:$("cnEnv").checked}).catch(e => ({ok:false, error:"No se pudo conectar."}));
     if(r.ok && r.existente){
       $("cnMsg").innerHTML = r.reset ? `<div class="ok">Ese mail <b>ya tiene una cuenta</b> en la app. No sabemos quién la creó ni cuándo (puede haberse creado antes y, si el mail no se confirmó, no figura en la lista de usuarios). Le enviamos un mail para que <b>elija su propia contraseña</b>; al hacerlo queda confirmado y ya puede ingresar. Tu contraseña provisoria no se aplicó.<br><span class="muted">Si usa Yahoo, pedile que revise <b>Spam</b> o «No deseados»: estos mails suelen caer ahí.</span></div>` : `<div class="err">Ese mail ya tenía una cuenta y no pudimos enviarle el enlace para elegir contraseña. Que toque «Olvidé mi contraseña» en la pantalla de ingreso.</div>`;
       b.style.display = "none";
+    }else if(r.ok && r.admin || r.ok && modoClave){
+      $("cnMsg").innerHTML = `<div class="ok">Listo. ${modoClave || r.creado === false ? "Contraseña actualizada" : "Acceso creado"} para ${esc(mail)}; ya puede ingresar.${$("cnEnv").checked ? (r.mail ? " Le enviamos el mail con los datos." : " No se pudo enviar el mail: pasale vos los datos.") : ""}<br>Contraseña provisoria: <b>${esc(pass)}</b></div>`;
+      b.style.display = "none"; ua.cargado = false;
     }else if(r.ok){
       $("cnMsg").innerHTML = `<div class="ok">Listo. Acceso creado para ${esc(mail)}.${$("cnEnv").checked ? (r.mail ? " Le enviamos el mail con los datos." : " No se pudo enviar el mail: pasale vos los datos.") : ""}${r.verificacion === false ? " <b>Ojo:</b> no pudimos mandarle el mail de confirmación; al ingresar puede pedir «Reenviar»." : " También le llega un mail de Google para confirmar su dirección (que toque el enlace)."}<br>Contraseña provisoria: <b>${esc(pass)}</b></div>`;
       b.style.display = "none"; ua.cargado = false;
     }else{
-      $("cnMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo crear el acceso.")}</div>`; b.disabled = false; b.textContent = "Crear acceso";
+      $("cnMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo crear el acceso.")}${r.sinClave ? "<br>Pedime que te guíe para cargarla (son 5 minutos) o, mientras tanto, el cliente puede usar «Olvidé mi contraseña»." : ""}</div>`; b.disabled = false; b.textContent = "Crear acceso";
     }
   };
   $("modalOverlay").classList.remove("hide");
@@ -1899,9 +1903,10 @@ function abrirFichaUsuario(email){
   }).join("")}</tbody></table></div>` : '<p class="muted">Todavía no le cargaste pólizas. Hacelo desde “Mis pólizas (clientes)”.</p>';
   const sinHtml = sins.length ? `<div class="tblwrap"><table><thead><tr><th>Trámite</th><th>Fecha</th><th>Patente</th><th>Estado</th><th></th></tr></thead><tbody>${sins.map(r => `<tr><td><b>${esc(r.Tramite)}</b></td><td>${esc(uaFmt(uaFecha(r.Fecha)).split(" ")[0] || r.Fecha || "")}</td><td>${esc(r.Patente || "")}</td><td><span class="chip" style="cursor:default">${esc(r.Estado || "Recibido")}</span></td><td><button class="btn sm" data-ua-sin="${esc(r.Tramite)}">Gestionar</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">No cargó siniestros.</p>';
   const movHtml = ev.length ? `<div style="max-height:360px;overflow:auto">${ev.map(e => `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--bd);font-size:.9rem"><span class="muted" style="flex:none;width:118px;font-size:.8rem">${esc(uaFmt(e.d))}</span><span class="chip" style="cursor:default;flex:none;align-self:flex-start;font-size:.72rem">${esc(e.tipo)}</span><span style="flex:1;min-width:0">${esc(e.txt)}</span></div>`).join("")}</div>` : '<p class="muted">Todavía no hay movimientos.</p>';
-  $("modalBody").innerHTML = `<div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(u.Nombre || "Sin nombre")}</b><br><span class="muted">${esc(email)}${u.Proveedor ? " · ingresa con " + esc(u.Proveedor) : ""}${u.Estado ? " · " + esc(u.Estado) : ""}</span></div>
+  $("modalBody").innerHTML = `<div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(u.Nombre || "Sin nombre")}</b><br><span class="muted">${esc(email)}${u.Proveedor ? " · ingresa con " + esc(u.Proveedor) : ""}${u.Estado ? " · " + esc(u.Estado) : ""}</span>${/google/i.test(u.Proveedor || "") ? "" : ` <button class="btn sm" id="uaClave" style="margin-left:8px">Cambiar contraseña</button>`}</div>
     <div id="uaMsg"></div>
     ${card(`Pólizas que le cargamos (${pols.length})`, polHtml)}${card(`Siniestros que cargó (${sins.length})`, sinHtml)}${card(`Movimientos (${ev.length})`, movHtml)}`;
+  if($("uaClave")) $("uaClave").onclick = () => clienteNuevo(email);
   $("modalBody").querySelectorAll("[data-ua-sin]").forEach(b => b.onclick = () => {
     const row = ua.sin.find(r => String(r.Tramite) === b.dataset.uaSin); if(!row) return;
     hubRec = {}; ua.rec.forEach(x => hubRec[String(x.Tramite)] = x); hubInsp = {}; ua.insp.forEach(x => hubInsp[String(x.Tramite)] = x);
