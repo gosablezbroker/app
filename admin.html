@@ -333,6 +333,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="POL" data-tab="CAR:OTR">Otras compañías</button>
         <button class="tab" data-sec="CRE" data-tab="Vehiculos">Vehículos y credenciales</button>
         <button class="tab" data-sec="CRE" data-tab="SMG">Importar de SMG</button>
+        <button class="tab" data-sec="GAC" data-tab="Cobranza">Cobranza (detalle de pagos)</button>
         <button class="tab" data-sec="GAC" data-tab="UsuApp">Usuarios registrados por la app</button>
         <button class="tab" data-sec="GAC" data-tab="Usuarios">Lista de usuarios</button>
         <button class="tab" data-sec="GAC" data-tab="Portales">Accesos a portales</button>
@@ -437,6 +438,9 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
       <div id="viewInspPend" class="hide">
         <div class="panelTitle"><h2>Inspecciones pendientes</h2><button class="btn sm" id="btnIpRef">Actualizar</button></div>
         <div id="ipBody"><div class="loading">Cargando…</div></div>
+      </div>
+      <div id="viewCobranza" class="hide">
+        <div id="cbBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewUsuApp" class="hide">
         <div class="panelTitle"><h2>Usuarios registrados por la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaLink">Enlaces directos</button> <button class="btn sm" id="btnUaSin">Sin confirmar el mail</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
@@ -1364,10 +1368,10 @@ function selectTab(tab){
   $("viewSmg").classList.toggle("hide", tab !== "SMG");
   $("viewCar").classList.toggle("hide", !isCar);
   $("viewGalc").classList.toggle("hide", tab !== "GALC");
-  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas"};
-  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
+  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza"};
+  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
   $("viewList").classList.toggle("hide", tab === "SMG" || isSmgCia || isCar || tab === "GALC" || !!nuevas[tab]);
-  if(tab === "Portales") renderPortales(); else if(tab === "Alta") renderAlta(); else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
+  if(tab === "Portales") renderPortales(); else if(tab === "Alta") renderAlta(); else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
   $("polBusq").classList.add("hide");
   if(sec !== "POL") $("busqGlobal").value = "";
   aplicarBusq();
@@ -1383,7 +1387,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranza", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
@@ -1855,6 +1859,123 @@ function enlacesDirectos(email, nombre){
     $("elMsg").innerHTML = r.ok ? `<div class="ok">Listo: mail enviado a ${esc(m)}.</div>` : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`;
   };
   $("modalOverlay").classList.remove("hide");
+}
+
+// ---- Cobranza: detalle mensual de pagos (varias pólizas, ramos y titulares agrupadas para una misma empresa) ----
+const cb = {lista:null, actual:null, avisos:""};
+const CB_MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const CB_PAGO_DEF = "CUENTA SMG SEGUROS\nCuenta Corriente en $\nBanco Santander Río\nCta Cte: 000-21890-0\nCBU: 0720000720000002189004\nBeneficiario: SMG Compañía Argentina de Seguros S.A.\nCUIT: 30-50003196-0";
+const cbFmt = n => { n = Math.round((Number(n) || 0) * 100) / 100; return (n < 0 ? "-" : "") + "$ " + Math.abs(n).toLocaleString("es-AR", {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
+const cbPeriodo = p => { const t = String(p || ""), m = CB_MESES.findIndex(x => new RegExp(x, "i").test(t)), a = (t.match(/\d{4}/) || [])[0]; return m < 0 || !a ? null : {m, a: Number(a)}; };
+const cbPeriodoTxt = (m, a) => CB_MESES[m] + " " + a;
+async function cbCuotas(){ if(!datosModulo.cuotas){ try{ const q = await apiPost({action:"admin_cuotas_list", key:KEY}); datosModulo.cuotas = cuotasAgrupar(q.ok ? (q.rows || []) : []); }catch(e){ datosModulo.cuotas = {}; } } return datosModulo.cuotas; }
+async function renderCobranza(forzar){
+  if(cb.actual){ cbEditor(); return; }
+  const box = $("cbBody");
+  if(!cb.lista || forzar){ box.innerHTML = `<div class="loading">Cargando…</div>`; const r = await apiPost({action:"admin_cobranza_list", key:KEY}).catch(() => ({ok:false})); if(!r.ok){ box.innerHTML = `<div class="err">${esc(r.error || "No se pudo cargar.")}</div>`; return; } cb.lista = r.rows || []; }
+  box.innerHTML = `<div class="panelTitle"><h2>Cobranza · detalle de pagos</h2><span><button class="btn sm pri" id="cbNuevo">+ Nuevo detalle</button> <button class="btn sm" id="cbRef">Actualizar</button></span></div>
+    <p class="muted" style="margin:0 0 12px">Armá el detalle de lo que tiene que pagar una empresa o cliente: podés juntar pólizas de cualquier ramo y de distintos titulares. Después lo enviás por mail con nuestro diseño (con el PDF adjunto) y lo repetís cada mes.</p>
+    ${cb.avisos ? `<div class="ok">${esc(cb.avisos)}</div>` : ""}
+    ${cb.lista.length ? `<div class="tblwrap"><table><thead><tr><th>Detalle</th><th>Período</th><th>Pólizas</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${cb.lista.map(c => `<tr><td style="white-space:normal"><b>${esc(c.titulo)}</b><br><small class="muted">${esc(c.para || "sin destinatario")}</small></td><td>${esc(c.periodo)}</td><td>${c.lineas}</td><td><b>${esc(cbFmt(c.total))}</b></td><td>${c.estado === "Enviado" ? `<span class="pill" style="background:#e5f7ee;color:#16794a">Enviado ${esc(String(c.enviado || "").slice(0, 10))}</span>` : `<span class="pill">Borrador</span>`}</td><td style="white-space:nowrap"><button class="btn sm" data-cb-abrir="${esc(c.id)}">Abrir</button> <button class="btn sm" data-cb-dup="${esc(c.id)}">Repetir mes siguiente</button> <button class="btn sm" data-cb-del="${esc(c.id)}">Borrar</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Todavía no armaste ningún detalle.</p>`}`;
+  cb.avisos = "";
+  $("cbNuevo").onclick = () => cbNuevo(); $("cbRef").onclick = () => renderCobranza(true);
+  box.querySelectorAll("[data-cb-abrir]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await apiPost({action:"admin_cobranza_get", key:KEY, id:b.dataset.cbAbrir}).catch(() => ({ok:false})); if(!r.ok){ b.disabled = false; alert(r.error || "No se pudo abrir."); return; } cb.actual = r.item; renderCobranza(); });
+  box.querySelectorAll("[data-cb-dup]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "…"; const r = await apiPost({action:"admin_cobranza_get", key:KEY, id:b.dataset.cbDup}).catch(() => ({ok:false})); if(!r.ok){ b.disabled = false; alert(r.error || "No se pudo abrir."); return; } await cbSiguiente(r.item); renderCobranza(); });
+  box.querySelectorAll("[data-cb-del]").forEach(b => b.onclick = async () => { if(!confirm("¿Borrar este detalle? No se puede deshacer.")) return; b.disabled = true; const r = await apiPost({action:"admin_cobranza_borrar", key:KEY, id:b.dataset.cbDel}).catch(() => ({ok:false})); if(r.ok) renderCobranza(true); else { b.disabled = false; alert(r.error || "No se pudo borrar."); } });
+}
+function cbNuevo(){
+  const h = new Date();
+  cb.actual = {id:"", titulo:"", periodo:cbPeriodoTxt(h.getMonth(), h.getFullYear()), para:"", cc:"", datos:{grupos:[{nombre:"", lineas:[]}], pago:(function(){ try{ return localStorage.getItem("gz_cb_pago") || CB_PAGO_DEF; }catch(e){ return CB_PAGO_DEF; } })(), pie:"Enviar comprobante a seguros@gosalbezehijos.com.ar"}};
+  renderCobranza();
+}
+// Arma el detalle del mes siguiente: sube el número de cuota, actualiza el importe si el sistema ya tiene esa cuota y saca las pólizas que terminaron.
+async function cbSiguiente(it){
+  const cu = await cbCuotas(), p = cbPeriodo(it.periodo) || cbPeriodo(new Date().toLocaleString("es-AR", {month:"long", year:"numeric"})) || {m:new Date().getMonth(), a:new Date().getFullYear()};
+  let m = p.m + 1, a = p.a; if(m > 11){ m = 0; a++; }
+  const nuevoTxt = cbPeriodoTxt(m, a); let terminadas = 0, sinImporte = 0;
+  const grupos = (it.datos.grupos || []).map(g => ({nombre:g.nombre, lineas:(g.lineas || []).map(l => { const q = String(l.cuota || "").match(/(\d+)\s*de\s*(\d+)/i); if(!q) return Object.assign({}, l); const n = Number(q[1]), t = Number(q[2]); if(n >= t){ terminadas++; return null; } const nl = Object.assign({}, l, {cuota: (n + 1) + " de " + t}); const lista = cu[cuotaKey(l.cia, l.poliza)] || []; const c = lista.find(x => Number(x.Cuota) === n + 1); if(c && num(c.Importe) && (!l.endoso || Number(l.endoso) === 0)) nl.importe = num(c.Importe); else if(Number(l.importe) < 0 || (l.endoso && Number(l.endoso) !== 0)) sinImporte++; return nl; }).filter(Boolean)}));
+  let titulo = String(it.titulo || ""); CB_MESES.forEach(x => { titulo = titulo.replace(new RegExp(x, "ig"), CB_MESES[m].toUpperCase()); }); titulo = titulo.replace(/\b20\d{2}\b/g, String(a));
+  cb.actual = {id:"", titulo, periodo:nuevoTxt, para:it.para, cc:it.cc, datos:{grupos, pago:it.datos.pago || "", pie:it.datos.pie || ""}};
+  cb.avisos = "";
+  cb.aviso2 = `Preparé ${nuevoTxt} a partir de ${it.periodo}.` + (terminadas ? ` Se sacaron ${terminadas} pólizas cuyas cuotas ya terminaron.` : "") + (sinImporte ? ` Revisá ${sinImporte} línea(s) de bajas o correcciones.` : "") + " Revisá los importes antes de enviar.";
+}
+function cbTotales(){
+  const d = cb.actual.datos; let tot = 0;
+  d.grupos.forEach((g, gi) => { const s = g.lineas.reduce((x, l) => x + (Number(l.importe) || 0), 0); tot += s; const e = $("cbSub" + gi); if(e) e.textContent = cbFmt(s); });
+  const t = $("cbTotal"); if(t) t.textContent = cbFmt(tot);
+}
+function cbEditor(){
+  const c = cb.actual, d = c.datos, box = $("cbBody");
+  const inp = (gi, li, k, w, tipo) => `<input data-g="${gi}" data-l="${li}" data-k="${k}" value="${esc(d.grupos[gi].lineas[li][k] == null ? "" : d.grupos[gi].lineas[li][k])}" ${tipo === "n" ? 'inputmode="decimal" style="text-align:right;' : 'style="'}width:${w}px;max-width:100%;padding:6px">`;
+  const grupos = d.grupos.map((g, gi) => `<div style="border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:14px;background:var(--card)">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><input data-gn="${gi}" value="${esc(g.nombre)}" placeholder="Nombre del grupo (ej: AFC MUJERES)" style="flex:1;min-width:200px;font-weight:700"><button class="btn sm" data-gadd="${gi}">+ Póliza del sistema</button><button class="btn sm" data-gman="${gi}">+ Línea manual</button><button class="btn sm" data-gdel="${gi}">Quitar grupo</button></div>
+    ${g.lineas.length ? `<div class="tblwrap"><table><thead><tr><th>Póliza</th><th>End.</th><th>Titular</th><th>Sección</th><th>Detalle</th><th>Cuota</th><th>Importe</th><th></th></tr></thead><tbody>${g.lineas.map((l, li) => `<tr><td>${inp(gi, li, "poliza", 90)}</td><td>${inp(gi, li, "endoso", 44)}</td><td>${inp(gi, li, "titular", 140)}</td><td>${inp(gi, li, "seccion", 110)}</td><td>${inp(gi, li, "detalle", 190)}</td><td>${inp(gi, li, "cuota", 70)}</td><td>${inp(gi, li, "importe", 110, "n")}</td><td><button class="btn sm" data-ldel="${gi}:${li}">✕</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted" style="margin:6px 0">Sin pólizas. Agregá desde el sistema o cargá una línea manual.</p>`}
+    <div style="text-align:right;margin-top:8px;font-size:.95rem">Total ${esc(g.nombre || "grupo")}: <b id="cbSub${gi}"></b></div></div>`).join("");
+  box.innerHTML = `<div class="panelTitle"><h2>${c.id ? "Detalle de pagos" : "Nuevo detalle de pagos"}</h2><span><button class="btn sm" id="cbVolver">← Volver a la lista</button></span></div>
+    ${cb.aviso2 ? `<div class="ok">${esc(cb.aviso2)}</div>` : ""}<div id="cbMsg"></div>
+    <div class="fw"><label>Título *</label><input id="cbTitulo" value="${esc(c.titulo)}" placeholder="Ej: DETALLE DE PAGOS AFC-ICIED-AIC - MUJERES - DICIEMBRE 2026"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="fw" style="flex:1;min-width:180px"><label>Período</label><input id="cbPeriodo" value="${esc(c.periodo)}"></div><div class="fw" style="flex:2;min-width:240px"><label>Mail del cliente (Para) *</label><input id="cbPara" value="${esc(c.para)}" placeholder="separar con coma si son varios"></div><div class="fw" style="flex:1;min-width:200px"><label>Con copia (Cc)</label><input id="cbCc" value="${esc(c.cc)}" placeholder="opcional"></div></div>
+    ${grupos}
+    <div><button class="btn sm" id="cbAddG">+ Agregar grupo</button></div>
+    <div style="background:#122246;color:#fff;border-radius:12px;padding:14px 16px;margin:14px 0;display:flex;justify-content:space-between;align-items:center"><b>TOTAL GENERAL A PAGAR</b><b style="font-size:1.25rem" id="cbTotal"></b></div>
+    <div class="fw"><label>Cuenta para realizar la transferencia</label><textarea id="cbPago" rows="6" style="width:100%">${esc(d.pago)}</textarea></div>
+    <div class="fw"><label>Texto al pie</label><input id="cbPie" value="${esc(d.pie)}"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn pri" id="cbGuardar">Guardar</button><button class="btn" id="cbPrev">Vista previa</button><button class="btn" id="cbPdf">Descargar PDF</button><button class="btn pri" id="cbEnviar" style="background:#16a34a;border-color:#16a34a">Enviar por mail al cliente</button></div>
+    ${c.estado === "Enviado" ? `<p class="muted" style="margin-top:8px">Último envío: ${esc(String(c.enviado || ""))}</p>` : ""}`;
+  cb.aviso2 = "";
+  cbTotales();
+  const leer = () => { c.titulo = $("cbTitulo").value; c.periodo = $("cbPeriodo").value; c.para = $("cbPara").value; c.cc = $("cbCc").value; d.pago = $("cbPago").value; d.pie = $("cbPie").value; };
+  box.querySelectorAll("input[data-k]").forEach(i => i.oninput = () => { const l = d.grupos[i.dataset.g].lineas[i.dataset.l]; l[i.dataset.k] = i.dataset.k === "importe" ? num(i.value) : i.value; if(i.dataset.k === "importe") cbTotales(); });
+  box.querySelectorAll("input[data-gn]").forEach(i => i.oninput = () => { d.grupos[i.dataset.gn].nombre = i.value; });
+  box.querySelectorAll("[data-ldel]").forEach(b => b.onclick = () => { leer(); const [g, l] = b.dataset.ldel.split(":"); d.grupos[g].lineas.splice(l, 1); cbEditor(); });
+  box.querySelectorAll("[data-gdel]").forEach(b => b.onclick = () => { if(d.grupos[b.dataset.gdel].lineas.length && !confirm("¿Quitar este grupo con todas sus pólizas?")) return; leer(); d.grupos.splice(b.dataset.gdel, 1); if(!d.grupos.length) d.grupos.push({nombre:"", lineas:[]}); cbEditor(); });
+  box.querySelectorAll("[data-gman]").forEach(b => b.onclick = () => { leer(); d.grupos[b.dataset.gman].lineas.push({poliza:"", endoso:"0", titular:d.grupos[b.dataset.gman].nombre || "", seccion:"", detalle:"", cuota:"", importe:0, cia:""}); cbEditor(); });
+  box.querySelectorAll("[data-gadd]").forEach(b => b.onclick = () => { leer(); cbBuscarPoliza(Number(b.dataset.gadd)); });
+  $("cbAddG").onclick = () => { leer(); d.grupos.push({nombre:"", lineas:[]}); cbEditor(); };
+  $("cbVolver").onclick = () => { if(confirm("¿Volver a la lista? Lo que no guardaste se pierde.")){ cb.actual = null; renderCobranza(true); } };
+  const guardar = async () => {
+    leer(); const msg = $("cbMsg");
+    const r = await apiPost({action:"admin_cobranza_guardar", key:KEY, id:c.id, titulo:c.titulo, periodo:c.periodo, para:c.para, cc:c.cc, datos:d}).catch(() => ({ok:false, error:"No se pudo conectar."}));
+    if(!r.ok){ msg.innerHTML = `<div class="err">${esc(r.error || "No se pudo guardar.")}</div>`; return false; }
+    c.id = r.id; try{ localStorage.setItem("gz_cb_pago", d.pago); }catch(e){}
+    msg.innerHTML = `<div class="ok">Guardado.</div>`; return true;
+  };
+  $("cbGuardar").onclick = async e => { e.target.disabled = true; await guardar(); e.target.disabled = false; };
+  $("cbPrev").onclick = async e => { e.target.disabled = true; if(await guardar()){ const r = await apiPost({action:"admin_cobranza_preview", key:KEY, id:c.id}).catch(() => ({ok:false})); if(r.ok){ $("modalTitle").textContent = "Vista previa"; $("printSub").textContent = ""; $("modalBody").innerHTML = `<iframe id="cbFrame" style="width:100%;height:70vh;border:1px solid var(--bd);border-radius:10px;background:#fff"></iframe>`; $("cbFrame").srcdoc = `<html><body style="margin:0;background:#eef2fa">${r.html}</body></html>`; $("modalOverlay").classList.remove("hide"); } else $("cbMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo armar la vista previa.")}</div>`; } e.target.disabled = false; };
+  $("cbPdf").onclick = async e => { e.target.disabled = true; if(await guardar()){ const r = await apiPost({action:"admin_cobranza_pdf", key:KEY, id:c.id}).catch(() => ({ok:false})); if(r.ok){ const bin = atob(r.data), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([u], {type:"application/pdf"})); a.download = r.name || "detalle.pdf"; document.body.appendChild(a); a.click(); a.remove(); } else $("cbMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo generar el PDF.")}</div>`; } e.target.disabled = false; };
+  $("cbEnviar").onclick = async e => {
+    leer(); if(!c.para.trim()){ $("cbMsg").innerHTML = `<div class="err">Cargá el mail del cliente en «Para».</div>`; return; }
+    const tot = d.grupos.reduce((s, g) => s + g.lineas.reduce((x, l) => x + (Number(l.importe) || 0), 0), 0);
+    if(!confirm(`¿Enviar el detalle "${c.titulo}" por ${cbFmt(tot)} a ${c.para}? Se manda el mail con el PDF adjunto y copia a consultas@.`)) return;
+    e.target.disabled = true; e.target.textContent = "Enviando…";
+    if(await guardar()){ const r = await apiPost({action:"admin_cobranza_enviar", key:KEY, id:c.id}).catch(() => ({ok:false, error:"No se pudo conectar."})); $("cbMsg").innerHTML = r.ok ? `<div class="ok">Listo: enviado a ${esc(r.enviadoA)} (copia a ${esc(r.cc)}).</div>` : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`; if(r.ok){ c.estado = "Enviado"; c.enviado = new Date().toLocaleString("es-AR"); } }
+    e.target.disabled = false; e.target.textContent = "Enviar por mail al cliente";
+  };
+}
+// Busca cualquier póliza del sistema (cartera completa) y la agrega al grupo.
+async function cbBuscarPoliza(gi){
+  $("modalTitle").textContent = "Agregar póliza del sistema"; $("printSub").textContent = "";
+  $("modalBody").innerHTML = `<input id="cbQ" type="search" placeholder="Buscar por póliza, cliente, patente, compañía…" style="width:100%;margin-bottom:10px"><div id="cbRes"><div class="loading">Cargando cartera…</div></div>`;
+  $("modalOverlay").classList.remove("hide");
+  if(!datosModulo.rows){ try{ datosModulo.rows = await cargarBusqueda(false); }catch(e){ $("cbRes").innerHTML = `<div class="err">No se pudo cargar la cartera.</div>`; return; } }
+  await cbCuotas();
+  const pintar = () => {
+    const q = $("cbQ").value.trim().toLowerCase();
+    const l = datosModulo.rows.filter(r => !q || BUSQ_CAMPOS.some(h => String(r[h] || "").toLowerCase().includes(q))).slice(0, 40);
+    $("cbRes").innerHTML = l.length ? `<div class="tblwrap"><table><thead><tr><th>Póliza</th><th>Cliente</th><th>Compañía</th><th>Ramo</th><th>Bien</th><th></th></tr></thead><tbody>${l.map(r => `<tr><td><b>${esc(r.Poliza)}</b></td><td style="white-space:normal">${esc(nombreDe(r))}</td><td>${esc(r.Compania)}</td><td>${esc(r.Ramo || "")}</td><td style="white-space:normal">${esc(r.Descripcion || r.Bien || r.Patente || "")}</td><td><button class="btn sm pri" data-add="${datosModulo.rows.indexOf(r)}">Agregar</button></td></tr>`).join("")}</tbody></table></div>${q ? "" : `<p class="muted">Mostrando las primeras 40. Escribí para buscar en toda la cartera.</p>`}` : `<p class="muted">No se encontraron pólizas.</p>`;
+    $("cbRes").querySelectorAll("[data-add]").forEach(b => b.onclick = () => { cbAgregarLinea(gi, datosModulo.rows[b.dataset.add]); b.textContent = "✓ Agregada"; b.disabled = true; });
+  };
+  $("cbQ").oninput = pintar; pintar(); $("cbQ").focus();
+}
+function cbAgregarLinea(gi, r){
+  const per = cbPeriodo(cb.actual.periodo), lista = (datosModulo.cuotas || {})[cuotaKey(r.Compania, r.Poliza)] || [];
+  let c = null;
+  if(per) c = lista.find(x => { const d = parseDateFlexible(x.Vencimiento); return d && d.getMonth() === per.m && d.getFullYear() === per.a; });
+  if(!c) c = lista.find(x => cuotaEstado(x).k === "pendiente" || cuotaEstado(x).k === "vencida");
+  const total = lista.reduce((m, x) => Math.max(m, Number(x.Cuota) || 0), 0);
+  const detalle = [r.Descripcion || r.Bien, r.Patente].filter(Boolean).join(" ");
+  cb.actual.datos.grupos[gi].lineas.push({poliza:String(r.Poliza || ""), endoso:"0", titular:nombreDe(r), seccion:String(r.Ramo || ""), detalle, cuota:c ? `${Number(c.Cuota)} de ${total}` : "", importe:c ? num(c.Importe) : 0, cia:String(r.Compania || "")});
+  cbEditor();
 }
 async function sinConfirmar(){
   $("modalTitle").textContent = "Registrados sin confirmar el mail";
