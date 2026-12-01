@@ -298,6 +298,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="sec" data-sec="END"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h4"/><path d="M3 14h5M5.5 11.5 8 14l-2.5 2.5"/></svg><span>Endosos / bajas</span></button>
         <button class="sec" data-sec="CON"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.8h15v10.2H9.3l-3.8 3.1v-3.1H4.5zM7.8 9.8h8.4M7.8 12.9h5.2"/></svg><span>Consultas y cotizaciones</span></button>
         <button class="sec" data-sec="GAC"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3M10 6h4"/></svg><span>Gestión con App clientes</span></button>
+        <button class="sec" data-sec="COB"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v.01M18 14.5v.01"/></svg><span>Cobranzas</span></button>
         <button class="sec" data-sec="POL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg><span>Pólizas</span></button>
         <button class="sec" data-sec="CLI"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M17 11a3 3 0 100-6M22 20c0-3-2-4.5-4-5"/></svg><span>Clientes</span></button>
         <button class="sec" data-sec="REP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reportes</span></button>
@@ -333,7 +334,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="POL" data-tab="CAR:OTR">Otras compañías</button>
         <button class="tab" data-sec="CRE" data-tab="Vehiculos">Vehículos y credenciales</button>
         <button class="tab" data-sec="CRE" data-tab="SMG">Importar de SMG</button>
-        <button class="tab" data-sec="GAC" data-tab="Cobranza">Cobranza (detalle de pagos)</button>
+        <button class="tab" data-sec="COB" data-tab="Cobranza">Detalle de pagos</button>
         <button class="tab" data-sec="GAC" data-tab="UsuApp">Usuarios registrados por la app</button>
         <button class="tab" data-sec="GAC" data-tab="Usuarios">Lista de usuarios</button>
         <button class="tab" data-sec="GAC" data-tab="Portales">Accesos a portales</button>
@@ -853,7 +854,7 @@ document.querySelectorAll(".sec").forEach(b => {
   tabs.forEach(t => $("subBar").appendChild(t));
 });
 document.querySelectorAll(".side .sec").forEach(b => { b.title = b.querySelector("span").textContent; b.setAttribute("aria-label", b.title); });
-const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaciones", SIN:"Mis siniestros", END:"Endosos", ALT:"Altas", GAC:"UsuApp", CON:"Otras consultas", POL:"TODAS", CRE:"Vehiculos"};
+const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaciones", SIN:"Mis siniestros", END:"Endosos", ALT:"Altas", GAC:"UsuApp", CON:"Otras consultas", POL:"TODAS", CRE:"Vehiculos", COB:"Cobranza"};
 document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC_PRIMERA[b.dataset.sec]); });
 
 // ---- Buscador central: pólizas, siniestros, clientes y usuarios de la app ----
@@ -897,7 +898,7 @@ document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC
   document.addEventListener("click", e => { if(!e.target.closest(".gsearch")) cerrar(); });
 }
 // ---- Inicio: accesos grandes con icono ----
-{ const T = {SIN:["#e5484d","Denuncias, inspecciones y reclamos a terceros"], GAC:["#0b6bff","Usuarios de la app, sus pólizas, siniestros y movimientos"], ALT:["#16a34a","Cotizá, mandá el link al cliente y seguí cada alta nueva"], END:["#ca8a04","Pedidos de endoso y baja de pólizas de los clientes"], CON:["#8e4ec6","Consultas y cotizaciones de clientes"], POL:["#f76b15","Todas las pólizas de la cartera"], CLI:["#3e63dd","Listado de clientes"], REP:["#ca8a04","Renovaciones y reportes"], IMP:["#30a46c","Importar datos de Adminse"], CRE:["#6e56cf","Vehículos y credenciales automotor"]};
+{ const T = {SIN:["#e5484d","Denuncias, inspecciones y reclamos a terceros"], GAC:["#0b6bff","Usuarios de la app, sus pólizas, siniestros y movimientos"], ALT:["#16a34a","Cotizá, mandá el link al cliente y seguí cada alta nueva"], END:["#ca8a04","Pedidos de endoso y baja de pólizas de los clientes"], CON:["#8e4ec6","Consultas y cotizaciones de clientes"], POL:["#f76b15","Todas las pólizas de la cartera"], CLI:["#3e63dd","Listado de clientes"], REP:["#ca8a04","Renovaciones y reportes"], IMP:["#30a46c","Importar datos de Adminse"], CRE:["#6e56cf","Vehículos y credenciales automotor"], COB:["#16a34a","Detalle mensual de pagos por empresa: armalo y mandalo por mail"]};
   const box = document.getElementById("iniTiles");
   document.querySelectorAll(".side .sec").forEach(b => {
     const k = b.dataset.sec; if(k === "INI" || !T[k]) return;
@@ -1387,7 +1388,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranza", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranzas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
@@ -1873,7 +1874,7 @@ async function renderCobranza(forzar){
   if(cb.actual){ cbEditor(); return; }
   const box = $("cbBody");
   if(!cb.lista || forzar){ box.innerHTML = `<div class="loading">Cargando…</div>`; const r = await apiPost({action:"admin_cobranza_list", key:KEY}).catch(() => ({ok:false})); if(!r.ok){ box.innerHTML = `<div class="err">${esc(r.error || "No se pudo cargar.")}</div>`; return; } cb.lista = r.rows || []; }
-  box.innerHTML = `<div class="panelTitle"><h2>Cobranza · detalle de pagos</h2><span><button class="btn sm pri" id="cbNuevo">+ Nuevo detalle</button> <button class="btn sm" id="cbRef">Actualizar</button></span></div>
+  box.innerHTML = `<div class="panelTitle"><h2>Cobranzas · detalle de pagos</h2><span><button class="btn sm pri" id="cbNuevo">+ Nuevo detalle</button> <button class="btn sm" id="cbRef">Actualizar</button></span></div>
     <p class="muted" style="margin:0 0 12px">Armá el detalle de lo que tiene que pagar una empresa o cliente: podés juntar pólizas de cualquier ramo y de distintos titulares. Después lo enviás por mail con nuestro diseño (con el PDF adjunto) y lo repetís cada mes.</p>
     ${cb.avisos ? `<div class="ok">${esc(cb.avisos)}</div>` : ""}
     ${cb.lista.length ? `<div class="tblwrap"><table><thead><tr><th>Detalle</th><th>Período</th><th>Pólizas</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${cb.lista.map(c => `<tr><td style="white-space:normal"><b>${esc(c.titulo)}</b><br><small class="muted">${esc(c.para || "sin destinatario")}</small></td><td>${esc(c.periodo)}</td><td>${c.lineas}</td><td><b>${esc(cbFmt(c.total))}</b></td><td>${c.estado === "Enviado" ? `<span class="pill" style="background:#e5f7ee;color:#16794a">Enviado ${esc(String(c.enviado || "").slice(0, 10))}</span>` : `<span class="pill">Borrador</span>`}</td><td style="white-space:nowrap"><button class="btn sm" data-cb-abrir="${esc(c.id)}">Abrir</button> <button class="btn sm" data-cb-dup="${esc(c.id)}">Repetir mes siguiente</button> <button class="btn sm" data-cb-del="${esc(c.id)}">Borrar</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Todavía no armaste ningún detalle.</p>`}`;
