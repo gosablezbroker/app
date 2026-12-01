@@ -1954,8 +1954,9 @@ function cbEditor(){
     ${cb.aviso2 ? `<div class="ok">${esc(cb.aviso2)}</div>` : ""}<div id="cbMsg"></div>
     <div class="fw"><label>Título *</label><input id="cbTitulo" value="${esc(c.titulo)}" placeholder="Ej: DETALLE DE PAGOS AFC-ICIED-AIC - MUJERES - DICIEMBRE 2026"></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="fw" style="flex:1;min-width:180px"><label>Período</label><input id="cbPeriodo" value="${esc(c.periodo)}"></div><div class="fw" style="flex:2;min-width:240px"><label>Mail del cliente (Para) *</label><input id="cbPara" value="${esc(c.para)}" placeholder="separar con coma si son varios"></div><div class="fw" style="flex:1;min-width:200px"><label>Con copia (Cc)</label><input id="cbCc" value="${esc(c.cc)}" placeholder="opcional"></div></div>
+    <div style="margin:4px 0 12px"><button class="btn sm" id="cbMasTodas" title="Sube en 1 el número de cuota de todas las líneas (pasa todo al mes siguiente)">+1 a todas las cuotas</button></div>
     ${grupos}
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="cbAddG">+ Agregar grupo</button><button class="btn sm" id="cbMasTodas" title="Sube en 1 el número de cuota de todas las líneas (pasa todo al mes siguiente)">+1 a todas las cuotas</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="cbAddG">+ Agregar grupo</button></div>
     <div style="background:#122246;color:#fff;border-radius:12px;padding:14px 16px;margin:14px 0;display:flex;justify-content:space-between;align-items:center"><b>TOTAL GENERAL A PAGAR</b><b style="font-size:1.25rem" id="cbTotal"></b></div>
     <div class="fw"><label>Cuenta para realizar la transferencia</label><textarea id="cbPago" rows="6" style="width:100%">${esc(d.pago)}</textarea></div>
     <div class="fw"><label>Texto al pie</label><input id="cbPie" value="${esc(d.pie)}"></div>
