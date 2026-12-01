@@ -1874,15 +1874,53 @@ async function renderCobranza(forzar){
   if(cb.actual){ cbEditor(); return; }
   const box = $("cbBody");
   if(!cb.lista || forzar){ box.innerHTML = `<div class="loading">Cargando…</div>`; const r = await apiPost({action:"admin_cobranza_list", key:KEY}).catch(() => ({ok:false})); if(!r.ok){ box.innerHTML = `<div class="err">${esc(r.error || "No se pudo cargar.")}</div>`; return; } cb.lista = r.rows || []; }
-  box.innerHTML = `<div class="panelTitle"><h2>Cobranzas · detalle de pagos</h2><span><button class="btn sm pri" id="cbNuevo">+ Nuevo detalle</button> <button class="btn sm" id="cbRef">Actualizar</button></span></div>
+  box.innerHTML = `<div class="panelTitle"><h2>Cobranzas · detalle de pagos</h2><span><button class="btn sm pri" id="cbNuevo">+ Nuevo detalle</button> <button class="btn sm" id="cbImp">Importar desde Excel</button><input type="file" id="cbImpFile" accept=".xlsx,.xls" class="hide"> <button class="btn sm" id="cbRef">Actualizar</button></span></div>
     <p class="muted" style="margin:0 0 12px">Armá el detalle de lo que tiene que pagar una empresa o cliente: podés juntar pólizas de cualquier ramo y de distintos titulares. Después lo enviás por mail con nuestro diseño (con el PDF adjunto) y lo repetís cada mes.</p>
     ${cb.avisos ? `<div class="ok">${esc(cb.avisos)}</div>` : ""}
     ${cb.lista.length ? `<div class="tblwrap"><table><thead><tr><th>Detalle</th><th>Período</th><th>Pólizas</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${cb.lista.map(c => `<tr><td style="white-space:normal"><b>${esc(c.titulo)}</b><br><small class="muted">${esc(c.para || "sin destinatario")}</small></td><td>${esc(c.periodo)}</td><td>${c.lineas}</td><td><b>${esc(cbFmt(c.total))}</b></td><td>${c.estado === "Enviado" ? `<span class="pill" style="background:#e5f7ee;color:#16794a">Enviado ${esc(String(c.enviado || "").slice(0, 10))}</span>` : `<span class="pill">Borrador</span>`}</td><td style="white-space:nowrap"><button class="btn sm" data-cb-abrir="${esc(c.id)}">Abrir</button> <button class="btn sm" data-cb-dup="${esc(c.id)}">Repetir mes siguiente</button> <button class="btn sm" data-cb-del="${esc(c.id)}">Borrar</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Todavía no armaste ningún detalle.</p>`}`;
   cb.avisos = "";
-  $("cbNuevo").onclick = () => cbNuevo(); $("cbRef").onclick = () => renderCobranza(true);
+  $("cbNuevo").onclick = () => cbNuevo(); $("cbImp").onclick = () => $("cbImpFile").click(); $("cbImpFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if(f) cbImportarExcel(f); }; $("cbRef").onclick = () => renderCobranza(true);
   box.querySelectorAll("[data-cb-abrir]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await apiPost({action:"admin_cobranza_get", key:KEY, id:b.dataset.cbAbrir}).catch(() => ({ok:false})); if(!r.ok){ b.disabled = false; alert(r.error || "No se pudo abrir."); return; } cb.actual = r.item; renderCobranza(); });
   box.querySelectorAll("[data-cb-dup]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "…"; const r = await apiPost({action:"admin_cobranza_get", key:KEY, id:b.dataset.cbDup}).catch(() => ({ok:false})); if(!r.ok){ b.disabled = false; alert(r.error || "No se pudo abrir."); return; } await cbSiguiente(r.item); renderCobranza(); });
   box.querySelectorAll("[data-cb-del]").forEach(b => b.onclick = async () => { if(!confirm("¿Borrar este detalle? No se puede deshacer.")) return; b.disabled = true; const r = await apiPost({action:"admin_cobranza_borrar", key:KEY, id:b.dataset.cbDel}).catch(() => ({ok:false})); if(r.ok) renderCobranza(true); else { b.disabled = false; alert(r.error || "No se pudo borrar."); } });
+}
+// Importa un detalle de pagos desde un Excel con el formato de siempre (título, grupos con su tabla Póliza/En/Titular/Sección/Detalle/Cuota/Importe, cuenta para transferir).
+async function cbImportarExcel(file){
+  try{
+    const wb = XLSX.read(await file.arrayBuffer(), {type:"array"});
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:"", raw:true});
+    const T = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+    const norm = v => T(v).toLowerCase();
+    let titulo = "", grupos = [], g = null, pagoL = [], pie = "", modo = "";
+    for(const r of rows){
+      const cel = r.map(T), llenas = cel.filter(Boolean);
+      if(!llenas.length) continue;
+      const b = cel[1] !== undefined ? cel[1] : cel[0], low = norm(llenas[0]);
+      if(/^cuenta para realizar/.test(low)){ modo = "pago"; g = null; continue; }
+      if(modo === "pago"){ if(/^enviar comprobante/.test(low)) pie = llenas.join(" "); else pagoL.push(llenas.join(" ")); continue; }
+      if(!titulo && /detalle de pagos/.test(low)){ titulo = llenas[0]; continue; }
+      if(/^total/.test(low)) continue;
+      const iPol = r.findIndex(x => norm(x) === "poliza" || norm(x) === "póliza");
+      if(iPol >= 0) continue;
+      const pol = r[1], esLinea = (typeof pol === "number" || /^\d{3,}$/.test(T(pol))) && llenas.length >= 3;
+      if(esLinea){
+        if(!g){ g = {nombre:"", lineas:[]}; grupos.push(g); }
+        const imp = r[7]; g.lineas.push({poliza:T(pol), endoso:T(r[2]) === "" ? "0" : T(r[2]), titular:T(r[3]), seccion:T(r[4]), detalle:T(r[5]), cuota:T(r[6]).replace(/\s*de\s*/i, " de "), importe:num(imp), cia:""});
+      } else if(llenas.length === 1 && !/^total/.test(low)){ g = {nombre:llenas[0], lineas:[]}; grupos.push(g); }
+    }
+    grupos = grupos.filter(x => x.lineas.length);
+    if(!grupos.length){ alert("No encontré pólizas en ese Excel. Tiene que tener las columnas Póliza, En, Titular, Sección, Detalle, Cuota e Importe."); return; }
+    if(!datosModulo.rows){ try{ datosModulo.rows = await cargarBusqueda(false); }catch(e){} }
+    let enSistema = 0; const rs = datosModulo.rows || [];
+    grupos.forEach(x => x.lineas.forEach(l => { const m = rs.find(p => String(p.Poliza).trim() === l.poliza); if(m){ l.cia = String(m.Compania || ""); enSistema++; } }));
+    const mp = titulo.match(new RegExp("(" + CB_MESES.join("|") + ")\\W+(20\\d{2})", "i"));
+    const periodo = mp ? cbPeriodoTxt(CB_MESES.findIndex(x => x.toLowerCase() === mp[1].toLowerCase()), mp[2]) : "";
+    const h = new Date();
+    cb.actual = {id:"", titulo:titulo.replace(/\s+/g, " ").replace(/\s+-\s*/g, " - "), periodo:periodo || cbPeriodoTxt(h.getMonth(), h.getFullYear()), para:"", cc:"", datos:{grupos, pago:pagoL.join("\n") || CB_PAGO_DEF, pie:pie || "Enviar comprobante a seguros@gosalbezehijos.com.ar"}};
+    const n = grupos.reduce((t, x) => t + x.lineas.length, 0);
+    cb.aviso2 = `Importé ${grupos.length} grupos y ${n} líneas del Excel (${enSistema} reconocidas en el sistema). Cargá el mail del cliente, revisá los importes y guardá.`;
+    renderCobranza();
+  }catch(e){ alert("No pude leer ese Excel: " + (e.message || e)); }
 }
 function cbNuevo(){
   const h = new Date();
