@@ -11,6 +11,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 :root{
   --bg:#f2f4f7;--card:#fff;--tx:#182233;--mut:#5b6478;--bd:#e0e3ea;
@@ -1885,6 +1887,25 @@ async function renderCobranza(forzar){
   box.querySelectorAll("[data-cb-del]").forEach(b => b.onclick = async () => { if(!confirm("¿Borrar este detalle? No se puede deshacer.")) return; b.disabled = true; const r = await apiPost({action:"admin_cobranza_borrar", key:KEY, id:b.dataset.cbDel}).catch(() => ({ok:false})); if(r.ok) renderCobranza(true); else { b.disabled = false; alert(r.error || "No se pudo borrar."); } });
 }
 // Importa un detalle de pagos desde un Excel con el formato de siempre (título, grupos con su tabla Póliza/En/Titular/Sección/Detalle/Cuota/Importe, cuenta para transferir).
+// PDF idéntico a la vista previa: se arma acá, a partir del mismo HTML que devuelve el sistema, y se usa tanto para descargar como para adjuntar al mail.
+async function cbHacerPdf(id, periodo){
+  if(!window.html2canvas || !window.jspdf) throw new Error("No cargó el generador de PDF.");
+  const r = await apiPost({action:"admin_cobranza_preview", key:KEY, id}).catch(() => ({ok:false}));
+  if(!r.ok) throw new Error(r.error || "No se pudo armar el detalle.");
+  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;width:760px;background:#fff"; host.innerHTML = r.html; document.body.appendChild(host);
+  try{
+    await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
+    const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
+    const pdf = new window.jspdf.jsPDF({unit:"mm", format:"a4"}), W = 210, H = 297, m = 8, iw = W - 2*m, ph = H - 2*m;
+    let ih = cv.height * iw / cv.width;
+    if(ih <= ph * 1.22){ let w = iw, h = ih; if(h > ph){ h = ph; w = cv.width * h / cv.height; } pdf.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", (W - w) / 2, m, w, h); }
+    else{
+      const pxPage = Math.floor(ph * cv.width / iw); let y = 0, first = true;
+      while(y < cv.height){ const hh = Math.min(pxPage, cv.height - y), sc = document.createElement("canvas"); sc.width = cv.width; sc.height = hh; const cx = sc.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, sc.width, sc.height); cx.drawImage(cv, 0, y, cv.width, hh, 0, 0, cv.width, hh); if(!first) pdf.addPage(); pdf.addImage(sc.toDataURL("image/jpeg", 0.92), "JPEG", m, m, iw, hh * iw / cv.width); y += hh; first = false; }
+    }
+    return {name:"Detalle de pagos " + String(periodo || "").replace(/[\\\/:*?"<>|]/g, "-") + ".pdf", blob:pdf.output("blob"), b64:pdf.output("datauristring").split(",")[1]};
+  } finally { host.remove(); }
+}
 async function cbImportarExcel(file){
   try{
     const wb = XLSX.read(await file.arrayBuffer(), {type:"array"});
@@ -1986,13 +2007,24 @@ function cbEditor(){
   };
   $("cbGuardar").onclick = async e => { e.target.disabled = true; await guardar(); e.target.disabled = false; };
   $("cbPrev").onclick = async e => { e.target.disabled = true; if(await guardar()){ const r = await apiPost({action:"admin_cobranza_preview", key:KEY, id:c.id}).catch(() => ({ok:false})); if(r.ok){ $("modalTitle").textContent = "Vista previa"; $("printSub").textContent = ""; $("modalBody").innerHTML = `<iframe id="cbFrame" style="width:100%;height:70vh;border:1px solid var(--bd);border-radius:10px;background:#fff"></iframe>`; $("cbFrame").srcdoc = `<html><body style="margin:0;background:#eef2fa">${r.html}</body></html>`; $("modalOverlay").classList.remove("hide"); } else $("cbMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo armar la vista previa.")}</div>`; } e.target.disabled = false; };
-  $("cbPdf").onclick = async e => { e.target.disabled = true; if(await guardar()){ const r = await apiPost({action:"admin_cobranza_pdf", key:KEY, id:c.id}).catch(() => ({ok:false})); if(r.ok){ const bin = atob(r.data), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([u], {type:"application/pdf"})); a.download = r.name || "detalle.pdf"; document.body.appendChild(a); a.click(); a.remove(); } else $("cbMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo generar el PDF.")}</div>`; } e.target.disabled = false; };
+  $("cbPdf").onclick = async e => {
+    e.target.disabled = true; e.target.textContent = "Generando…";
+    if(await guardar()){
+      try{ const p = await cbHacerPdf(c.id, c.periodo), a = document.createElement("a"); a.href = URL.createObjectURL(p.blob); a.download = p.name; document.body.appendChild(a); a.click(); a.remove(); }
+      catch(err){
+        const r = await apiPost({action:"admin_cobranza_pdf", key:KEY, id:c.id}).catch(() => ({ok:false}));
+        if(r.ok){ const bin = atob(r.data), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([u], {type:"application/pdf"})); a.download = r.name || "detalle.pdf"; document.body.appendChild(a); a.click(); a.remove(); }
+        else $("cbMsg").innerHTML = `<div class="err">${esc(r.error || err.message || "No se pudo generar el PDF.")}</div>`;
+      }
+    }
+    e.target.disabled = false; e.target.textContent = "Descargar PDF";
+  };
   $("cbEnviar").onclick = async e => {
     leer(); if(!c.para.trim()){ $("cbMsg").innerHTML = `<div class="err">Cargá el mail del cliente en «Para».</div>`; return; }
     const tot = d.grupos.reduce((s, g) => s + g.lineas.reduce((x, l) => x + (Number(l.importe) || 0), 0), 0);
     if(!confirm(`¿Enviar el detalle "${c.titulo}" por ${cbFmt(tot)} a ${c.para}? Se manda el mail con el PDF adjunto y copia a consultas@.`)) return;
     e.target.disabled = true; e.target.textContent = "Enviando…";
-    if(await guardar()){ const r = await apiPost({action:"admin_cobranza_enviar", key:KEY, id:c.id}).catch(() => ({ok:false, error:"No se pudo conectar."})); $("cbMsg").innerHTML = r.ok ? `<div class="ok">Listo: enviado a ${esc(r.enviadoA)} (copia a ${esc(r.cc)}).</div>` : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`; if(r.ok){ c.estado = "Enviado"; c.enviado = new Date().toLocaleString("es-AR"); } }
+    if(await guardar()){ let p = null; try{ p = await cbHacerPdf(c.id, c.periodo); }catch(err){} const r = await apiPost({action:"admin_cobranza_enviar", key:KEY, id:c.id, pdf:p ? p.b64 : "", pdfName:p ? p.name : ""}).catch(() => ({ok:false, error:"No se pudo conectar."})); $("cbMsg").innerHTML = r.ok ? `<div class="ok">Listo: enviado a ${esc(r.enviadoA)} (copia a ${esc(r.cc)}).</div>` : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`; if(r.ok){ c.estado = "Enviado"; c.enviado = new Date().toLocaleString("es-AR"); } }
     e.target.disabled = false; e.target.textContent = "Enviar por mail al cliente";
   };
 }
