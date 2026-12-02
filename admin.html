@@ -1467,14 +1467,16 @@ function renderTable(){
   const isHub = currentTab === "Mis siniestros";
   const isSin = isHub || isRec;
   let html = `<div class="tblwrap"><table><thead><tr>`;
+  if(isVeh) html += `<th>Credencial y certificado</th>`;
   headers.forEach(h => html += `<th>${esc(h)}</th>`);
   if(isUsr) html += `<th>Acceso</th>`;
-  if(isVeh) html += `<th>Credencial</th><th>PDF</th><th>SMG</th>`;
+  if(isVeh) html += `<th>PDF</th><th>SMG</th>`;
   if(isHub) html += `<th>Inspección</th><th>Reclamo a tercero</th><th></th>`;
   else if(isSin) html += `<th>Documentos</th>`;
   html += `</tr></thead><tbody>`;
   rows.forEach((row, idx) => {
     html += `<tr ${isUsr ? "" : 'style="cursor:pointer"'} data-idx="${idx}">`;
+    if(isVeh) html += `<td style="white-space:nowrap;max-width:none;overflow:visible;text-overflow:clip"><button class="btn sm pri" data-cred-gen="${idx}" title="Descargar la credencial de circulación en PDF">⬇ Credencial</button> <button class="btn sm" data-cred-gen="${idx}" data-cert="1" title="Credencial + certificado de cobertura en un solo PDF">⬇ + Certificado</button></td>`;
     headers.forEach(h => {
       const bloq = isUsr && h === "Estado" && String(row[h]).trim().toLowerCase() === "bloqueado";
       if(isHub && h === "Estado"){
@@ -1492,7 +1494,6 @@ function renderTable(){
     });
     if(isVeh){
       const esSmg = /smg|swiss/i.test(String(row.Compania||""));
-      html += `<td><button class="btn sm pri" data-cred-gen="${idx}" title="Descargar la credencial de circulación en PDF">⬇ Credencial</button></td>`;
       html += `<td>${linksDocs(row.Patente, row.Poliza)}</td>`;
       html += `<td>${esSmg ? `<button class="btn sm" data-smg-pat="${esc(row.Patente)}" data-smg-pol="${esc(row.Poliza)}">Importar póliza y credencial</button>` : ""}</td>`;
     }
@@ -2580,7 +2581,7 @@ function renderDocs(){
     $("docRows").innerHTML = `<p class="muted">Cargá primero la patente para poder adjuntar los PDF.</p>`;
     return;
   }
-  $("docRows").innerHTML = `<div style="padding:4px 0 10px"><button class="btn pri" data-cred-gen="form">⬇ Descargar la credencial de circulación (PDF)</button> <span class="muted" style="font-size:.85rem">Es la misma que ve el cliente en la app, armada con los datos de arriba.</span></div>` + DOC_TIPOS.map(([tipo, label]) => {
+  $("docRows").innerHTML = `<div style="padding:4px 0 10px"><button class="btn pri" data-cred-gen="form">⬇ Descargar la credencial de circulación (PDF)</button> <button class="btn" data-cred-gen="form" data-cert="1">⬇ Credencial + certificado de cobertura</button> <span class="muted" style="font-size:.85rem">Armados con los datos de arriba y de la cartera.</span></div>` + DOC_TIPOS.map(([tipo, label]) => {
     const d = vehDocs.find(x => x.tipo === tipo && String(x.poliza||"").trim() === pol);
     return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--bd)">
       <div style="flex:0 0 100px;font-weight:600">${label}</div>
@@ -2668,18 +2669,72 @@ function credHtml(r){
     <p style="margin:0;padding:12px 16px 4px;color:#5b6478;font-size:10px;line-height:1.4;text-align:justify">La posesión de este comprobante obligatorio será prueba suficiente de la vigencia del seguro obligatorio de automotores por el artículo 68 de la Ley N° 24.449. Conforme el artículo 2 de la Disposición N° 70/2009 de la AGENCIA NACIONAL DE SEGURIDAD VIAL, la falta de portación del recibo de pago de la prima del seguro obligatorio por parte del conductor del vehículo, no podrá ser aducida por la autoridad de constatación para determinar el incumplimiento de los requisitos para la circulación.</p>
     <p style="margin:0;padding:6px 16px 14px;text-align:center;font-weight:600;color:#122246;font-size:10px">Emitida por Gosalbez Broker de Seguros el ${new Date().toLocaleDateString("es-AR")} · WhatsApp 11 2747-4286 · consultas@gosalbez.com.ar</p></div>`;
 }
-async function credDescargar(r, btn){
+// Certificado de cobertura: usa los datos de la cartera (cobertura, suma, tomador, etc.) para la misma póliza y patente.
+async function certDatos(r){
+  let rows = [];
+  try{ rows = (typeof datosModulo !== "undefined" && datosModulo.rows && datosModulo.rows.length) ? datosModulo.rows : await cargarBusqueda(false); }catch(e){}
+  const pol = String(r.Poliza || "").trim(), pat = normPat(r.Patente);
+  const hit = (rows || []).filter(x => String(x.Poliza || "").trim() === pol);
+  const m = hit.find(x => normPat(x.Patente || x.DocKey || x.Bien || "") === pat) || hit[0] || {};
+  return Object.assign({}, m, r, {Cobertura: m.Cobertura || r.Cobertura || "", Suma: m.Suma || r.Suma || "", Ramo: m.Ramo || r.Ramo || "", Tomador: m.Tomador || m.Cliente || "", DNI: m.DNI || "", CUIT: m.CUIT || "", Domicilio: m.Domicilio || ""});
+}
+const CERT_RC_LIMITE = "$208.000.000,00"; // límite máximo por evento (Res. SSN 39927): actualizarlo cuando cambie
+function certHtml(r){
+  const ci = CRED_COMP[String(r.Compania || "").trim().toUpperCase()] || null, nom = ci ? ci.name : (r.Compania || "-");
+  const e = v => esc(v == null || v === "" ? "-" : v), suma = num(r.Suma);
+  const par = (t, v) => `<td style="padding:7px 12px;vertical-align:top;width:50%"><span style="display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#5b6478;font-weight:700">${t}</span><b style="display:block;font-size:14px;margin-top:2px;word-break:break-word">${e(v)}</b></td>`;
+  const grid = pares => { let h = ""; for(let k = 0; k < pares.length; k += 2) h += `<tr style="${(k / 2) % 2 ? "" : "background:#f3f6fc"}">${par(pares[k][0], pares[k][1])}${pares[k + 1] ? par(pares[k + 1][0], pares[k + 1][1]) : "<td></td>"}</tr>`; return h; };
+  const sec = (t, cuerpo) => `<div style="margin:14px 0 0"><div style="background:#0f2149;color:#fff;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:7px 12px;border-radius:8px 8px 0 0">${t}</div><table style="width:100%;border-collapse:collapse;border:1px solid #cfdcf7;border-top:none">${cuerpo}</table></div>`;
+  const doc = r.CUIT ? ["CUIT", r.CUIT] : r.DNI ? ["DNI", r.DNI] : null;
+  const cobs = String(r.Cobertura || "").split(/\s*[\n;|]+\s*|\s+-\s+(?=[A-ZÁÉÍÓÚÑ])/).map(x => x.replace(/^[-•\s]+/, "").trim()).filter(Boolean);
+  const cobHtml = cobs.length > 1
+    ? `<tr><td colspan="2" style="padding:10px 12px"><div style="columns:2;column-gap:22px;font-size:12.5px;line-height:1.6">${cobs.map(x => `<div style="break-inside:avoid">• ${esc(x)}</div>`).join("")}</div></td></tr>`
+    : `<tr><td colspan="2" style="padding:10px 12px;font-size:14px;font-weight:700">${e(r.Cobertura)}</td></tr>`;
+  const ramo = /(^|[\s\/-])moto/i.test(String(r.Ramo || "")) ? "Motovehículos" : "Automotores";
+  return `<div style="width:640px;font-family:Arial,Helvetica,sans-serif;color:#182233;background:#fff;border:1.5px solid #122246;border-radius:18px;overflow:hidden">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 22px;background:#0f2149"><img src="assets/logo-cobranza.png" style="height:46px;background:#fff;border-radius:8px;padding:4px 8px">${ci && ci.logo ? `<img src="${ci.logo}" style="max-height:44px;max-width:150px;object-fit:contain;background:#fff;border-radius:8px;padding:5px 10px">` : `<span style="color:#fff;font-weight:800;font-size:15px">${esc(nom)}</span>`}</div>
+    <div style="height:5px;background:#0a75f5"></div>
+    <div style="padding:20px 26px 6px">
+      <div style="text-align:right;font-size:12px;color:#5b6478">${new Date().toLocaleDateString("es-AR")}</div>
+      <div style="font-size:23px;font-weight:800;color:#0f2149;margin-top:2px">Certificado de Cobertura de ${ramo}</div>
+      <div style="font-size:13px;color:#5b6478;margin-top:3px">${esc(nom)} · Póliza ${e(r.Poliza)}</div>
+      ${sec("Datos de la póliza", grid([["Póliza", r.Poliza], ["Compañía", nom], ["Vigencia desde", credFecha(r.Inicio)], ["Vigencia hasta", credFecha(r.Fin)]].concat(r.Endoso !== undefined && r.Endoso !== "" ? [["Endoso", r.Endoso]] : [])))}
+      ${sec("Asegurado", grid([["Nombre", r.Asegurado || r.Tomador]].concat(doc ? [doc] : []).concat(r.Domicilio ? [["Domicilio", r.Domicilio]] : [])))}
+      ${sec("Datos del vehículo", grid([["Marca", r.Marca], ["Modelo", r.Modelo], ["Año" + (suma ? " / Suma asegurada" : ""), r.Anio + (suma ? " / " + cbFmt(suma) : "")], ["Destino", r.Uso || "-"], ["Patente", r.Patente], ["Nro. chasis", r.Chasis], ["Nro. motor", r.Motor]]))}
+      ${sec("Datos de la cobertura", cobHtml)}
+      <p style="font-size:11px;line-height:1.5;margin:14px 0 0;text-align:justify"><b>Responsabilidad Civil:</b> el vehículo cuyos datos se consignan en este certificado de cobertura tiene contratado el Seguro Obligatorio de Responsabilidad Civil, sujeto a las cláusulas de las condiciones generales y particulares de la póliza, dando cumplimiento a la ley N° 24.449 y Resolución de la S.S.N. N° 39927, estableciendo la mencionada resolución un límite máximo por evento de ${CERT_RC_LIMITE}, sublimitado a lo contemplado en la misma.</p>
+      <p style="font-size:11px;line-height:1.5;color:#5b6478;margin:8px 0 0;text-align:justify">La extensión del presente certificado no implica renunciar a oponer la suspensión o caducidad de la cobertura por falta de pago. La presente certificación se emite a pedido del asegurado para ser presentada ante quien corresponda. Este certificado tiene una validez de quince días.</p>
+    </div>
+    <div style="margin-top:14px;padding:12px 26px;background:#0f2149;color:#fff;font-size:12px;text-align:center;line-height:1.5">Emitido por <b>Gosalbez Broker de Seguros</b> el ${new Date().toLocaleDateString("es-AR")}<br>WhatsApp 11 2747-4286 · consultas@gosalbez.com.ar · www.gosalbez.com.ar</div></div>`;
+}
+// Genera un PDF A4 con una página por pieza: [{html, mm}]
+async function pdfDePiezas(piezas){
+  if(!window.html2canvas || !window.jspdf) throw new Error("No cargó el generador de PDF. Recargá la página (Ctrl+F5).");
+  const pdf = new window.jspdf.jsPDF({unit:"mm", format:"a4"});
+  for(let k = 0; k < piezas.length; k++){
+    const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:6px"; host.innerHTML = piezas[k].html; document.body.appendChild(host);
+    try{
+      await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
+      const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
+      let w = piezas[k].mm, h = cv.height * w / cv.width; if(h > 277){ h = 277; w = cv.width * h / cv.height; }
+      if(k) pdf.addPage();
+      pdf.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", (210 - w) / 2, 10, w, h);
+    } finally { host.remove(); }
+  }
+  return pdf.output("blob");
+}
+async function credDescargar(r, btn, conCert){
   const old = btn && btn.textContent; if(btn){ btn.disabled = true; btn.textContent = "Generando…"; }
-  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:6px"; host.innerHTML = credHtml(r); document.body.appendChild(host);
   try{
-    if(!window.html2canvas || !window.jspdf) throw new Error("No cargó el generador de PDF. Recargá la página (Ctrl+F5).");
-    await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
-    const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
-    const pdf = new window.jspdf.jsPDF({unit:"mm", format:"a4"}), w = 150, h = cv.height * w / cv.width;
-    pdf.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", (210 - w) / 2, 15, w, h);
-    descargarBlob(pdf.output("blob"), "Credencial " + limpiaNombre(r.Patente || "vehiculo") + ".pdf");
-  }catch(err){ alert(err.message || "No se pudo generar la credencial."); }
-  finally{ host.remove(); if(btn){ btn.disabled = false; btn.textContent = old; } }
+    const piezas = [{html:credHtml(r), mm:150}];
+    if(conCert){
+      const d = await certDatos(r), fin = parseDateFlexible(d.Fin), hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+      if(fin && fin < hoy && !confirm("La póliza figura vencida (" + credFecha(d.Fin) + "). ¿Emitir igual el certificado de cobertura?")) throw new Error("Se canceló: póliza vencida.");
+      piezas.push({html:certHtml(d), mm:185});
+    }
+    descargarBlob(await pdfDePiezas(piezas), (conCert ? "Credencial y certificado " : "Credencial ") + limpiaNombre(r.Patente || "vehiculo") + ".pdf");
+  }catch(err){ alert(err.message || "No se pudo generar el PDF."); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = old; } }
 }
 // ---- Descargas de credenciales y pólizas (una sola o en lote, en un ZIP) ----
 function descargarBlob(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
@@ -2732,7 +2787,7 @@ async function descargarLote(que, btn){
 }
 document.addEventListener("click", ev => {
   const a = ev.target.closest && ev.target.closest("[data-dl-doc]"); if(a){ ev.preventDefault(); ev.stopPropagation(); descargarDoc(a.dataset.dlDoc, a); return; }
-  const g = ev.target.closest && ev.target.closest("[data-cred-gen]"); if(g){ ev.preventDefault(); ev.stopPropagation(); const r = g.dataset.credGen === "form" ? credDeForm() : (window.__vehRows || [])[Number(g.dataset.credGen)]; if(r) credDescargar(r, g); return; }
+  const g = ev.target.closest && ev.target.closest("[data-cred-gen]"); if(g){ ev.preventDefault(); ev.stopPropagation(); const r = g.dataset.credGen === "form" ? credDeForm() : (window.__vehRows || [])[Number(g.dataset.credGen)]; if(r) credDescargar(r, g, g.dataset.cert === "1"); return; }
   const b = ev.target.closest && ev.target.closest("[data-dl-lote]"); if(b){ ev.preventDefault(); ev.stopPropagation(); descargarLote(b.dataset.dlLote, b); }
 }, true);
 // --- Ver los PDF guardados (póliza y credencial) ---
