@@ -637,11 +637,11 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div id="vehMsg"></div>
         <div class="formgrid">
           <div><label>Patente *</label><input id="v_Patente" placeholder="AB123CD"></div>
-          <div><label>Compañía</label><input id="v_Compania" placeholder="SMG, ZURICH, etc."></div>
+          <div><label>Compañía</label><input id="v_Compania" list="dlCia" autocomplete="off" placeholder="Elegí o escribí una nueva"><datalist id="dlCia"></datalist></div>
           <div><label>Póliza</label><input id="v_Poliza"></div>
           <div><label>Inicio</label><input id="v_Inicio" placeholder="dd/mm/aaaa"></div>
           <div><label>Fin</label><input id="v_Fin" placeholder="dd/mm/aaaa"></div>
-          <div><label>Asegurado</label><input id="v_Asegurado"></div>
+          <div><label>Asegurado</label><input id="v_Asegurado" list="dlAseg" autocomplete="off" placeholder="Elegí uno del sistema o escribí uno nuevo"><datalist id="dlAseg"></datalist></div>
           <div><label>Email</label><input id="v_Email" type="email" placeholder="cliente@mail.com"></div>
           <div><label>Celular</label><input id="v_Celular" placeholder="11 2345-6789"></div>
           <div><label>Marca</label><input id="v_Marca"></div>
@@ -2736,6 +2736,27 @@ async function credDescargar(r, btn, conCert){
   }catch(err){ alert(err.message || "No se pudo generar el PDF."); }
   finally{ if(btn){ btn.disabled = false; btn.textContent = old; } }
 }
+// Listas para elegir asegurados y compañías que ya están en el sistema (o escribir uno nuevo).
+const ASEG_INFO = {};
+let listasVehCargadas = false;
+async function cargarListasVeh(){
+  if(listasVehCargadas) return; listasVehCargadas = true;
+  try{
+    const rows = (datosModulo.rows && datosModulo.rows.length) ? datosModulo.rows : await cargarBusqueda(false);
+    const cias = new Set((["SMG", "Galicia Seguros", "Mercantil Andina", "Meridional", "Rio Uruguay", "Zurich", "Allianz", "Mapfre", "ATM"]));
+    (rows || []).forEach(r => {
+      const n = String(r.Asegurado || r.Tomador || r.Cliente || "").replace(/\s+/g, " ").trim();
+      if(n && !ASEG_INFO[n]) ASEG_INFO[n] = {Email: r.Email || "", Telefono: r.Telefono || ""};
+      else if(n){ if(!ASEG_INFO[n].Email && r.Email) ASEG_INFO[n].Email = r.Email; if(!ASEG_INFO[n].Telefono && r.Telefono) ASEG_INFO[n].Telefono = r.Telefono; }
+      if(r.Compania) cias.add(String(r.Compania).trim());
+    });
+    (currentRows || []).forEach(r => { const n = String(r.Asegurado || "").trim(); if(n && !ASEG_INFO[n]) ASEG_INFO[n] = {Email: r.Email || "", Telefono: r.Celular || ""}; if(r.Compania) cias.add(String(r.Compania).trim()); });
+    $("dlAseg").innerHTML = Object.keys(ASEG_INFO).sort((a, b) => a.localeCompare(b, "es")).map(n => `<option value="${esc(n)}">`).join("");
+    $("dlCia").innerHTML = [...cias].filter(Boolean).sort((a, b) => a.localeCompare(b, "es")).map(n => `<option value="${esc(n)}">`).join("");
+  }catch(e){ listasVehCargadas = false; }
+}
+["v_Asegurado", "v_Compania"].forEach(id => $(id).addEventListener("focus", cargarListasVeh));
+$("v_Asegurado").addEventListener("change", () => { const i = ASEG_INFO[$("v_Asegurado").value.replace(/\s+/g, " ").trim()]; if(!i) return; if(!$("v_Email").value.trim() && i.Email) $("v_Email").value = i.Email; if(!$("v_Celular").value.trim() && i.Telefono) $("v_Celular").value = i.Telefono; });
 // ---- Descargas de credenciales y pólizas (una sola o en lote, en un ZIP) ----
 function descargarBlob(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 const limpiaNombre = v => String(v || "").replace(/[\\\/:*?"<>|\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 90);
