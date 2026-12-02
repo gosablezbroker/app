@@ -1518,7 +1518,7 @@ function renderTable(){
     const bloqueados = currentRows.filter(r => String(r.Estado||"").trim().toLowerCase() === "bloqueado").length;
     html = `<p class="muted" style="padding:0 0 8px">${currentRows.length} usuarios registrados, ${bloqueados} bloqueados. Un usuario bloqueado no puede ver credenciales ni enviar denuncias.</p><div id="usrMsg"></div>` + html;
   }
-  else if(isVeh) html = `<p class="muted" style="padding:0 0 8px">Tocá una fila para cargarla en el formulario de abajo y editarla. En los vehículos de SMG, el botón <strong>Importar póliza y credencial</strong> trae los PDF directo de Swiss Medical.</p><div id="smgMsg"></div>` + html;
+  else if(isVeh) html = `<p class="muted" style="padding:0 0 8px">Tocá una fila para cargarla en el formulario de abajo y editarla. En los vehículos de SMG, el botón <strong>Importar póliza y credencial</strong> trae los PDF directo de Swiss Medical.</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px"><strong style="font-size:.9rem">Descargar:</strong><select id="dlCuando"><option value="todas">Todas</option><option value="hoy">Cargadas hoy</option><option value="7">Cargadas en los últimos 7 días</option><option value="30">Cargadas en los últimos 30 días</option></select><button class="btn pri" data-dl-lote="Credencial">Credenciales (ZIP)</button><button class="btn" data-dl-lote="todo">Credenciales y pólizas (ZIP)</button><span id="dlMsg" class="muted" style="font-size:.85rem"></span></div><div id="smgMsg"></div>` + html;
   else if(isHub) html = `<p class="muted" style="padding:0 0 8px">Tocá <strong>Gestionar</strong> (o la fila) para manejar todo el siniestro desde un solo lugar: cambiar el estado, pedir la inspección, habilitar el reclamo a tercero y subir documentación.</p><div id="sinMsg"></div>` + html;
   else if(isSin) html = `<p class="muted" style="padding:0 0 8px">Cambiá el <strong>Estado</strong>: el cliente lo ve en “Mis siniestros” de la app. Con “Documentos” ves lo que cargó el cliente para el reclamo.</p><div id="sinMsg"></div>` + html;
   else html = `<p class="muted" style="padding:0 0 8px">Tocá una fila para ver el detalle completo y descargarlo en PDF.</p>` + html;
@@ -2587,7 +2587,7 @@ function renderDocs(){
         : `<span class="muted">Sin archivo</span>`}</div>
       <input type="file" accept="application/pdf,.pdf" data-doc-file="${tipo}" style="max-width:220px">
       <button class="btn sm pri" data-doc-up="${tipo}">${d ? "Reemplazar" : "Subir"}</button>
-      ${d ? `<button class="btn sm" data-doc-view="${esc(d.id)}">Ver</button><button class="btn sm" data-doc-del="${esc(d.id)}">Quitar</button>` : ""}
+      ${d ? `<button class="btn sm" data-doc-view="${esc(d.id)}">Ver</button><button class="btn sm" data-dl-doc="${esc(d.id)}">Descargar</button><button class="btn sm" data-doc-del="${esc(d.id)}">Quitar</button>` : ""}
     </div>`;
   }).join("");
   $("docRows").querySelectorAll("[data-doc-up]").forEach(b => b.onclick = () => subirDoc(b.dataset.docUp, b));
@@ -2633,6 +2633,59 @@ async function quitarDoc(id, btn){
   }
 }
 // ---- Importar póliza y certificado desde Swiss Medical Seguros ----
+// ---- Descargas de credenciales y pólizas (una sola o en lote, en un ZIP) ----
+function descargarBlob(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+const limpiaNombre = v => String(v || "").replace(/[\\\/:*?"<>|\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 90);
+async function descargarDoc(id, btn){
+  const old = btn && btn.textContent; if(btn && btn.tagName === "BUTTON"){ btn.disabled = true; btn.textContent = "Descargando…"; }
+  try{
+    const got = await apiPost({action:"admin_doc_get", key:KEY, id});
+    if(!got.ok) throw new Error(got.error || "No se pudo bajar el archivo.");
+    descargarBlob(new Blob([b64ToBytes(got.data)], {type:"application/pdf"}), got.name || "documento.pdf");
+  }catch(e){ alert(e.message || "No se pudo bajar el archivo."); }
+  if(btn && btn.tagName === "BUTTON"){ btn.disabled = false; btn.textContent = old; }
+}
+let _crcT = null;
+function crc32(b){ if(!_crcT){ _crcT = new Uint32Array(256); for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; _crcT[n] = c >>> 0; } } let c = 0xFFFFFFFF; for(let i = 0; i < b.length; i++) c = _crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+// ZIP sin compresión (los PDF ya vienen comprimidos). files: [{name, bytes}]
+function zipArmar(files){
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const now = new Date(), dt = ((now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate()) & 0xFFFF, tm = (now.getHours() << 11 | now.getMinutes() << 5 | (now.getSeconds() >> 1)) & 0xFFFF;
+  files.forEach(f => {
+    const nm = enc.encode(f.name), crc = crc32(f.bytes), sz = f.bytes.length;
+    const lh = new DataView(new ArrayBuffer(30)); lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true); lh.setUint16(10, tm, true); lh.setUint16(12, dt, true); lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true); lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), nm, f.bytes);
+    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true); ch.setUint16(12, tm, true); ch.setUint16(14, dt, true); ch.setUint32(16, crc, true); ch.setUint32(20, sz, true); ch.setUint32(24, sz, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(new Uint8Array(ch.buffer), nm); off += 30 + nm.length + sz;
+  });
+  const cl = cen.reduce((t, x) => t + x.length, 0), end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cl, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], {type:"application/zip"});
+}
+async function descargarLote(que, btn){
+  const msg = $("dlMsg"), cuando = $("dlCuando").value, h = new Date();
+  if(!allDocs.length) await cargarTodosDocs();
+  const desde = cuando === "hoy" ? new Date(h.getFullYear(), h.getMonth(), h.getDate()) : cuando === "todas" ? null : new Date(h.getTime() - Number(cuando) * 86400000);
+  const lista = allDocs.filter(d => (que === "todo" || d.tipo === "Credencial") && (!desde || new Date(d.subido) >= desde));
+  if(!lista.length){ msg.textContent = "No hay archivos para bajar con ese filtro."; return; }
+  btn.disabled = true; const usados = {}, files = []; let n = 0, fallas = 0;
+  const ase = {}; (currentRows || []).forEach(r => { if(r.Patente) ase[docKey(r.Patente, r.Poliza)] = r.Asegurado || r.Cliente || ""; });
+  for(const d of lista){
+    msg.textContent = `Bajando ${++n} de ${lista.length}…`;
+    try{
+      const got = await apiPost({action:"admin_doc_get", key:KEY, id:d.id}); if(!got.ok) throw new Error();
+      let nm = limpiaNombre([ase[docKey(d.patente, d.poliza)], d.patente, d.tipo === "Poliza" ? "Poliza" : "Credencial"].filter(Boolean).join(" - ")); if(usados[nm]){ usados[nm]++; nm += " (" + usados[nm] + ")"; } else usados[nm] = 1;
+      files.push({name: nm + ".pdf", bytes: b64ToBytes(got.data)});
+    }catch(e){ fallas++; }
+  }
+  btn.disabled = false;
+  if(!files.length){ msg.textContent = "No se pudo bajar ningún archivo."; return; }
+  descargarBlob(zipArmar(files), (que === "todo" ? "Credenciales y polizas" : "Credenciales") + " " + h.toISOString().slice(0, 10) + ".zip");
+  msg.textContent = `Listo: ${files.length} archivo(s) bajados` + (fallas ? `, ${fallas} no se pudieron bajar.` : ".");
+}
+document.addEventListener("click", ev => {
+  const a = ev.target.closest && ev.target.closest("[data-dl-doc]"); if(a){ ev.preventDefault(); ev.stopPropagation(); descargarDoc(a.dataset.dlDoc, a); return; }
+  const b = ev.target.closest && ev.target.closest("[data-dl-lote]"); if(b){ ev.preventDefault(); ev.stopPropagation(); descargarLote(b.dataset.dlLote, b); }
+}, true);
 // --- Ver los PDF guardados (póliza y credencial) ---
 let allDocs = [];
 const docKey = (pat, pol) => normPat(pat) + "|" + String(pol||"").trim();
@@ -2647,7 +2700,7 @@ function linksDocs(pat, pol){
   const ds = allDocs.filter(d => docKey(d.patente, d.poliza) === k);
   const out = DOC_TIPOS.map(([tipo, label]) => {
     const d = ds.find(x => x.tipo === tipo);
-    return d ? `<a href="#" data-ver-doc="${esc(d.id)}" title="Ver ${esc(d.archivo)}">${label}</a>` : "";
+    return d ? `<a href="#" data-ver-doc="${esc(d.id)}" title="Ver ${esc(d.archivo)}">${label}</a> <a href="#" data-dl-doc="${esc(d.id)}" title="Descargar ${esc(d.archivo)}" style="text-decoration:none">⬇</a>` : "";
   }).filter(Boolean);
   return out.length ? out.join(" · ") : `<span class="muted">—</span>`;
 }
