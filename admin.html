@@ -1457,6 +1457,7 @@ function renderTable(){
   if(currentPage < 1) currentPage = 1;
   const start = (currentPage - 1) * PAGE_SIZE;
   const rows = filtered.slice(start, start + PAGE_SIZE);
+  window.__vehRows = rows;
 
   $("conteo").textContent = filtered.length + (filtered.length===1 ? " resultado" : " resultados") +
     (totalPages > 1 ? ` · mostrando ${start+1}–${start+rows.length}` : "");
@@ -1468,7 +1469,7 @@ function renderTable(){
   let html = `<div class="tblwrap"><table><thead><tr>`;
   headers.forEach(h => html += `<th>${esc(h)}</th>`);
   if(isUsr) html += `<th>Acceso</th>`;
-  if(isVeh) html += `<th>PDF</th><th>SMG</th>`;
+  if(isVeh) html += `<th>Credencial</th><th>PDF</th><th>SMG</th>`;
   if(isHub) html += `<th>Inspección</th><th>Reclamo a tercero</th><th></th>`;
   else if(isSin) html += `<th>Documentos</th>`;
   html += `</tr></thead><tbody>`;
@@ -1491,6 +1492,7 @@ function renderTable(){
     });
     if(isVeh){
       const esSmg = /smg|swiss/i.test(String(row.Compania||""));
+      html += `<td><button class="btn sm pri" data-cred-gen="${idx}" title="Descargar la credencial de circulación en PDF">⬇ Credencial</button></td>`;
       html += `<td>${linksDocs(row.Patente, row.Poliza)}</td>`;
       html += `<td>${esSmg ? `<button class="btn sm" data-smg-pat="${esc(row.Patente)}" data-smg-pol="${esc(row.Poliza)}">Importar póliza y credencial</button>` : ""}</td>`;
     }
@@ -2578,7 +2580,7 @@ function renderDocs(){
     $("docRows").innerHTML = `<p class="muted">Cargá primero la patente para poder adjuntar los PDF.</p>`;
     return;
   }
-  $("docRows").innerHTML = DOC_TIPOS.map(([tipo, label]) => {
+  $("docRows").innerHTML = `<div style="padding:4px 0 10px"><button class="btn pri" data-cred-gen="form">⬇ Descargar la credencial de circulación (PDF)</button> <span class="muted" style="font-size:.85rem">Es la misma que ve el cliente en la app, armada con los datos de arriba.</span></div>` + DOC_TIPOS.map(([tipo, label]) => {
     const d = vehDocs.find(x => x.tipo === tipo && String(x.poliza||"").trim() === pol);
     return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--bd)">
       <div style="flex:0 0 100px;font-weight:600">${label}</div>
@@ -2633,6 +2635,52 @@ async function quitarDoc(id, btn){
   }
 }
 // ---- Importar póliza y certificado desde Swiss Medical Seguros ----
+// ---- Credencial de circulación (la misma que ve el cliente en la app), para bajarla en PDF desde acá ----
+const CRED_COMP = {
+  "SMG":{name:"Swiss Medical Seguros",tel:"0810-3333-764",logo:"assets/logos/swiss-medical.jpg"},
+  "SWISS MEDICAL":{name:"Swiss Medical Seguros",tel:"0810-3333-764",logo:"assets/logos/swiss-medical.jpg"},
+  "GALICIA SEGUROS":{name:"Galicia Seguros",tel:"0800-999-76925",logo:"assets/logos/galicia.png"},
+  "MERCANTIL ANDINA":{name:"Mercantil Andina",tel:"0800-777-2634",logo:"assets/logos/mercantil-andina.jpg"},
+  "MERIDIONAL":{name:"Meridional Seguros",tel:"0800-333-4358",logo:"assets/logos/meridional.png"},
+  "RIO URUGUAY":{name:"Río Uruguay Seguros",tel:"0800-444-1441",logo:"assets/logos/rio-uruguay.png"},
+  "ATM":{name:"ATM Seguros",tel:"0800-345-1240",logo:""},
+  "ZURICH":{name:"Zurich",tel:"0800-222-1600",logo:"assets/logos/zurich.png"},
+  "ALLIANZ":{name:"Allianz",tel:"0800-888-24324",logo:""},
+  "MAPFRE":{name:"Mapfre",tel:"0800-999-7424",logo:"assets/logos/mapfre.png"}
+};
+function credDeForm(){ const g = id => ($("v_" + id) || {}).value || ""; return {Patente:g("Patente"), Poliza:g("Poliza"), Compania:g("Compania"), Asegurado:g("Asegurado"), Marca:g("Marca"), Modelo:g("Modelo"), Anio:g("Anio"), Chasis:g("Chasis"), Motor:g("Motor"), Inicio:g("Inicio"), Fin:g("Fin")}; }
+function credFecha(v){ if(!v) return "-"; const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}/${m[2]}/${m[1]}`; const d = parseDateFlexible(v); return d ? d.toLocaleDateString("es-AR") : String(v); }
+function credHtml(r){
+  const ci = CRED_COMP[String(r.Compania || "").trim().toUpperCase()] || null, nom = ci ? ci.name : (r.Compania || "-"), grua = ci ? ci.tel : "11 2747-4286";
+  const fin = parseDateFlexible(r.Fin), hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const vig = fin ? (fin >= hoy) : null, chip = vig === null ? "" : `<span style="background:${vig ? "#1a7a4c" : "#b3392f"};color:#fff;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:4px 12px;border-radius:99px">${vig ? "Vigente" : "Vencida"}</span>`;
+  const e = v => esc(v || "-"), F = (t, v, w) => `<div style="${w ? "grid-column:1/-1;" : ""}"><span style="display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#5b6478;font-weight:600">${t}</span><b style="display:block;font-size:14px;margin-top:2px;word-break:break-word">${e(v)}</b></div>`;
+  return `<div style="width:420px;font-family:Arial,Helvetica,sans-serif;color:#182233;background:#fff;border:1.5px solid #122246;border-radius:18px;overflow:hidden">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;background:#0f2149"><img src="assets/logo-cobranza.png" style="height:38px;background:#fff;border-radius:6px;padding:3px 6px">
+      <span style="flex:1;text-align:center;font-weight:800;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#fff">Credencial de circulación</span>
+      ${ci && ci.logo ? `<img src="${ci.logo}" style="max-height:32px;max-width:92px;object-fit:contain;background:#fff;border-radius:6px;padding:4px 6px">` : "<span></span>"}</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px 16px;background:linear-gradient(135deg,#16305f,#0f2149);color:#fff">
+      <div style="flex:1;min-width:0"><small style="display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.75;font-weight:600">Vehículo asegurado</small><b style="display:block;font-size:20px;line-height:1.15;margin-top:4px;font-weight:800">${e([r.Marca, r.Modelo].filter(Boolean).join(" "))}</b><em style="display:block;font-style:normal;font-size:14px;opacity:.85;margin-top:2px">Año ${e(r.Anio)}</em></div>
+      <div style="background:#fff;color:#122246;border:3px solid #122246;border-radius:10px;padding:6px 14px 8px;text-align:center"><small style="display:block;font-size:9px;color:#0550e6;letter-spacing:.2em;font-weight:600">ARGENTINA</small><b style="display:block;font-size:24px;letter-spacing:.12em;font-weight:800;line-height:1.1">${e(r.Patente)}</b></div></div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;background:#e7f0fe;font-size:14px">${chip}<span>Vigencia <b>${credFecha(r.Inicio)}</b> al <b>${credFecha(r.Fin)}</b></span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;padding:18px 16px">${F("Asegurado", r.Asegurado, 1)}${F("Compañía", nom)}${F("N° de póliza", r.Poliza)}${F("Chasis", r.Chasis)}${F("Motor", r.Motor)}</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:#0f2149;color:#fff"><span style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.85;font-weight:600">Teléfono de grúa / asistencia</span><b style="font-size:18px;font-weight:800">${esc(grua)}</b></div>
+    <p style="margin:0;padding:12px 16px 4px;color:#5b6478;font-size:10px;line-height:1.4;text-align:justify">La posesión de este comprobante obligatorio será prueba suficiente de la vigencia del seguro obligatorio de automotores por el artículo 68 de la Ley N° 24.449. Conforme el artículo 2 de la Disposición N° 70/2009 de la AGENCIA NACIONAL DE SEGURIDAD VIAL, la falta de portación del recibo de pago de la prima del seguro obligatorio por parte del conductor del vehículo, no podrá ser aducida por la autoridad de constatación para determinar el incumplimiento de los requisitos para la circulación.</p>
+    <p style="margin:0;padding:6px 16px 14px;text-align:center;font-weight:600;color:#122246;font-size:10px">Emitida por Gosalbez Broker de Seguros el ${new Date().toLocaleDateString("es-AR")} · WhatsApp 11 2747-4286 · consultas@gosalbez.com.ar</p></div>`;
+}
+async function credDescargar(r, btn){
+  const old = btn && btn.textContent; if(btn){ btn.disabled = true; btn.textContent = "Generando…"; }
+  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:6px"; host.innerHTML = credHtml(r); document.body.appendChild(host);
+  try{
+    if(!window.html2canvas || !window.jspdf) throw new Error("No cargó el generador de PDF. Recargá la página (Ctrl+F5).");
+    await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
+    const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
+    const pdf = new window.jspdf.jsPDF({unit:"mm", format:"a4"}), w = 150, h = cv.height * w / cv.width;
+    pdf.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", (210 - w) / 2, 15, w, h);
+    descargarBlob(pdf.output("blob"), "Credencial " + limpiaNombre(r.Patente || "vehiculo") + ".pdf");
+  }catch(err){ alert(err.message || "No se pudo generar la credencial."); }
+  finally{ host.remove(); if(btn){ btn.disabled = false; btn.textContent = old; } }
+}
 // ---- Descargas de credenciales y pólizas (una sola o en lote, en un ZIP) ----
 function descargarBlob(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 const limpiaNombre = v => String(v || "").replace(/[\\\/:*?"<>|\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 90);
@@ -2684,6 +2732,7 @@ async function descargarLote(que, btn){
 }
 document.addEventListener("click", ev => {
   const a = ev.target.closest && ev.target.closest("[data-dl-doc]"); if(a){ ev.preventDefault(); ev.stopPropagation(); descargarDoc(a.dataset.dlDoc, a); return; }
+  const g = ev.target.closest && ev.target.closest("[data-cred-gen]"); if(g){ ev.preventDefault(); ev.stopPropagation(); const r = g.dataset.credGen === "form" ? credDeForm() : (window.__vehRows || [])[Number(g.dataset.credGen)]; if(r) credDescargar(r, g); return; }
   const b = ev.target.closest && ev.target.closest("[data-dl-lote]"); if(b){ ev.preventDefault(); ev.stopPropagation(); descargarLote(b.dataset.dlLote, b); }
 }, true);
 // --- Ver los PDF guardados (póliza y credencial) ---
