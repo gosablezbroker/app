@@ -1874,9 +1874,23 @@ function enlacesDirectos(email, nombre){
 
 // ---- Multicotizador: un pedido (cliente + auto) cotizado en varias compañías; comparativo con nuestro diseño, PDF y envío por mail ----
 const mc = {lista:null, actual:null, aviso:""};
+{ const st = document.createElement("style"); st.textContent = ".mcDoc td,.mcDoc th{white-space:normal!important;max-width:none!important;overflow:visible!important;text-overflow:clip!important}"; document.head.appendChild(st); }
 const MC_CIAS = [["SMG","SMG"],["GALICIA","GALICIA SEGUROS"],["MERIDIONAL","MERIDIONAL"],["MERCANTIL","MERCANTIL ANDINA"],["RIO URUGUAY","RIO URUGUAY"],["ZURICH","ZURICH"],["MAPFRE","MAPFRE"],["ALLIANZ","ALLIANZ"],["ATM","ATM"]];
 const MC_PRINC = ["SMG","GALICIA","MERIDIONAL","MERCANTIL"];
 const MC_PRESET = {SMG:["TC4","TR V1","TR V3","TR V5"]};
+const MC_PORTAL = {SMG:"https://oficina.smg.com.ar/Dijkstra/au/Cotizadorreact", GALICIA:"https://gpas.galiciaseguros.com.ar/automotores#producto-productor", MERIDIONAL:"https://ws2.meridionalseguros.com.ar/WSCARFrontend/index.aspx#html/cotizar.html", MERCANTIL:"https://servicios.mercantilandina.com.ar/sigmav3/#/automotores"};
+const mcEsTR = r => /todo\s*riesgo|^\s*t\.?\s*r\b|^\s*trv?\s*\d/i.test(r.cobertura + " " + (/^\s*t\.?\s*c\b|^\s*tc\d/i.test(r.cobertura) ? "" : r.detalle));
+// Qué cubre cada tipo: [ítem, terceros completo premium, todo riesgo]. "sp" = según compañía y plan.
+const MC_CUBRE = [
+  ["Responsabilidad civil a terceros (personas y cosas)", "si", "si"],
+  ["Robo e incendio total", "si", "si"],
+  ["Robo e incendio parcial", "si", "si"],
+  ["Destrucción total por accidente", "si", "si"],
+  ["Granizo, inundación y daños por clima", "sp", "si"],
+  ["Cristales, lunetas y cerraduras", "sp", "si"],
+  ["Daños parciales por choque o accidente", "no", "fr"],
+  ["Asistencia mecánica y grúa", "si", "si"]
+];
 const mcComp = k => { const p = MC_CIAS.find(x => x[0] === k); return CRED_COMP[p ? p[1] : k] || {name:k, logo:""}; };
 const mcNum = v => { const t = String(v == null ? "" : v).replace(/[^\d.,]/g, ""); return /^\d{1,3}(\.\d{3})+$/.test(t) ? Number(t.replace(/\./g, "")) : num(t); };
 const mcFmt = n => n ? "$ " + Math.round(Number(n)).toLocaleString("es-AR") : "—";
@@ -1918,7 +1932,7 @@ function mcEditor(){
     <h3 style="margin:8px 0 8px;font-size:1rem">Precios por compañía</h3>
     ${bloques || `<div class="muted">Elegí al menos una compañía.</div>`}
     <div class="fw"><label>Nota para el cliente (opcional)</label><textarea id="mcNota" rows="2" style="width:100%" placeholder="Ej: Valores con descuento por pago con tarjeta de crédito.">${esc(d.nota || "")}</textarea></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn pri" id="mcGuardar">Guardar</button><button class="btn" id="mcCopiar" title="Copia el pedido para pegarlo en el chat con Claude">Copiar pedido para Claude</button><button class="btn" id="mcPrev">Vista previa del comparativo</button><button class="btn" id="mcPdf">Descargar PDF</button><button class="btn pri" id="mcEnviar" style="background:#16a34a;border-color:#16a34a">Enviar por mail al cliente</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn pri" id="mcGuardar">Guardar</button><button class="btn pri" id="mcCotTodas" title="Guarda el pedido, abre las webs de las compañías elegidas y copia el pedido para pegárselo a Claude">Cotizar en todas</button><button class="btn" id="mcCopiar" title="Copia el pedido para pegarlo en el chat con Claude">Copiar pedido para Claude</button><button class="btn" id="mcPrev">Vista previa del comparativo</button><button class="btn" id="mcPdf">Descargar PDF</button><button class="btn pri" id="mcEnviar" style="background:#16a34a;border-color:#16a34a">Enviar por mail al cliente</button></div>
     ${p.estado === "Enviado" ? `<p class="muted" style="margin-top:8px">Enviado: ${esc(String(p.enviado || ""))}</p>` : ""}
     <div id="mcPrevBox" style="margin-top:14px"></div>`;
   mc.aviso = "";
@@ -1928,7 +1942,7 @@ function mcEditor(){
   box.querySelectorAll("input[data-r]").forEach(i => i.oninput = () => { const r = d.resultados[i.dataset.r], k = i.dataset.k; r[k] = (k === "suma" || k === "cuota") ? mcNum(i.value) : i.value; });
   box.querySelectorAll("[data-rdel]").forEach(b => b.onclick = () => { leer(); d.resultados.splice(Number(b.dataset.rdel), 1); mcEditor(); });
   box.querySelectorAll("[data-radd]").forEach(b => b.onclick = () => { leer(); d.resultados.push({cia:b.dataset.radd, cobertura:"", detalle:"", suma:0, cuota:0}); mcEditor(); });
-  box.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => { leer(); MC_PRESET[b.dataset.preset].forEach(x => d.resultados.push({cia:b.dataset.preset, cobertura:x, detalle:"", suma:0, cuota:0})); mcEditor(); });
+  box.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => { leer(); MC_PRESET[b.dataset.preset].forEach(x => d.resultados.push({cia:b.dataset.preset, cobertura:x, detalle:/^TC/i.test(x) ? "Terceros completo premium" : "Todo riesgo con franquicia", suma:0, cuota:0})); mcEditor(); });
   box.querySelectorAll("input[data-cia]").forEach(i => i.onchange = () => { leer(); const k = i.dataset.cia; if(i.checked){ if(!d.cias.includes(k)) d.cias.push(k); } else { if(d.resultados.some(r => r.cia === k) && !confirm("Esa compañía tiene precios cargados. ¿Quitarla igual?")){ i.checked = true; return; } d.cias = d.cias.filter(x => x !== k); d.resultados = d.resultados.filter(r => r.cia !== k); } mcEditor(); });
   $("mcVolver").onclick = () => { if(confirm("¿Volver a la lista? Lo que no guardaste se pierde.")){ mc.actual = null; renderMulticot(true); } };
   const guardar = async () => {
@@ -1938,6 +1952,19 @@ function mcEditor(){
     p.id = r.id; if(p.estado !== "Enviado") p.estado = r.estado; msg.innerHTML = `<div class="ok">Guardado.</div>`; return true;
   };
   $("mcGuardar").onclick = async e => { e.target.disabled = true; await guardar(); e.target.disabled = false; };
+  $("mcCotTodas").onclick = async e => {
+    leer(); const msg = $("mcMsg");
+    if(!c.nombre || !v.modelo){ msg.innerHTML = `<div class="err">Completá el nombre del cliente y el vehículo.</div>`; return; }
+    if(!d.cias.length){ msg.innerHTML = `<div class="err">Elegí al menos una compañía.</div>`; return; }
+    const b = e.target; b.disabled = true;
+    // se abren primero (en el mismo clic) para que el navegador no las bloquee
+    const urls = d.cias.map(k => MC_PORTAL[k]).filter(Boolean); let bloq = 0;
+    urls.forEach(u => { const w = window.open(u, "_blank"); if(!w) bloq++; });
+    const t = mcPedidoTexto(d) + "\nArmá el comparativo con terceros completo premium y tres todo riesgo (franquicia 1%, 3% y 5% o similares) por compañía.";
+    let copiado = false; try{ await navigator.clipboard.writeText(t); copiado = true; }catch(err){}
+    const ok = await guardar(); b.disabled = false; if(!ok) return;
+    msg.innerHTML = `<div class="ok">${copiado ? "Pedido copiado: pegalo en el chat con Claude y escribí «cotizá en todas»." : "Pedido guardado."} ${urls.length ? (bloq ? `El navegador bloqueó ${bloq} ventana(s): permití las ventanas emergentes de esta página para que se abran todas.` : "Abrí las webs de las compañías: iniciá sesión en las que lo pidan.") : ""}</div>` + (copiado ? "" : `<textarea style="width:100%;margin-top:6px" rows="7" readonly>${esc(t)}</textarea>`);
+  };
   $("mcCopiar").onclick = async () => { leer(); const t = mcPedidoTexto(d); try{ await navigator.clipboard.writeText(t); $("mcMsg").innerHTML = `<div class="ok">Copiado. Pegalo en el chat con Claude.</div>`; }catch(e){ prompt("Copiá este texto:", t); } };
   const conPrecios = () => d.resultados.some(r => r.cuota > 0);
   $("mcPrev").onclick = () => { leer(); if(!conPrecios()){ $("mcMsg").innerHTML = `<div class="err">Cargá al menos un precio (cuota mensual).</div>`; return; } $("mcPrevBox").innerHTML = `<div style="border:1px solid var(--bd);border-radius:12px;overflow:hidden;background:#eef2fa;padding:10px">${mcHtml(p, "")}</div>`; $("mcPrevBox").scrollIntoView({behavior:"smooth"}); };
@@ -1961,7 +1988,7 @@ function mcEditor(){
 // Comparativo con nuestro diseño (tablas con estilos en línea para que se vea bien también en el mail). base: prefijo para las imágenes; mail=true deja {{LOGO}} para el logo adjunto.
 function mcHtml(p, base, mail){
   const d = p.datos, c = d.cliente, v = d.vehiculo, res = d.resultados.filter(r => r.cuota > 0);
-  const esTR = r => /todo\s*riesgo|^\s*t\.?\s*r\b|^\s*trv?\s*\d/i.test(r.cobertura + " " + (/^\s*t\.?\s*c\b|^\s*tc\d/i.test(r.cobertura) ? "" : r.detalle));
+  const esTR = mcEsTR;
   const minDe = f => { const xs = res.filter(f).map(r => r.cuota); return xs.length ? Math.min(...xs) : 0; };
   const minTR = minDe(esTR), minTC = minDe(r => !esTR(r)), min = Math.min(...res.map(r => r.cuota));
   const hoy = new Date().toLocaleDateString("es-AR");
@@ -1978,7 +2005,7 @@ function mcHtml(p, base, mail){
       ${rs.map((r, i) => { const tr = esTR(r), best = r.cuota === (tr ? minTR : minTC) && res.filter(x => esTR(x) === tr).length > 1; return `<tr style="background:${best ? "#e5f7ee" : (i % 2 ? "#ffffff" : "#f8faff")}"><td style="padding:8px;font-size:12px;font-weight:bold;color:#122246;border-bottom:1px solid #e3e9f6;border-left:3px solid ${best ? "#16a34a" : "#0b6bff"}">${esc(r.cobertura)}${best ? `<div style="display:inline-block;margin-left:6px;background:#16a34a;color:#fff;font-size:9px;padding:2px 6px;border-radius:99px;vertical-align:middle">${tr ? "MEJOR TODO RIESGO" : "MEJOR TERCEROS"}</div>` : ""}</td><td style="padding:8px;font-size:11px;color:#44527a;border-bottom:1px solid #e3e9f6">${esc(r.detalle || "")}</td><td align="right" style="padding:8px;font-size:12px;color:#122246;border-bottom:1px solid #e3e9f6;white-space:nowrap">${mcFmt(r.suma)}</td><td align="right" style="padding:8px;font-size:14px;font-weight:bold;color:${best ? "#16794a" : "#0b6bff"};border-bottom:1px solid #e3e9f6;white-space:nowrap">${mcFmt(r.cuota)}</td></tr>`; }).join("")}
     </table>`;
   }).join("");
-  return `<div style="font-family:Arial,Helvetica,sans-serif;color:#122246;width:100%;max-width:760px;margin:0 auto;background:#ffffff">
+  return `<div class="mcDoc" style="font-family:Arial,Helvetica,sans-serif;color:#122246;width:100%;max-width:760px;margin:0 auto;background:#ffffff">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#122246;padding:14px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
       <td valign="middle">${logo ? `<img src="${logo}" height="50" alt="Gosalbez Broker de Seguros" style="display:block;background:#fff;border-radius:12px;padding:8px 12px">` : `<span style="color:#fff;font-size:17px;font-weight:bold">Gosalbez Broker de Seguros</span>`}</td>
       <td align="right" valign="middle"><div style="color:#fff;font-size:15px;font-weight:bold;letter-spacing:1.5px">COTIZACIÓN SEGURO AUTOMOTOR</div><div style="color:#8fb5ff;font-size:12px;margin-top:3px">${esc(hoy)}</div></td></tr></table></td></tr>
@@ -1986,6 +2013,12 @@ function mcHtml(p, base, mail){
     <div style="padding:14px 20px 4px 20px"><div style="font-size:17px;font-weight:bold">${esc(c.nombre)}</div><div style="font-size:12px;color:#44527a;margin-top:3px">Comparamos ${d.cias.filter(k => res.some(r => r.cia === k)).length > 1 ? "las opciones de cada compañía" : "las opciones"} para tu vehículo. Valores mensuales en pesos.</div></div>
     <div style="padding:8px 20px 14px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate"><tr>${dato("Vehículo", v.modelo)}${dato("Año", (v.anio || "") + (v.okm ? " · 0 km" : ""))}</tr><tr>${dato("Uso", (v.uso || "") + (v.gnc ? " · GNC" : ""))}${dato("Localidad", [v.localidad, v.provincia].filter((x, i, a) => x && a.indexOf(x) === i).join(", "))}</tr>${sumas.length === 1 ? `<tr>${dato("Suma asegurada", mcFmt(sumas[0]))}${dato("Desde", mcFmt(min) + " por mes")}</tr>` : ""}</table></div>
     <div style="padding:0 20px 4px 20px">${bloques}</div>
+    ${(() => { const hayTC = res.some(r => !esTR(r)), hayTR = res.some(esTR); if(!hayTC && !hayTR) return ""; const ic = v => v === "si" ? '<span style="color:#16a34a;font-weight:bold;font-size:14px">✔</span>' : v === "no" ? '<span style="color:#c0392b;font-weight:bold">✕</span>' : v === "fr" ? '<span style="color:#16a34a;font-weight:bold;font-size:14px">✔</span><div style="font-size:9.5px;color:#44527a">con franquicia</div>' : '<span style="font-size:10px;color:#8a6100;font-weight:bold">Según plan</span>';
+      const col = (t, sub) => `<th align="center" style="padding:8px 6px;font-size:10px;color:#fff;background:#122246;text-transform:uppercase;letter-spacing:.4px">${t}${sub ? `<div style="font-weight:normal;text-transform:none;letter-spacing:0;font-size:9.5px;color:#c8d6f5;margin-top:2px">${sub}</div>` : ""}</th>`;
+      return `<div style="padding:0 20px 12px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #cfdcf7;page-break-inside:avoid"><tr><td colspan="${1 + hayTC + hayTR}" style="background:#e6efff;padding:9px 12px;font-size:13px;font-weight:bold;color:#122246;border-bottom:2px solid #0b6bff;text-align:left">¿Qué cubre cada cobertura?</td></tr>
+        <tr><th align="left" style="padding:8px;font-size:10px;color:#fff;background:#122246;text-transform:uppercase;letter-spacing:.4px">Cobertura</th>${hayTC ? col("Terceros completo premium") : ""}${hayTR ? col("Todo riesgo", "con franquicia") : ""}</tr>
+        ${MC_CUBRE.map((x, i) => `<tr style="background:${i % 2 ? "#ffffff" : "#f8faff"}"><td style="padding:7px 8px;font-size:11.5px;color:#122246;border-bottom:1px solid #e3e9f6;text-align:left">${x[0]}</td>${hayTC ? `<td align="center" style="padding:7px 6px;border-bottom:1px solid #e3e9f6">${ic(x[1])}</td>` : ""}${hayTR ? `<td align="center" style="padding:7px 6px;border-bottom:1px solid #e3e9f6">${ic(x[2])}</td>` : ""}</tr>`).join("")}
+        <tr><td colspan="${1 + hayTC + hayTR}" style="padding:8px 10px;font-size:10px;color:#44527a;line-height:1.5;text-align:left">${hayTR ? "<b>Franquicia:</b> es el monto que queda a cargo del asegurado en cada daño parcial por choque; cuanto más alta, más baja la cuota. " : ""}Los alcances exactos (límites, granizo, cristales, asistencia) varían según la compañía y el plan: mirá el detalle de cada opción.</td></tr></table></div>`; })()}
     ${d.nota ? `<div style="margin:0 20px 12px 20px;background:#f3f6fc;border-left:5px solid #0b6bff;padding:12px 16px;font-size:13px;line-height:1.55">${esc(d.nota).replace(/\n/g, "<br>")}</div>` : ""}
     <div style="margin:0 20px 14px 20px;font-size:10.5px;color:#44527a;line-height:1.5">Cotización orientativa, válida por 7 días. Los valores pueden variar según la inspección del vehículo y la aceptación de la compañía. Para avanzar, respondé este mail o escribinos por WhatsApp.</div>
     <div style="background:#122246;padding:14px 20px;color:#c8d6f5;font-size:11px;line-height:1.7"><b style="color:#fff;font-size:12px">35 años cuidando tu presente y asegurando tu futuro.</b><br>WhatsApp 24 hs: 11 2747-4286 · consultas@gosalbez.com.ar<br>www.gosalbez.com.ar</div></div>`;
