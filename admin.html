@@ -301,6 +301,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="sec" data-sec="CON"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.8h15v10.2H9.3l-3.8 3.1v-3.1H4.5zM7.8 9.8h8.4M7.8 12.9h5.2"/></svg><span>Consultas y cotizaciones</span></button>
         <button class="sec" data-sec="GAC"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3M10 6h4"/></svg><span>Gestión con App clientes</span></button>
         <button class="sec" data-sec="COB"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v.01M18 14.5v.01"/></svg><span>Cobranzas</span></button>
+        <button class="sec" data-sec="MCO"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16l2-5h9l2 5M4 16v3h2v-1h9v1h2v-3M4 16h13"/><path d="M15 4h6M15 7.5h6M18 2v8"/></svg><span>Multicotizador</span></button>
         <button class="sec" data-sec="POL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg><span>Pólizas</span></button>
         <button class="sec" data-sec="CLI"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M17 11a3 3 0 100-6M22 20c0-3-2-4.5-4-5"/></svg><span>Clientes</span></button>
         <button class="sec" data-sec="REP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reportes</span></button>
@@ -337,6 +338,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="CRE" data-tab="Vehiculos">Vehículos y credenciales</button>
         <button class="tab" data-sec="CRE" data-tab="SMG">Importar de SMG</button>
         <button class="tab" data-sec="COB" data-tab="Cobranza">Detalle de pagos</button>
+        <button class="tab" data-sec="MCO" data-tab="Multicot">Cotizar autos</button>
         <button class="tab" data-sec="GAC" data-tab="UsuApp">Usuarios registrados por la app</button>
         <button class="tab" data-sec="GAC" data-tab="Usuarios">Lista de usuarios</button>
         <button class="tab" data-sec="GAC" data-tab="Portales">Accesos a portales</button>
@@ -444,6 +446,9 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
       </div>
       <div id="viewCobranza" class="hide">
         <div id="cbBody"><div class="loading">Cargando…</div></div>
+      </div>
+      <div id="viewMulticot" class="hide">
+        <div id="mcBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewUsuApp" class="hide">
         <div class="panelTitle"><h2>Usuarios registrados por la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaLink">Enlaces directos</button> <button class="btn sm" id="btnUaSin">Sin confirmar el mail</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
@@ -856,7 +861,7 @@ document.querySelectorAll(".sec").forEach(b => {
   tabs.forEach(t => $("subBar").appendChild(t));
 });
 document.querySelectorAll(".side .sec").forEach(b => { b.title = b.querySelector("span").textContent; b.setAttribute("aria-label", b.title); });
-const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaciones", SIN:"Mis siniestros", END:"Endosos", ALT:"Altas", GAC:"UsuApp", CON:"Otras consultas", POL:"TODAS", CRE:"Vehiculos", COB:"Cobranza"};
+const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaciones", SIN:"Mis siniestros", END:"Endosos", ALT:"Altas", GAC:"UsuApp", CON:"Otras consultas", POL:"TODAS", CRE:"Vehiculos", COB:"Cobranza", MCO:"Multicot"};
 document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC_PRIMERA[b.dataset.sec]); });
 
 // ---- Buscador central: pólizas, siniestros, clientes y usuarios de la app ----
@@ -900,7 +905,7 @@ document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC
   document.addEventListener("click", e => { if(!e.target.closest(".gsearch")) cerrar(); });
 }
 // ---- Inicio: accesos grandes con icono ----
-{ const T = {SIN:["#e5484d","Denuncias, inspecciones y reclamos a terceros"], GAC:["#0b6bff","Usuarios de la app, sus pólizas, siniestros y movimientos"], ALT:["#16a34a","Cotizá, mandá el link al cliente y seguí cada alta nueva"], END:["#ca8a04","Pedidos de endoso y baja de pólizas de los clientes"], CON:["#8e4ec6","Consultas y cotizaciones de clientes"], POL:["#f76b15","Todas las pólizas de la cartera"], CLI:["#3e63dd","Listado de clientes"], REP:["#ca8a04","Renovaciones y reportes"], IMP:["#30a46c","Importar datos de Adminse"], CRE:["#6e56cf","Vehículos y credenciales automotor"], COB:["#16a34a","Detalle mensual de pagos por empresa: armalo y mandalo por mail"]};
+{ const T = {SIN:["#e5484d","Denuncias, inspecciones y reclamos a terceros"], GAC:["#0b6bff","Usuarios de la app, sus pólizas, siniestros y movimientos"], ALT:["#16a34a","Cotizá, mandá el link al cliente y seguí cada alta nueva"], END:["#ca8a04","Pedidos de endoso y baja de pólizas de los clientes"], CON:["#8e4ec6","Consultas y cotizaciones de clientes"], POL:["#f76b15","Todas las pólizas de la cartera"], CLI:["#3e63dd","Listado de clientes"], REP:["#ca8a04","Renovaciones y reportes"], IMP:["#30a46c","Importar datos de Adminse"], CRE:["#6e56cf","Vehículos y credenciales automotor"], COB:["#16a34a","Detalle mensual de pagos por empresa: armalo y mandalo por mail"], MCO:["#0891b2","Cotizá un auto en varias compañías y mandale el comparativo al cliente"]};
   const box = document.getElementById("iniTiles");
   document.querySelectorAll(".side .sec").forEach(b => {
     const k = b.dataset.sec; if(k === "INI" || !T[k]) return;
@@ -1371,10 +1376,10 @@ function selectTab(tab){
   $("viewSmg").classList.toggle("hide", tab !== "SMG");
   $("viewCar").classList.toggle("hide", !isCar);
   $("viewGalc").classList.toggle("hide", tab !== "GALC");
-  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza"};
-  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
+  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", Multicot:"viewMulticot"};
+  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewMulticot"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
   $("viewList").classList.toggle("hide", tab === "SMG" || isSmgCia || isCar || tab === "GALC" || !!nuevas[tab]);
-  if(tab === "Portales") renderPortales(); else if(tab === "Alta") renderAlta(); else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
+  if(tab === "Portales") renderPortales(); else if(tab === "Alta") renderAlta(); else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
   $("polBusq").classList.add("hide");
   if(sec !== "POL") $("busqGlobal").value = "";
   aplicarBusq();
@@ -1390,7 +1395,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranzas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
@@ -1867,6 +1872,138 @@ function enlacesDirectos(email, nombre){
   $("modalOverlay").classList.remove("hide");
 }
 
+// ---- Multicotizador: un pedido (cliente + auto) cotizado en varias compañías; comparativo con nuestro diseño, PDF y envío por mail ----
+const mc = {lista:null, actual:null, aviso:""};
+const MC_CIAS = [["SMG","SMG"],["GALICIA","GALICIA SEGUROS"],["MERIDIONAL","MERIDIONAL"],["MERCANTIL","MERCANTIL ANDINA"],["RIO URUGUAY","RIO URUGUAY"],["ZURICH","ZURICH"],["MAPFRE","MAPFRE"],["ALLIANZ","ALLIANZ"],["ATM","ATM"]];
+const MC_PRINC = ["SMG","GALICIA","MERIDIONAL","MERCANTIL"];
+const MC_PRESET = {SMG:["TC4","TR V1","TR V3","TR V5"]};
+const mcComp = k => { const p = MC_CIAS.find(x => x[0] === k); return CRED_COMP[p ? p[1] : k] || {name:k, logo:""}; };
+const mcNum = v => { const t = String(v == null ? "" : v).replace(/[^\d.,]/g, ""); return /^\d{1,3}(\.\d{3})+$/.test(t) ? Number(t.replace(/\./g, "")) : num(t); };
+const mcFmt = n => n ? "$ " + Math.round(Number(n)).toLocaleString("es-AR") : "—";
+async function renderMulticot(forzar){
+  if(mc.actual){ mcEditor(); return; }
+  const box = $("mcBody");
+  if(!mc.lista || forzar){ box.innerHTML = `<div class="loading">Cargando…</div>`; const r = await apiPost({action:"admin_mc_list", key:KEY}).catch(() => ({ok:false})); if(!r.ok){ box.innerHTML = `<div class="err">${esc(r.error || "No se pudo cargar.")}</div>`; return; } mc.lista = r.rows || []; }
+  const pill = e => e === "Enviado" ? `<span class="pill" style="background:#e5f7ee;color:#16794a">Enviado</span>` : e === "Cotizado" ? `<span class="pill" style="background:#e6efff;color:#0b6bff">Cotizado</span>` : `<span class="pill" style="background:#fff4d6;color:#8a6100">Pendiente</span>`;
+  box.innerHTML = `<div class="panelTitle"><h2>Multicotizador · autos</h2><span><button class="btn sm pri" id="mcNuevo">+ Nuevo pedido</button> <button class="btn sm" id="mcRef">Actualizar</button></span></div>
+    <p class="muted" style="margin:0 0 12px">Cargá el cliente y el auto una sola vez y elegí las compañías. Después pedile a Claude «cotizá el pedido de …»: entra a la web de cada compañía y carga los precios acá. Con eso armás el comparativo con nuestro diseño, lo descargás en PDF o se lo mandás al cliente por mail.</p>
+    ${mc.aviso ? `<div class="ok">${esc(mc.aviso)}</div>` : ""}
+    ${mc.lista.length ? `<div class="tblwrap"><table><thead><tr><th>Cliente</th><th>Vehículo</th><th>Compañías</th><th>Opciones</th><th>Estado</th><th>Fecha</th><th></th></tr></thead><tbody>${mc.lista.map(p => { const d = p.datos || {}, v = d.vehiculo || {}; return `<tr><td style="white-space:normal"><b>${esc((d.cliente || {}).nombre || "")}</b><br><small class="muted">${esc((d.cliente || {}).email || "sin mail")}</small></td><td style="white-space:normal">${esc(v.modelo || "")}<br><small class="muted">${esc([v.anio, v.okm ? "0 km" : "", v.uso, v.localidad].filter(Boolean).join(" · "))}</small></td><td style="white-space:normal">${esc((d.cias || []).join(", "))}</td><td>${(d.resultados || []).length}</td><td>${pill(p.estado)}</td><td><small>${esc(String(p.creado || "").slice(0, 10))}</small></td><td style="white-space:nowrap"><button class="btn sm" data-mc-abrir="${esc(p.id)}">Abrir</button> <button class="btn sm" data-mc-del="${esc(p.id)}" title="Borrar">✕</button></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="muted" style="padding:20px;text-align:center">Todavía no hay pedidos. Tocá «+ Nuevo pedido».</div>`}`;
+  mc.aviso = "";
+  $("mcNuevo").onclick = () => { mc.actual = {id:"", estado:"Pendiente", datos:{cliente:{nombre:"", email:"", cel:""}, vehiculo:{modelo:"", anio:String(new Date().getFullYear()), okm:false, uso:"PARTICULAR", provincia:"CABA", localidad:"CABA", gnc:false, patente:""}, cias:MC_PRINC.slice(), resultados:[], nota:""}}; mcEditor(); };
+  $("mcRef").onclick = () => renderMulticot(true);
+  box.querySelectorAll("[data-mc-abrir]").forEach(b => b.onclick = () => { const p = mc.lista.find(x => x.id === b.dataset.mcAbrir); if(p){ mc.actual = JSON.parse(JSON.stringify(p)); mcEditor(); } });
+  box.querySelectorAll("[data-mc-del]").forEach(b => b.onclick = async () => { if(!confirm("¿Borrar este pedido de cotización? No se puede deshacer.")) return; b.disabled = true; const r = await apiPost({action:"admin_mc_borrar", key:KEY, id:b.dataset.mcDel}).catch(() => ({ok:false})); if(r.ok) renderMulticot(true); else { b.disabled = false; alert(r.error || "No se pudo borrar."); } });
+}
+function mcPedidoTexto(d){
+  const v = d.vehiculo || {};
+  return `Cotizá el pedido del multicotizador de ${d.cliente.nombre}:\n- Vehículo: ${v.modelo}\n- Año: ${v.anio}${v.okm ? " (0 km)" : ""}\n- Uso: ${v.uso}\n- Provincia / localidad: ${v.provincia} / ${v.localidad}${v.gnc ? "\n- Tiene GNC" : ""}\n- Compañías: ${(d.cias || []).join(", ")}`;
+}
+function mcEditor(){
+  const p = mc.actual, d = p.datos, c = d.cliente, v = d.vehiculo, box = $("mcBody");
+  const cias = d.cias || [];
+  const filas = k => d.resultados.map((r, i) => r.cia !== k ? "" : `<tr><td><input data-r="${i}" data-k="cobertura" value="${esc(r.cobertura)}" placeholder="Ej: TR V1" style="width:110px;padding:6px"></td><td><input data-r="${i}" data-k="detalle" value="${esc(r.detalle)}" placeholder="Ej: Todo riesgo con franquicia" style="width:260px;max-width:100%;padding:6px"></td><td><input data-r="${i}" data-k="suma" inputmode="numeric" value="${r.suma ? esc(Math.round(r.suma)) : ""}" style="width:120px;text-align:right;padding:6px"></td><td><input data-r="${i}" data-k="cuota" inputmode="decimal" value="${r.cuota ? esc(String(r.cuota).replace(".", ",")) : ""}" style="width:120px;text-align:right;padding:6px"></td><td><button class="btn sm" data-rdel="${i}" title="Quitar">✕</button></td></tr>`).join("");
+  const bloques = cias.map(k => { const co = mcComp(k), n = d.resultados.filter(r => r.cia === k).length; return `<div style="border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px;background:var(--card)">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">${co.logo ? `<img src="${esc(co.logo)}" alt="" style="height:26px;max-width:110px;object-fit:contain;background:#fff;border-radius:6px;padding:2px 4px">` : ""}<b style="flex:1">${esc(co.name)}</b>${MC_PRESET[k] && !n ? `<button class="btn sm" data-preset="${esc(k)}">Agregar ${esc(MC_PRESET[k].join(", "))}</button>` : ""}<button class="btn sm" data-radd="${esc(k)}">+ Cobertura</button></div>
+    ${n ? `<div class="tblwrap"><table><thead><tr><th>Cobertura</th><th>Detalle</th><th>Suma asegurada</th><th>Cuota mensual</th><th></th></tr></thead><tbody>${filas(k)}</tbody></table></div>` : `<div class="muted" style="font-size:.9rem">Sin precios cargados todavía.</div>`}</div>`; }).join("");
+  box.innerHTML = `<div class="panelTitle"><h2>${p.id ? "Pedido de cotización" : "Nuevo pedido de cotización"}</h2><span><button class="btn sm" id="mcVolver">← Volver a la lista</button></span></div>
+    ${mc.aviso ? `<div class="ok">${esc(mc.aviso)}</div>` : ""}<div id="mcMsg"></div>
+    <h3 style="margin:4px 0 8px;font-size:1rem">Cliente</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="fw" style="flex:2;min-width:200px"><label>Nombre y apellido *</label><input id="mcNom" list="dlAseg" value="${esc(c.nombre)}"></div><div class="fw" style="flex:2;min-width:200px"><label>Mail</label><input id="mcMail" value="${esc(c.email)}" placeholder="para mandarle la cotización"></div><div class="fw" style="flex:1;min-width:150px"><label>Celular</label><input id="mcCel" value="${esc(c.cel)}"></div></div>
+    <h3 style="margin:8px 0 8px;font-size:1rem">Vehículo</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="fw" style="flex:3;min-width:240px"><label>Marca, modelo y versión *</label><input id="mcMod" value="${esc(v.modelo)}" placeholder="Ej: Chevrolet Trailblazer 2.8 High Country"></div><div class="fw" style="flex:1;min-width:90px"><label>Año</label><input id="mcAnio" inputmode="numeric" value="${esc(v.anio)}"></div><div class="fw" style="flex:1;min-width:110px"><label>Patente</label><input id="mcPat" value="${esc(v.patente || "")}" placeholder="opcional"></div></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="fw" style="flex:1;min-width:150px"><label>Uso</label><select id="mcUso">${["PARTICULAR","COMERCIAL","REMIS-TAXI","ALQUILER SIN CHOFER"].map(x => `<option${x === v.uso ? " selected" : ""}>${x}</option>`).join("")}</select></div><div class="fw" style="flex:1;min-width:150px"><label>Provincia</label><input id="mcProv" value="${esc(v.provincia)}"></div><div class="fw" style="flex:1;min-width:150px"><label>Localidad</label><input id="mcLoc" value="${esc(v.localidad)}"></div><label style="display:inline-flex;gap:6px;align-items:center;white-space:nowrap;margin:0 6px 22px;text-transform:none;font-size:.92rem"><input type="checkbox" style="width:auto;margin:0" id="mcOkm"${v.okm ? " checked" : ""}>0 km</label><label style="display:inline-flex;gap:6px;align-items:center;white-space:nowrap;margin:0 6px 22px;text-transform:none;font-size:.92rem"><input type="checkbox" style="width:auto;margin:0" id="mcGnc"${v.gnc ? " checked" : ""}>GNC</label></div>
+    <h3 style="margin:8px 0 8px;font-size:1rem">Compañías a cotizar</h3>
+    <div style="display:flex;gap:10px 22px;flex-wrap:wrap;margin-bottom:14px">${MC_CIAS.map(([k]) => `<label style="display:inline-flex;gap:6px;align-items:center;white-space:nowrap;margin:0;font-weight:600;text-transform:none;letter-spacing:0;font-size:.92rem"><input type="checkbox" style="width:auto;margin:0" data-cia="${esc(k)}"${cias.includes(k) ? " checked" : ""}>${esc(mcComp(k).name)}</label>`).join("")}</div>
+    <h3 style="margin:8px 0 8px;font-size:1rem">Precios por compañía</h3>
+    ${bloques || `<div class="muted">Elegí al menos una compañía.</div>`}
+    <div class="fw"><label>Nota para el cliente (opcional)</label><textarea id="mcNota" rows="2" style="width:100%" placeholder="Ej: Valores con descuento por pago con tarjeta de crédito.">${esc(d.nota || "")}</textarea></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn pri" id="mcGuardar">Guardar</button><button class="btn" id="mcCopiar" title="Copia el pedido para pegarlo en el chat con Claude">Copiar pedido para Claude</button><button class="btn" id="mcPrev">Vista previa del comparativo</button><button class="btn" id="mcPdf">Descargar PDF</button><button class="btn pri" id="mcEnviar" style="background:#16a34a;border-color:#16a34a">Enviar por mail al cliente</button></div>
+    ${p.estado === "Enviado" ? `<p class="muted" style="margin-top:8px">Enviado: ${esc(String(p.enviado || ""))}</p>` : ""}
+    <div id="mcPrevBox" style="margin-top:14px"></div>`;
+  mc.aviso = "";
+  const leer = () => { c.nombre = $("mcNom").value.trim(); c.email = $("mcMail").value.trim(); c.cel = $("mcCel").value.trim(); v.modelo = $("mcMod").value.trim(); v.anio = $("mcAnio").value.trim(); v.patente = $("mcPat").value.trim().toUpperCase(); v.uso = $("mcUso").value; v.provincia = $("mcProv").value.trim(); v.localidad = $("mcLoc").value.trim(); v.okm = $("mcOkm").checked; v.gnc = $("mcGnc").checked; d.nota = $("mcNota").value; };
+  try{ if(typeof cargarListasVeh === "function") cargarListasVeh(); }catch(e){}
+  $("mcNom").onchange = () => { try{ const inf = ASEG_INFO[$("mcNom").value.replace(/\s+/g, " ").trim()]; if(inf){ if(!$("mcMail").value && inf.Email) $("mcMail").value = inf.Email; if(!$("mcCel").value && inf.Telefono) $("mcCel").value = inf.Telefono; } }catch(e){} };
+  box.querySelectorAll("input[data-r]").forEach(i => i.oninput = () => { const r = d.resultados[i.dataset.r], k = i.dataset.k; r[k] = (k === "suma" || k === "cuota") ? mcNum(i.value) : i.value; });
+  box.querySelectorAll("[data-rdel]").forEach(b => b.onclick = () => { leer(); d.resultados.splice(Number(b.dataset.rdel), 1); mcEditor(); });
+  box.querySelectorAll("[data-radd]").forEach(b => b.onclick = () => { leer(); d.resultados.push({cia:b.dataset.radd, cobertura:"", detalle:"", suma:0, cuota:0}); mcEditor(); });
+  box.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => { leer(); MC_PRESET[b.dataset.preset].forEach(x => d.resultados.push({cia:b.dataset.preset, cobertura:x, detalle:"", suma:0, cuota:0})); mcEditor(); });
+  box.querySelectorAll("input[data-cia]").forEach(i => i.onchange = () => { leer(); const k = i.dataset.cia; if(i.checked){ if(!d.cias.includes(k)) d.cias.push(k); } else { if(d.resultados.some(r => r.cia === k) && !confirm("Esa compañía tiene precios cargados. ¿Quitarla igual?")){ i.checked = true; return; } d.cias = d.cias.filter(x => x !== k); d.resultados = d.resultados.filter(r => r.cia !== k); } mcEditor(); });
+  $("mcVolver").onclick = () => { if(confirm("¿Volver a la lista? Lo que no guardaste se pierde.")){ mc.actual = null; renderMulticot(true); } };
+  const guardar = async () => {
+    leer(); const msg = $("mcMsg");
+    const r = await apiPost({action:"admin_mc_guardar", key:KEY, id:p.id, datos:d}).catch(() => ({ok:false, error:"No se pudo conectar."}));
+    if(!r.ok){ msg.innerHTML = `<div class="err">${esc(r.error || "No se pudo guardar.")}</div>`; return false; }
+    p.id = r.id; if(p.estado !== "Enviado") p.estado = r.estado; msg.innerHTML = `<div class="ok">Guardado.</div>`; return true;
+  };
+  $("mcGuardar").onclick = async e => { e.target.disabled = true; await guardar(); e.target.disabled = false; };
+  $("mcCopiar").onclick = async () => { leer(); const t = mcPedidoTexto(d); try{ await navigator.clipboard.writeText(t); $("mcMsg").innerHTML = `<div class="ok">Copiado. Pegalo en el chat con Claude.</div>`; }catch(e){ prompt("Copiá este texto:", t); } };
+  const conPrecios = () => d.resultados.some(r => r.cuota > 0);
+  $("mcPrev").onclick = () => { leer(); if(!conPrecios()){ $("mcMsg").innerHTML = `<div class="err">Cargá al menos un precio (cuota mensual).</div>`; return; } $("mcPrevBox").innerHTML = `<div style="border:1px solid var(--bd);border-radius:12px;overflow:hidden;background:#eef2fa;padding:10px">${mcHtml(p, "")}</div>`; $("mcPrevBox").scrollIntoView({behavior:"smooth"}); };
+  $("mcPdf").onclick = async e => { leer(); if(!conPrecios()){ $("mcMsg").innerHTML = `<div class="err">Cargá al menos un precio (cuota mensual).</div>`; return; } const b = e.target, t = b.textContent; b.disabled = true; b.textContent = "Generando…"; try{ const f = await mcPdf(p); descargarBlob(f.blob, f.name); }catch(err){ alert(err.message || err); } b.disabled = false; b.textContent = t; };
+  $("mcEnviar").onclick = async e => {
+    leer(); const msg = $("mcMsg");
+    if(!conPrecios()){ msg.innerHTML = `<div class="err">Cargá al menos un precio (cuota mensual).</div>`; return; }
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)){ msg.innerHTML = `<div class="err">Cargá el mail del cliente.</div>`; return; }
+    if(!confirm(`¿Enviar la cotización a ${c.email} (con copia a nosotros)?`)) return;
+    const b = e.target; b.disabled = true; b.textContent = "Enviando…";
+    try{
+      if(!(await guardar())) return;
+      const f = await mcPdf(p);
+      const r = await apiPost({action:"admin_mc_enviar", key:KEY, id:p.id, para:c.email, html:mcHtml(p, "https://app.gosalbez.com.ar/", true), pdf:f.b64, pdfName:f.name}).catch(() => ({ok:false, error:"No se pudo conectar."}));
+      if(!r.ok){ msg.innerHTML = `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`; return; }
+      mc.actual = null; mc.aviso = `Cotización enviada a ${r.enviadoA}.`; renderMulticot(true);
+    }catch(err){ msg.innerHTML = `<div class="err">${esc(err.message || String(err))}</div>`; }
+    finally{ b.disabled = false; b.textContent = "Enviar por mail al cliente"; }
+  };
+}
+// Comparativo con nuestro diseño (tablas con estilos en línea para que se vea bien también en el mail). base: prefijo para las imágenes; mail=true deja {{LOGO}} para el logo adjunto.
+function mcHtml(p, base, mail){
+  const d = p.datos, c = d.cliente, v = d.vehiculo, res = d.resultados.filter(r => r.cuota > 0);
+  const esTR = r => /todo\s*riesgo|^\s*t\.?\s*r\b|^\s*trv?\s*\d/i.test(r.cobertura + " " + (/^\s*t\.?\s*c\b|^\s*tc\d/i.test(r.cobertura) ? "" : r.detalle));
+  const minDe = f => { const xs = res.filter(f).map(r => r.cuota); return xs.length ? Math.min(...xs) : 0; };
+  const minTR = minDe(esTR), minTC = minDe(r => !esTR(r)), min = Math.min(...res.map(r => r.cuota));
+  const hoy = new Date().toLocaleDateString("es-AR");
+  const logo = mail ? "{{LOGO}}" : (base || "") + "assets/logo-cobranza.png";
+  const sumas = [...new Set(res.map(r => Math.round(r.suma)).filter(Boolean))];
+  const dato = (k, val) => `<td style="padding:8px 12px;background:#f3f6fc;border-left:3px solid #0b6bff;vertical-align:top"><div style="font-size:9px;letter-spacing:.8px;color:#44527a;text-transform:uppercase">${k}</div><div style="font-size:13px;font-weight:bold;color:#122246;margin-top:2px">${esc(val || "—")}</div></td>`;
+  const th = (t, al) => `<th align="${al || "left"}" style="padding:7px 8px;font-size:10px;color:#fff;background:#122246;text-transform:uppercase;letter-spacing:.4px">${t}</th>`;
+  const bloques = (d.cias || []).map(k => {
+    const rs = res.filter(r => r.cia === k).sort((a, b) => a.cuota - b.cuota); if(!rs.length) return "";
+    const co = mcComp(k), lg = co.logo ? (/^https?:/.test(co.logo) ? co.logo : (base || "") + co.logo) : "";
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 14px 0;border:1px solid #cfdcf7;page-break-inside:avoid">
+      <tr><td colspan="4" style="background:#e6efff;padding:8px 10px;border-bottom:2px solid #0b6bff;text-align:left">${lg ? `<img src="${lg}" alt="" height="30" style="display:inline-block;vertical-align:middle;height:30px;max-width:120px;background:#fff;border-radius:6px;padding:3px 6px;margin-right:10px">` : ""}<span style="font-size:15px;font-weight:bold;color:#122246;vertical-align:middle">${esc(co.name)}</span></td></tr>
+      <tr>${th("Cobertura")}${th("Detalle")}${th("Suma asegurada", "right")}${th("Cuota mensual", "right")}</tr>
+      ${rs.map((r, i) => { const tr = esTR(r), best = r.cuota === (tr ? minTR : minTC) && res.filter(x => esTR(x) === tr).length > 1; return `<tr style="background:${best ? "#e5f7ee" : (i % 2 ? "#ffffff" : "#f8faff")}"><td style="padding:8px;font-size:12px;font-weight:bold;color:#122246;border-bottom:1px solid #e3e9f6;border-left:3px solid ${best ? "#16a34a" : "#0b6bff"}">${esc(r.cobertura)}${best ? `<div style="display:inline-block;margin-left:6px;background:#16a34a;color:#fff;font-size:9px;padding:2px 6px;border-radius:99px;vertical-align:middle">${tr ? "MEJOR TODO RIESGO" : "MEJOR TERCEROS"}</div>` : ""}</td><td style="padding:8px;font-size:11px;color:#44527a;border-bottom:1px solid #e3e9f6">${esc(r.detalle || "")}</td><td align="right" style="padding:8px;font-size:12px;color:#122246;border-bottom:1px solid #e3e9f6;white-space:nowrap">${mcFmt(r.suma)}</td><td align="right" style="padding:8px;font-size:14px;font-weight:bold;color:${best ? "#16794a" : "#0b6bff"};border-bottom:1px solid #e3e9f6;white-space:nowrap">${mcFmt(r.cuota)}</td></tr>`; }).join("")}
+    </table>`;
+  }).join("");
+  return `<div style="font-family:Arial,Helvetica,sans-serif;color:#122246;width:100%;max-width:760px;margin:0 auto;background:#ffffff">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#122246;padding:14px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td valign="middle">${logo ? `<img src="${logo}" height="50" alt="Gosalbez Broker de Seguros" style="display:block;background:#fff;border-radius:12px;padding:8px 12px">` : `<span style="color:#fff;font-size:17px;font-weight:bold">Gosalbez Broker de Seguros</span>`}</td>
+      <td align="right" valign="middle"><div style="color:#fff;font-size:15px;font-weight:bold;letter-spacing:1.5px">COTIZACIÓN SEGURO AUTOMOTOR</div><div style="color:#8fb5ff;font-size:12px;margin-top:3px">${esc(hoy)}</div></td></tr></table></td></tr>
+      <tr><td style="background:#0b6bff;height:5px;font-size:1px;line-height:5px">&nbsp;</td></tr></table>
+    <div style="padding:14px 20px 4px 20px"><div style="font-size:17px;font-weight:bold">${esc(c.nombre)}</div><div style="font-size:12px;color:#44527a;margin-top:3px">Comparamos ${d.cias.filter(k => res.some(r => r.cia === k)).length > 1 ? "las opciones de cada compañía" : "las opciones"} para tu vehículo. Valores mensuales en pesos.</div></div>
+    <div style="padding:8px 20px 14px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate"><tr>${dato("Vehículo", v.modelo)}${dato("Año", (v.anio || "") + (v.okm ? " · 0 km" : ""))}</tr><tr>${dato("Uso", (v.uso || "") + (v.gnc ? " · GNC" : ""))}${dato("Localidad", [v.localidad, v.provincia].filter((x, i, a) => x && a.indexOf(x) === i).join(", "))}</tr>${sumas.length === 1 ? `<tr>${dato("Suma asegurada", mcFmt(sumas[0]))}${dato("Desde", mcFmt(min) + " por mes")}</tr>` : ""}</table></div>
+    <div style="padding:0 20px 4px 20px">${bloques}</div>
+    ${d.nota ? `<div style="margin:0 20px 12px 20px;background:#f3f6fc;border-left:5px solid #0b6bff;padding:12px 16px;font-size:13px;line-height:1.55">${esc(d.nota).replace(/\n/g, "<br>")}</div>` : ""}
+    <div style="margin:0 20px 14px 20px;font-size:10.5px;color:#44527a;line-height:1.5">Cotización orientativa, válida por 7 días. Los valores pueden variar según la inspección del vehículo y la aceptación de la compañía. Para avanzar, respondé este mail o escribinos por WhatsApp.</div>
+    <div style="background:#122246;padding:14px 20px;color:#c8d6f5;font-size:11px;line-height:1.7"><b style="color:#fff;font-size:12px">35 años cuidando tu presente y asegurando tu futuro.</b><br>WhatsApp 24 hs: 11 2747-4286 · consultas@gosalbez.com.ar<br>www.gosalbez.com.ar</div></div>`;
+}
+async function mcPdf(p){
+  if(!window.html2canvas || !window.jspdf) throw new Error("No cargó el generador de PDF. Recargá la página (Ctrl+F5).");
+  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;width:760px;background:#fff"; host.innerHTML = mcHtml(p, ""); document.body.appendChild(host);
+  try{
+    await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
+    const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
+    const pdf = new window.jspdf.jsPDF({unit:"mm", format:"a4"}), W = 210, H = 297, m = 8, iw = W - 2*m, ph = H - 2*m;
+    const ih = cv.height * iw / cv.width;
+    if(ih <= ph * 1.22){ let w = iw, h = ih; if(h > ph){ h = ph; w = cv.width * h / cv.height; } pdf.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", (W - w) / 2, m, w, h); }
+    else{ const pxPage = Math.floor(ph * cv.width / iw); let y = 0, first = true; while(y < cv.height){ const hh = Math.min(pxPage, cv.height - y), sc = document.createElement("canvas"); sc.width = cv.width; sc.height = hh; const cx = sc.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, sc.width, sc.height); cx.drawImage(cv, 0, y, cv.width, hh, 0, 0, cv.width, hh); if(!first) pdf.addPage(); pdf.addImage(sc.toDataURL("image/jpeg", 0.92), "JPEG", m, m, iw, hh * iw / cv.width); y += hh; first = false; } }
+    const nom = "Cotizacion " + (p.datos.cliente.nombre || "") + " " + (p.datos.vehiculo.modelo || "");
+    return {name:nom.replace(/[\\\/:*?"<>|]/g, "-").replace(/\s+/g, " ").trim().slice(0, 100) + ".pdf", blob:pdf.output("blob"), b64:pdf.output("datauristring").split(",")[1]};
+  } finally { host.remove(); }
+}
 // ---- Cobranza: detalle mensual de pagos (varias pólizas, ramos y titulares agrupadas para una misma empresa) ----
 const cb = {lista:null, actual:null, avisos:""};
 const CB_MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
