@@ -727,8 +727,12 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
       <div class="modalHead"><h3>Cargar como cliente</h3><button class="btn sm" id="comoCerrar">Cerrar</button></div>
       <div style="padding:4px 2px 2px">
         <p class="muted" style="margin:0 0 12px">Se abre la app de clientes en nombre de este cliente: lo que cargues (denuncias, endosos, altas, inspecciones, documentación) queda registrado en su cuenta y le llegan los mails de aviso, con copia a nosotros.</p>
-        <div class="fw"><label>Cliente</label><input id="comoNom" list="dlAseg" placeholder="Escribí el nombre y elegilo de la lista"></div>
+        <div style="display:flex;gap:6px;margin:0 0 12px"><button type="button" class="btn sm pri" id="comoTabEx">Cliente existente</button><button type="button" class="btn sm" id="comoTabNu">+ Nuevo cliente</button></div>
+        <div class="fw"><label id="comoNomLbl">Cliente</label><input id="comoNom" list="dlAseg" placeholder="Escribí el nombre y elegilo de la lista"></div>
         <div class="fw"><label>Mail del cliente *</label><input id="comoMail" type="text" inputmode="email" placeholder="el mail con el que usa la app"></div>
+        <div id="comoNuevo" class="hide">
+          <label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px;font-size:.92rem;text-transform:none;letter-spacing:0;font-weight:500"><input type="checkbox" id="comoAcceso" checked style="width:auto;flex:none;margin-top:3px"><span>Crearle el acceso a la app y mandarle por mail su usuario y una contraseña provisoria (así después puede ver sus trámites).</span></label>
+        </div>
         <div id="comoMsg"></div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button class="btn pri" id="comoAbrir">Abrir app como este cliente</button></div>
       </div>
@@ -1889,16 +1893,35 @@ function enlacesDirectos(email, nombre){
 // ---- Cargar como cliente: abre la app de clientes en nombre de un cliente (el servidor valida la clave de administrador) ----
 (function(){
   const ov = () => $("comoOverlay");
-  $("btnComo").onclick = () => { try{ cargarListasVeh(); }catch(e){} $("comoMsg").innerHTML = ""; ov().classList.remove("hide"); setTimeout(() => $("comoNom").focus(), 50); };
+  let nuevo = false;
+  const modo = n => { nuevo = n; $("comoTabEx").classList.toggle("pri", !n); $("comoTabNu").classList.toggle("pri", n); $("comoNuevo").classList.toggle("hide", !n); $("comoNomLbl").textContent = n ? "Nombre y apellido *" : "Cliente"; $("comoNom").setAttribute("list", n ? "" : "dlAseg"); $("comoNom").placeholder = n ? "Ej: Juan Pérez" : "Escribí el nombre y elegilo de la lista"; $("comoAbrir").textContent = n ? "Crear cliente y abrir la app" : "Abrir app como este cliente"; $("comoMsg").innerHTML = ""; };
+  $("comoTabEx").onclick = () => modo(false);
+  $("comoTabNu").onclick = () => { modo(true); $("comoNom").value = ""; $("comoMail").value = ""; $("comoNom").focus(); };
+  $("btnComo").onclick = () => { try{ cargarListasVeh(); }catch(e){} modo(false); ov().classList.remove("hide"); setTimeout(() => $("comoNom").focus(), 50); };
   $("comoCerrar").onclick = () => ov().classList.add("hide");
-  $("comoNom").onchange = () => { const inf = ASEG_INFO[$("comoNom").value.replace(/\s+/g, " ").trim()]; if(inf && inf.Email) $("comoMail").value = String(inf.Email).trim(); };
-  $("comoAbrir").onclick = () => {
+  $("comoNom").onchange = () => { if(nuevo) return; const inf = ASEG_INFO[$("comoNom").value.replace(/\s+/g, " ").trim()]; if(inf && inf.Email) $("comoMail").value = String(inf.Email).trim(); };
+  $("comoAbrir").onclick = async () => {
     const mail = $("comoMail").value.trim().toLowerCase(), nom = $("comoNom").value.replace(/\s+/g, " ").trim();
+    if(nuevo && !nom){ $("comoMsg").innerHTML = `<div class="err">Poné el nombre y apellido del cliente.</div>`; return; }
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ $("comoMsg").innerHTML = `<div class="err">Poné el mail del cliente: los avisos le llegan a ese mail y el trámite queda en su cuenta.</div>`; return; }
+    // Se abre la ventana ya (en el mismo clic) para que el navegador no la bloquee; la app carga cuando el cliente queda creado.
+    let w = null;
+    if(nuevo){
+      w = window.open("", "_blank");
+      const b = $("comoAbrir"); b.disabled = true; b.textContent = "Creando…";
+      if($("comoAcceso").checked){
+        const c = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", rr = crypto.getRandomValues(new Uint32Array(10)), pass = Array.from(rr, n => c[n % c.length]).join("");
+        const r = await apiPost({action:"admin_cliente_alta", key:KEY, email:mail, nombre:nom, password:pass, enviar:true}).catch(() => ({ok:false, error:"No se pudo conectar."}));
+        b.disabled = false; b.textContent = "Crear cliente y abrir la app";
+        if(!r.ok){ if(w) w.close(); $("comoMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo crear el acceso.")}</div>`; return; }
+        $("comoMsg").innerHTML = r.existente ? `<div class="ok">Ese mail ya tenía cuenta en la app: le mandamos un mail para que elija su contraseña.</div>` : `<div class="ok">Cliente creado${r.mail ? " y le mandamos su acceso por mail" : ""}.</div>`;
+      } else { b.disabled = false; b.textContent = "Crear cliente y abrir la app"; }
+      ASEG_INFO[nom] = {Email: mail, Telefono: ""};
+      try{ ua.cargado = false; }catch(e){}
+    }
     try{ localStorage.setItem("gz_como", JSON.stringify({email: mail, nombre: nom, key: KEY, exp: Date.now() + 3 * 3600 * 1000})); }catch(e){ $("comoMsg").innerHTML = `<div class="err">El navegador no deja guardar datos. Probá en otra ventana.</div>`; return; }
-    const w = window.open("./", "_blank");
-    if(!w){ location.href = "./"; return; }
-    ov().classList.add("hide");
+    if(w){ w.location.href = "./"; } else { w = window.open("./", "_blank"); if(!w){ location.href = "./"; return; } }
+    setTimeout(() => ov().classList.add("hide"), nuevo ? 1800 : 0);
   };
 })();
 // ---- Multicotizador: un pedido (cliente + auto) cotizado en varias compañías; comparativo con nuestro diseño, PDF y envío por mail ----
