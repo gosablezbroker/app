@@ -353,6 +353,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
       <div class="gsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="gq" type="search" autocomplete="off" placeholder="Buscar pólizas, siniestros, clientes, usuarios de la app…"><div class="gres hide" id="gres"></div></div>
       <div class="topAct">
         <span class="muted" id="backupMsg"></span>
+        <button class="btn sm pri" id="btnComo" title="Abrí la app de clientes en nombre de un cliente para cargarle denuncias, endosos, altas, etc.">Cargar como cliente</button>
         <button class="btn sm" id="btnBackup">Backup completo</button>
         <button class="btn sm" id="btnSalir">Salir</button>
       </div>
@@ -721,6 +722,18 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
 
   <div id="drawerScrim" class="drawerScrim hide"></div>
   <aside id="drawer" class="drawer hide"><div class="drawerHead"><div id="drawerTit"></div><button class="btn sm" id="drawerCerrar">Cerrar</button></div><div id="drawerBody"></div></aside>
+  <div id="comoOverlay" class="modalOverlay hide">
+    <div class="modalCard" style="max-width:520px">
+      <div class="modalHead"><h3>Cargar como cliente</h3><button class="btn sm" id="comoCerrar">Cerrar</button></div>
+      <div style="padding:4px 2px 2px">
+        <p class="muted" style="margin:0 0 12px">Se abre la app de clientes en nombre de este cliente: lo que cargues (denuncias, endosos, altas, inspecciones, documentación) queda registrado en su cuenta y le llegan los mails de aviso, con copia a nosotros.</p>
+        <div class="fw"><label>Cliente</label><input id="comoNom" list="dlAseg" placeholder="Escribí el nombre y elegilo de la lista"></div>
+        <div class="fw"><label>Mail del cliente *</label><input id="comoMail" type="text" inputmode="email" placeholder="el mail con el que usa la app"></div>
+        <div id="comoMsg"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button class="btn pri" id="comoAbrir">Abrir app como este cliente</button></div>
+      </div>
+    </div>
+  </div>
   <div id="modalOverlay" class="modalOverlay hide">
     <div class="modalCard">
       <div class="modalHead">
@@ -1872,6 +1885,22 @@ function enlacesDirectos(email, nombre){
   $("modalOverlay").classList.remove("hide");
 }
 
+
+// ---- Cargar como cliente: abre la app de clientes en nombre de un cliente (el servidor valida la clave de administrador) ----
+(function(){
+  const ov = () => $("comoOverlay");
+  $("btnComo").onclick = () => { try{ cargarListasVeh(); }catch(e){} $("comoMsg").innerHTML = ""; ov().classList.remove("hide"); setTimeout(() => $("comoNom").focus(), 50); };
+  $("comoCerrar").onclick = () => ov().classList.add("hide");
+  $("comoNom").onchange = () => { const inf = ASEG_INFO[$("comoNom").value.replace(/\s+/g, " ").trim()]; if(inf && inf.Email) $("comoMail").value = String(inf.Email).trim(); };
+  $("comoAbrir").onclick = () => {
+    const mail = $("comoMail").value.trim().toLowerCase(), nom = $("comoNom").value.replace(/\s+/g, " ").trim();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ $("comoMsg").innerHTML = `<div class="err">Poné el mail del cliente: los avisos le llegan a ese mail y el trámite queda en su cuenta.</div>`; return; }
+    try{ localStorage.setItem("gz_como", JSON.stringify({email: mail, nombre: nom, key: KEY, exp: Date.now() + 3 * 3600 * 1000})); }catch(e){ $("comoMsg").innerHTML = `<div class="err">El navegador no deja guardar datos. Probá en otra ventana.</div>`; return; }
+    const w = window.open("./", "_blank");
+    if(!w){ location.href = "./"; return; }
+    ov().classList.add("hide");
+  };
+})();
 // ---- Multicotizador: un pedido (cliente + auto) cotizado en varias compañías; comparativo con nuestro diseño, PDF y envío por mail ----
 const mc = {lista:null, actual:null, aviso:""};
 { const st = document.createElement("style"); st.textContent = ".mcDoc td,.mcDoc th{white-space:normal!important;max-width:none!important;overflow:visible!important;text-overflow:clip!important}"; document.head.appendChild(st); }

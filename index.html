@@ -1532,7 +1532,31 @@ if(AUTH_ON){
   A("authRetry").onclick=()=>location.reload();
 
   setMode("in");
-  (async()=>{
+  // Modo administrador: el broker carga trámites en nombre de un cliente (lo abre desde el panel interno).
+  let COMO=null;
+  try{const c=JSON.parse(localStorage.getItem("gz_como")||"null");if(c&&c.email&&c.key&&c.exp>Date.now())COMO=c;else if(c)localStorage.removeItem("gz_como")}catch(e){COMO=null}
+  if(COMO){
+    const fu={email:COMO.email,displayName:COMO.nombre||COMO.email,emailVerified:true};
+    const salir=()=>{try{localStorage.removeItem("gz_como")}catch(e){}try{window.close()}catch(e){}setTimeout(()=>{location.href="admin.html"},300)};
+    const of=window.fetch.bind(window);
+    window.fetch=(u,o)=>{
+      try{if(String(u).indexOf(CFG.sheetsUrl)===0&&o&&typeof o.body==="string"){const b=JSON.parse(o.body);b.adminKey=COMO.key;b.comoCliente=COMO.email;b.comoNombre=COMO.nombre||"";o=Object.assign({},o,{body:JSON.stringify(b)})}}catch(e){}
+      return of(u,o);
+    };
+    const ban=document.createElement("div");
+    ban.style.cssText="position:sticky;top:0;z-index:9999;background:#b45309;color:#fff;font:600 14px/1.35 system-ui,Arial,sans-serif;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:0 2px 8px rgba(0,0,0,.2)";
+    ban.innerHTML='<span>Modo administrador · cargando como <b></b></span><button type="button" style="background:#fff;color:#b45309;border:0;border-radius:8px;padding:6px 12px;font:700 13px system-ui,Arial,sans-serif;cursor:pointer">Salir del modo cliente</button>';
+    ban.querySelector("b").textContent=(COMO.nombre?COMO.nombre+" · ":"")+COMO.email;
+    ban.querySelector("button").onclick=salir;
+    document.body.insertBefore(ban,document.body.firstChild);
+    AUTH={onChange:cb=>cb(fu),token:async()=>"modo-admin",signOut:async()=>salir(),google:async()=>{},signIn:async()=>{},signUp:async()=>{},reset:async()=>{},resend:async()=>{},reload:async()=>fu};
+    A("userOut").textContent="Salir del modo cliente";
+    // Los campos de mail vacíos se completan con el mail del cliente, para que le llegue el aviso.
+    const llenar=()=>document.querySelectorAll('input[type="email"]').forEach(i=>{if(!i.value&&i.id!=="authEmail")i.value=COMO.email});
+    llenar();new MutationObserver(llenar).observe(document.body,{childList:true,subtree:true});
+    AUTH.onChange(onUser);
+  }
+  else (async()=>{
     showPane("authLoading");
     try{
       AUTH=await makeFirebaseAdapter();
