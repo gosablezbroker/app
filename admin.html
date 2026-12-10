@@ -684,7 +684,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="docMail" type="email" placeholder="mail del asegurado" style="flex:1 1 240px"><button class="btn pri" id="docEnviar">Enviar póliza y credencial</button></div>
             <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--bd)">
               <b>Credencial vigente + instructivo de la app</b>
-              <p class="muted" style="margin:4px 0 10px;font-size:.85rem">Mail con diseño: la credencial vigente (en el cuerpo y en PDF; si está cargada la original de la compañía, va esa) y los pasos para bajarse la app. Vos recibís copia.</p>
+              <p class="muted" style="margin:4px 0 10px;font-size:.85rem">Mail con diseño: la credencial vigente (en el cuerpo y en PDF con el diseño de Gosalbez; si está cargada la original de la compañía, va también) y los pasos para bajarse la app. Vos recibís copia.</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="credMailEnviar" style="background:#16a34a;border-color:#16a34a">Enviar credencial vigente</button><button class="btn" id="credMailPrueba">Mandarme una prueba</button></div>
               <div id="credMailMsg" style="margin-top:8px"></div>
             </div>
@@ -3097,7 +3097,7 @@ function renderDocs(){
     try{
       const r = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, email:mail, prueba:!!prueba});
       msg.innerHTML = r.ok
-        ? `<div class="ok">Listo: enviada a ${esc(r.email)} (vigencia ${esc(r.vigencia)}${r.adjunto === "original" ? ", con la credencial original de la compañía adjunta" : r.adjunto ? ", con la credencial en PDF adjunta" : ""}).</div>`
+        ? `<div class="ok">Listo: enviada a ${esc(r.email)} (vigencia ${esc(r.vigencia)}${r.adjunto === "ambas" ? ", con tu credencial en PDF y la original de la compañía adjuntas" : r.adjunto ? ", con tu credencial en PDF adjunta" : ""}).</div>`
         : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`;
     }catch(e){ msg.innerHTML = `<div class="err">No se pudo conectar. Probá de nuevo.</div>`; }
     b.disabled = false; b.textContent = txt;
