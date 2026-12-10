@@ -1366,7 +1366,7 @@ function renderImp(){
     {n:"Galicia Seguros", sub:"Archivo .zip de Galicia", met:"Por archivo", tab:"GALC", c: cnt("GAL"), f: datosModulo.galAct},
     {n:"Río Uruguay", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:RUS", c: cnt("RUS"), f: carActualizado},
     {n:"Mercantil Andina", sub:"Archivo de operaciones (OPE .csv) del portal de Mercantil", met:"Por archivo", tab:"CAR:MER", c: cnt("MER"), f: datosModulo.merAct || carActualizado, imp:"mer"},
-    {n:"Meridional", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:MDL", c: cnt("MDL"), f: carActualizado},
+    {n:"Meridional", sub:"Cartera emitida (.xlsx) del portal de Meridional", met:"Por archivo", tab:"CAR:MDL", c: cnt("MDL"), f: datosModulo.mdlAct || carActualizado, imp:"mdl"},
     {n:"ATM", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:ATM", c: cnt("ATM"), f: carActualizado},
     {n:"Mapfre", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:MAP", c: cnt("MAP"), f: carActualizado},
     {n:"Zurich", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:ZUR", c: cnt("ZUR"), f: carActualizado},
@@ -1378,6 +1378,7 @@ function renderImp(){
   $("impGrid").querySelectorAll("button[data-i]").forEach(b => b.onclick = () => {
     const it = items[Number(b.dataset.i)], t = it.tab;
     if(it.imp === "mer"){ $("merFile").click(); return; }
+    if(it.imp === "mdl"){ $("mdlFile").click(); return; }
     selectTab(t);
     const btn = $(disparo[t] || "btnCarSubir"); if(btn) btn.click();
   });
@@ -1914,7 +1915,7 @@ function merCsv(txt){
   const h = (out.shift() || []).map(x => x.replace(/^﻿/, "").trim().toUpperCase());
   return out.filter(r => r.length > 3).map(r => { const o = {}; h.forEach((k, i) => o[k] = (r[i] || "").trim()); return o; });
 }
-const merDmy = v => { const s = String(v || ""); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}/${m[2]}/${m[1]}`; m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/); if(m) return `${m[1].padStart(2,"0")}/${m[2].padStart(2,"0")}/${m[3].length === 2 ? "20" + m[3] : m[3]}`; return s; };
+const merDmy = v => { const s = String(v || ""); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}/${m[2]}/${m[1]}`; m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/); if(m) return `${m[1].padStart(2,"0")}/${m[2].padStart(2,"0")}/${m[3].length === 2 ? "20" + m[3] : m[3]}`; return s; };
 const merIso = v => { const d = merDmy(v).split("/"); return d.length === 3 ? d[2] + "-" + d[1] + "-" + d[0] : ""; };
 const MER_SEC = {"5":"Automotores", "6":"Accidentes personales", "13":"Caución", "14":"Seguro técnico"};
 function merArmar(ops){
@@ -1949,19 +1950,62 @@ async function merImportarArchivo(file){
   const ops = merCsv(txt);
   if(!ops.length || !("POLIZA" in ops[0]) || !("HASTA" in ops[0])) throw new Error("Este archivo no parece el de operaciones de Mercantil (tiene que traer las columnas POLIZA, DESDE y HASTA).");
   const {rows, movs} = merArmar(ops);
-  // Se suma a lo que ya estaba: las pólizas que no vienen en este archivo se mantienen.
-  const prev = await apiPost({action:"admin_cartera_list", key:KEY, hoja:"mercantil"}).catch(() => ({}));
-  const map = new Map(); (prev.ok ? prev.rows : []).forEach(r => map.set(r.Ramo + "|" + r.Poliza, r));
-  let nuevas = 0; rows.forEach(r => { const k = r.Ramo + "|" + r.Poliza, a = map.get(k); if(!a) nuevas++; if(!a || merIso(r.Fin) >= merIso(a.Fin)) map.set(k, r); });
+  return carGuardarCia("mercantil", "Mercantil", `${ops.length} operaciones`, rows, movs);
+}
+// Guarda la cartera de una compañía sumándola a la anterior (las pólizas que no vienen en el archivo se mantienen).
+async function carGuardarCia(hoja, nombre, desc, rows, movs){
+  const prev = await apiPost({action:"admin_cartera_list", key:KEY, hoja}).catch(() => ({}));
+  const kk = r => r.Ramo + "|" + r.Poliza + "|" + (r.Patente || "");
+  const map = new Map(); (prev.ok ? prev.rows : []).forEach(r => map.set(kk(r), r));
+  let nuevas = 0; rows.forEach(r => { const k = kk(r), a = map.get(k); if(!a) nuevas++; if(!a || merIso(r.Fin) >= merIso(a.Fin)) map.set(k, r); });
   const todas = [...map.values()], hoy = new Date().toISOString().slice(0, 10);
   const vig = todas.filter(r => r.Estado !== "Anulada" && merIso(r.Fin) >= hoy).length;
-  if(!confirm(`El archivo trae ${ops.length} operaciones de ${rows.length} pólizas (${nuevas} nuevas). La cartera de Mercantil queda con ${todas.length} pólizas, ${vig} vigentes. ¿Guardamos?`)) return null;
-  const r = await apiPost({action:"admin_cartera_import", key:KEY, hoja:"mercantil", rows: todas});
+  if(!confirm(`El archivo trae ${desc} de ${rows.length} pólizas/vehículos (${nuevas} nuevos). La cartera de ${nombre} queda con ${todas.length}, ${vig} vigentes. ¿Guardamos?`)) return null;
+  const r = await apiPost({action:"admin_cartera_import", key:KEY, hoja, rows: todas});
   if(!r.ok) throw new Error(r.error || "No se pudo guardar.");
   let extra = "";
   try{ const m = await apiPost({action:"admin_movimientos_import", key:KEY, rows: movs}); if(m.ok) extra = ` Historia: ${m.movimientos} movimientos.`; }catch(e){}
   busqDatos = null; datosModulo.rows = null;
-  return `Mercantil: ${todas.length} pólizas guardadas (${vig} vigentes, ${nuevas} nuevas).${extra}`;
+  return `${nombre}: ${todas.length} guardadas (${vig} vigentes, ${nuevas} nuevas).${extra}`;
+}
+// ---- Meridional: archivo "ProductoresCarteraEmitidaItem_...xlsx" del portal (una fila por endoso y vehículo) ----
+function mdlArmar(ops){
+  const iso = v => merIso(v);
+  const g = {};
+  ops.forEach(o => { if(!o.NUMEROPOLIZA) return; const k = String(o.NUMEROPOLIZA).replace(/^0+/, "") + "|" + String(o.PATENTE || o.NROITEM || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); (g[k] = g[k] || []).push(o); });
+  const rows = [], movs = [];
+  Object.values(g).forEach(lst => {
+    const ord = o => (iso(o.FECHAHORAEMISION) || "") + String(o.NUMEROENDOSO || "").padStart(8, "0");
+    lst.sort((a, b) => ord(a).localeCompare(ord(b)));
+    const ult = lst[lst.length - 1], finMax = lst.filter(o => !/anulaci/i.test(o.PROCESONEGOCIO)).reduce((m, o) => iso(o.FECHAFINVIGENCIA) > m ? iso(o.FECHAFINVIGENCIA) : m, "");
+    const base = [...lst].reverse().find(o => /renov|nueva/i.test(o.PROCESONEGOCIO)) || lst[0];
+    const pol = String(ult.NUMEROPOLIZA).replace(/^0+/, ""), pat = String(ult.PATENTE || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const baja = /excluid/i.test(String(ult.ESTADOITEM || "")) || /anulaci/i.test(String(ult.PROCESONEGOCIO || "")) || /exclusi/i.test(String(ult.TIPOENDOSO || ""));
+    const ultValido = [...lst].reverse().find(o => !/anulaci/i.test(o.PROCESONEGOCIO)) || ult;
+    rows.push({Compania:"Meridional", Ramo:"Automotores", Poliza: pol, Estado: baja ? "Anulada" : "Vigente", Tomador: String(ult.TOMADOR || "").trim(), Asegurado: String(ult.TOMADOR || "").trim(),
+      Bien: [ult.MARCA, ult.MODELO].filter(Boolean).join(" ").replace(/\s+/g, " ").trim(), Patente: pat, Suma: String(ult.SUMAASEGURADA || ""), Prima: String(ultValido.PRIMATECNICA || ""), Premio: String(ultValido.PREMIOITEM || ""),
+      Inicio: merDmy(base.FECHAINICIOVIGENCIA), Fin: merDmy(finMax || ult.FECHAFINVIGENCIA), Email: "", Telefono: "", CUIT: "", DNI: "", Productor: String(ult.CODIGOPRODUCTORPRINCIPAL || "").replace(/\D/g, ""),
+      Renovacion: lst.some(o => /pr[oó]rroga/i.test(o.PROCESONEGOCIO)) ? "Refacturación mensual" : "", IdRef: String(ult.NROITEM || ""), Origen: "Meridional cartera emitida"});
+    lst.forEach(o => movs.push({Compania:"Meridional", Poliza: pol, Endoso: String(o.NUMEROENDOSO || "").replace(/^0+(?=\d)/, ""), Tipo: [o.PROCESONEGOCIO, o.TIPOENDOSO].filter(Boolean).join(" · "),
+      Emision: merDmy(o.FECHAHORAEMISION), Desde: merDmy(o.FECHAINICIOVIGENCIA), Hasta: merDmy(o.FECHAFINVIGENCIA), Premio: String(o.PREMIOITEM || ""), Cuotas: String(o.FORMAPAGO || ""), Renueva: "",
+      Cliente: String(o.TOMADOR || "").trim(), Patente: pat, Estado: /anulaci/i.test(o.PROCESONEGOCIO) ? "Anulada" : "Vigente", Fuente: "Meridional"}));
+  });
+  return {rows, movs};
+}
+async function mdlImportarArchivo(file){
+  if(!window.XLSX) throw new Error("No cargó el lector de Excel. Recargá la página.");
+  const wb = XLSX.read(await file.arrayBuffer(), {type:"array", raw:false});
+  const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:false, defval:""});
+  const hi = aoa.findIndex(r => r.map(x => String(x).trim().toUpperCase()).includes("NUMEROPOLIZA"));
+  if(hi < 0) throw new Error("Este archivo no parece la cartera emitida de Meridional (tiene que traer la columna NUMEROPOLIZA).");
+  const h = aoa[hi].map(x => String(x).trim().toUpperCase());
+  const ops = aoa.slice(hi + 1).filter(r => r[0]).map(r => { const o = {}; h.forEach((k, i) => o[k] = String(r[i] == null ? "" : r[i]).trim()); return o; });
+  const {rows, movs} = mdlArmar(ops);
+  return carGuardarCia("meridional", "Meridional", `${ops.length} movimientos`, rows, movs);
+}
+{ const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xlsx,.xls"; inp.id = "mdlFile"; inp.style.display = "none"; document.body.appendChild(inp);
+  inp.onchange = async () => { const f = inp.files[0]; inp.value = ""; if(!f) return;
+    try{ const t = await mdlImportarArchivo(f); if(t){ alert(t); cargarModulo("Importar", true); } }catch(e){ alert(e.message || "No se pudo importar el archivo."); } };
 }
 { const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".csv,.CSV,text/csv"; inp.id = "merFile"; inp.style.display = "none"; document.body.appendChild(inp);
   inp.onchange = async () => { const f = inp.files[0]; inp.value = ""; if(!f) return;
@@ -4276,12 +4320,13 @@ async function cargarBusqueda(forzar){
   if(busqDatos && !forzar && Date.now() - busqDatos.t < 120000) return busqDatos.rows;
   if(busqCargando) return busqCargando;
   busqCargando = (async () => {
-    const [adm, gal, veh, otr, mer] = await Promise.all([
+    const [adm, gal, veh, otr, mer, mdl] = await Promise.all([
       apiPost({action:"admin_cartera_list", key:KEY}).catch(() => ({})),
       apiPost({action:"admin_cartera_list", key:KEY, hoja:"galicia"}).catch(() => ({})),
       apiGet({action:"admin_list", key:KEY, sheet:"Vehiculos"}).catch(() => ({})),
       apiPost({action:"admin_smg_otros_list", key:KEY}).catch(() => ({})),
-      apiPost({action:"admin_cartera_list", key:KEY, hoja:"mercantil"}).catch(() => ({}))
+      apiPost({action:"admin_cartera_list", key:KEY, hoja:"mercantil"}).catch(() => ({})),
+      apiPost({action:"admin_cartera_list", key:KEY, hoja:"meridional"}).catch(() => ({}))
     ]);
     if(adm.ok){ carRows = canonRamos(adm.rows); carActualizado = adm.actualizado || ""; }
     datosModulo.galAct = gal.ok ? (gal.actualizado || "") : "";
@@ -4296,6 +4341,10 @@ async function cargarBusqueda(forzar){
     const merR = mer.ok ? canonRamos(mer.rows || []) : []; datosModulo.merAct = mer.ok ? (mer.actualizado || "") : "";
     const nP = x => String(x || "").replace(/\D/g, "").replace(/^0+/, ""), admMer = {}, usadas = new Set();
     admR.filter(a => /mercantil/i.test(a.Compania || "")).forEach(a => { admMer[nP(a.Poliza)] = a; });
+    const mdlR = mdl.ok ? canonRamos(mdl.rows || []) : []; datosModulo.mdlAct = mdl.ok ? (mdl.actualizado || "") : "";
+    const nPat = x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    admR.filter(a => /meridional/i.test(a.Compania || "")).forEach(a => { admMer["MDL|" + nP(a.Poliza) + "|" + nPat(a.Patente)] = a; admMer["MDL|" + nP(a.Poliza)] = admMer["MDL|" + nP(a.Poliza)] || a; });
+    mdlR.forEach(r => { const a = admMer["MDL|" + nP(r.Poliza) + "|" + nPat(r.Patente)] || admMer["MDL|" + nP(r.Poliza)]; if(a){ usadas.add(a); ["Email","Telefono","CUIT","DNI"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
     merR.forEach(r => { const a = admMer[nP(r.Poliza)] || admMer[nP(r.IdRef)]; if(a){ usadas.add(a); ["Email","Telefono","Patente","Tomador","CUIT","DNI"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
     admR.forEach(r => { if(galR.length && /galicia/i.test(r.Compania || "") && r.Origen !== "Manual") return; if(usadas.has(r)) return; push(r); });
     (veh.ok ? (veh.rows || []) : []).forEach(r => push(Object.assign({}, r, {Ramo: "Automotores", Compania: r.Compania || "SMG"})));
