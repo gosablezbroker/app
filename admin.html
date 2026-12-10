@@ -302,6 +302,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="sec" data-sec="GAC"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3M10 6h4"/></svg><span>Gestión con App clientes</span></button>
         <button class="sec" data-sec="COB"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v.01M18 14.5v.01"/></svg><span>Cobranzas</span></button>
         <button class="sec" data-sec="MCO"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16l2-5h9l2 5M4 16v3h2v-1h9v1h2v-3M4 16h13"/><path d="M15 4h6M15 7.5h6M18 2v8"/></svg><span>Multicotizador</span></button>
+        <button class="sec" data-sec="VEN"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1.5"/></svg><span>Vencimientos</span></button>
         <button class="sec" data-sec="POL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg><span>Pólizas</span></button>
         <button class="sec" data-sec="CLI"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M17 11a3 3 0 100-6M22 20c0-3-2-4.5-4-5"/></svg><span>Clientes</span></button>
         <button class="sec" data-sec="REP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reportes</span></button>
@@ -339,6 +340,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="CRE" data-tab="SMG">Importar de SMG</button>
         <button class="tab" data-sec="COB" data-tab="Cobranza">Detalle de pagos</button>
         <button class="tab" data-sec="MCO" data-tab="Multicot">Cotizar autos</button>
+        <button class="tab" data-sec="VEN" data-tab="Vencimientos">Vencimientos</button>
         <button class="tab" data-sec="GAC" data-tab="UsuApp">Usuarios registrados por la app</button>
         <button class="tab" data-sec="GAC" data-tab="Usuarios">Lista de usuarios</button>
         <button class="tab" data-sec="GAC" data-tab="Portales">Accesos a portales</button>
@@ -447,6 +449,9 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
       </div>
       <div id="viewCobranza" class="hide">
         <div id="cbBody"><div class="loading">Cargando…</div></div>
+      </div>
+      <div id="viewVenc" class="hide">
+        <div id="venBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewMulticot" class="hide">
         <div id="mcBody"><div class="loading">Cargando…</div></div>
@@ -861,6 +866,7 @@ function enterApp(){
   $("gate").classList.add("hide");
   $("app").classList.remove("hide");
   selectTab("Inicio");
+  setTimeout(venContar, 3000);
 }
 
 // ---- Tabs ----
@@ -878,7 +884,7 @@ document.querySelectorAll(".sec").forEach(b => {
   tabs.forEach(t => $("subBar").appendChild(t));
 });
 document.querySelectorAll(".side .sec").forEach(b => { b.title = b.querySelector("span").textContent; b.setAttribute("aria-label", b.title); });
-const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaciones", SIN:"Mis siniestros", END:"Endosos", ALT:"Altas", GAC:"UsuApp", CON:"Otras consultas", POL:"TODAS", CRE:"Vehiculos", COB:"Cobranza", MCO:"Multicot"};
+const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaciones", SIN:"Mis siniestros", END:"Endosos", ALT:"Altas", GAC:"UsuApp", CON:"Otras consultas", POL:"TODAS", CRE:"Vehiculos", COB:"Cobranza", MCO:"Multicot", VEN:"Vencimientos"};
 document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC_PRIMERA[b.dataset.sec]); });
 
 // ---- Buscador central: pólizas, siniestros, clientes y usuarios de la app ----
@@ -922,7 +928,7 @@ document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC
   document.addEventListener("click", e => { if(!e.target.closest(".gsearch")) cerrar(); });
 }
 // ---- Inicio: accesos grandes con icono ----
-{ const T = {SIN:["#e5484d","Denuncias, inspecciones y reclamos a terceros"], GAC:["#0b6bff","Usuarios de la app, sus pólizas, siniestros y movimientos"], ALT:["#16a34a","Cotizá, mandá el link al cliente y seguí cada alta nueva"], END:["#ca8a04","Pedidos de endoso y baja de pólizas de los clientes"], CON:["#8e4ec6","Consultas y cotizaciones de clientes"], POL:["#f76b15","Todas las pólizas de la cartera"], CLI:["#3e63dd","Listado de clientes"], REP:["#ca8a04","Renovaciones y reportes"], IMP:["#30a46c","Importar datos de Adminse"], CRE:["#6e56cf","Vehículos y credenciales automotor"], COB:["#16a34a","Detalle mensual de pagos por empresa: armalo y mandalo por mail"], MCO:["#0891b2","Cotizá un auto en varias compañías y mandale el comparativo al cliente"]};
+{ const T = {SIN:["#e5484d","Denuncias, inspecciones y reclamos a terceros"], GAC:["#0b6bff","Usuarios de la app, sus pólizas, siniestros y movimientos"], ALT:["#16a34a","Cotizá, mandá el link al cliente y seguí cada alta nueva"], END:["#ca8a04","Pedidos de endoso y baja de pólizas de los clientes"], CON:["#8e4ec6","Consultas y cotizaciones de clientes"], POL:["#f76b15","Todas las pólizas de la cartera"], CLI:["#3e63dd","Listado de clientes"], REP:["#ca8a04","Renovaciones y reportes"], IMP:["#30a46c","Importar datos de Adminse"], CRE:["#6e56cf","Vehículos y credenciales automotor"], COB:["#16a34a","Detalle mensual de pagos por empresa: armalo y mandalo por mail"], MCO:["#0891b2","Cotizá un auto en varias compañías y mandale el comparativo al cliente"], VEN:["#dc2626","Pólizas vencidas sin renovar, por vencer y credenciales que ya no están vigentes"]};
   const box = document.getElementById("iniTiles");
   document.querySelectorAll(".side .sec").forEach(b => {
     const k = b.dataset.sec; if(k === "INI" || !T[k]) return;
@@ -1393,10 +1399,10 @@ function selectTab(tab){
   $("viewSmg").classList.toggle("hide", tab !== "SMG");
   $("viewCar").classList.toggle("hide", !isCar);
   $("viewGalc").classList.toggle("hide", tab !== "GALC");
-  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", Multicot:"viewMulticot"};
-  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewMulticot"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
+  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", Multicot:"viewMulticot", Vencimientos:"viewVenc"};
+  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewMulticot","viewVenc"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
   $("viewList").classList.toggle("hide", tab === "SMG" || isSmgCia || isCar || tab === "GALC" || !!nuevas[tab]);
-  if(tab === "Portales") renderPortales(); else if(tab === "Alta") renderAlta(); else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
+  if(tab === "Portales") renderPortales(); else if(tab === "Alta") renderAlta(); else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Vencimientos") renderVencimientos(); else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
   $("polBusq").classList.add("hide");
   if(sec !== "POL") $("busqGlobal").value = "";
   aplicarBusq();
@@ -1412,7 +1418,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
@@ -1890,6 +1896,85 @@ function enlacesDirectos(email, nombre){
 }
 
 
+// ---- Vencimientos: pólizas vencidas sin renovar, por vencer y credenciales que ya no están vigentes ----
+const ven = {filtro:"vencidas", dias:30, cia:"", q:"", veh:null, cargado:false};
+// Agrupa renovaciones: si una póliza tiene una más nueva del mismo bien (patente) o del mismo cliente/ramo/bien, cuenta la más nueva.
+function venClave(r){
+  const pat = String(r.Patente || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if(pat.length >= 6) return "P|" + pat;
+  const n = x => String(x || "").toUpperCase().replace(/\s+/g, " ").trim();
+  return ["C", n(r.Compania).split(" ")[0], n(nombreDe(r)), n(r.Ramo), n(r.Bien).slice(0, 40)].join("|");
+}
+// Cartera + todas las vigencias de credenciales (la cartera guarda solo una por patente)
+const venTodas = () => (datosModulo.rows || []).concat((ven.veh || []).filter(r => r.Patente).map(r => Object.assign({}, r, {Ramo: "Automotores", Compania: r.Compania || "SMG"})));
+function venUltimas(rows){
+  const m = new Map();
+  rows.forEach(r => { const d = parseDateFlexible(r.Fin); if(!d) return; if(/anul|baja|cancel/i.test(String(r.Estado || ""))) return; const k = venClave(r), a = m.get(k); if(!a || d > a.d) m.set(k, {r, d}); });
+  return [...m.values()];
+}
+async function renderVencimientos(forzar){
+  const box = $("venBody");
+  if(!ven.cargado || forzar){
+    box.innerHTML = `<div class="loading">Cargando cartera y credenciales…</div>`;
+    try{
+      const [rows, vh] = await Promise.all([cargarBusqueda(!!forzar), apiGet({action:"admin_list", key:KEY, sheet:"Vehiculos"}).catch(() => ({}))]);
+      datosModulo.rows = rows; ven.veh = vh.ok ? (vh.rows || []) : []; ven.cargado = true;
+    }catch(e){ box.innerHTML = `<div class="err">No se pudo cargar la cartera.</div>`; return; }
+  }
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  const dif = d => Math.round((d - hoy) / 864e5);
+  const pols = venUltimas(venTodas()).map(x => Object.assign(x, {dd: dif(x.d)}));
+  const creds = venUltimas((ven.veh || []).filter(r => r.Patente)).map(x => Object.assign(x, {dd: dif(x.d)}));
+  const vencidas = pols.filter(x => x.dd < 0 && x.dd >= -180), porVencer = pols.filter(x => x.dd >= 0 && x.dd <= ven.dias);
+  const credV = creds.filter(x => x.dd < 0), credP = creds.filter(x => x.dd >= 0 && x.dd <= 15);
+  const k = (n, t, c, f) => `<button class="kpi ${c}" data-vf="${f}" style="cursor:pointer;text-align:left;border:${ven.filtro === f ? "2px solid var(--ac)" : "1px solid var(--bd)"}"><b>${n}</b><span>${t}</span></button>`;
+  const cias = [...new Set(pols.map(x => x.r.Compania).concat(creds.map(x => x.r.Compania)).filter(Boolean))].sort();
+  let lista = ven.filtro === "vencidas" ? vencidas : ven.filtro === "porvencer" ? porVencer : ven.filtro === "credv" ? credV : credP;
+  if(ven.cia) lista = lista.filter(x => x.r.Compania === ven.cia);
+  if(ven.q){ const q = ven.q.toLowerCase(); lista = lista.filter(x => [nombreDe(x.r), x.r.Poliza, x.r.Patente, x.r.Bien, x.r.Compania, x.r.Ramo, x.r.Email].join(" ").toLowerCase().includes(q)); }
+  lista.sort((a, b) => ven.filtro === "vencidas" || ven.filtro === "credv" ? b.d - a.d : a.d - b.d);
+  const esCred = ven.filtro === "credv" || ven.filtro === "credp";
+  const pill = dd => `<span class="pill ${dd < 0 ? "k-bad" : dd <= 7 ? "k-bad" : dd <= 30 ? "k-warn" : "k-ok"}">${dd < 0 ? "hace " + (-dd) + " d" : dd === 0 ? "hoy" : dd + " d"}</span>`;
+  const contacto = r => { const tel = String(r.Telefono || r.Celular || "").replace(/\D/g, ""), em = String(r.Email || "").split(/[;,\s]+/)[0];
+    return [em ? `<a href="mailto:${esc(em)}">${esc(em)}</a>` : "", tel ? `<a href="https://wa.me/${tel.length <= 10 ? "549" + tel : tel}" target="_blank" rel="noopener">WhatsApp</a>` : ""].filter(Boolean).join("<br>") || "—"; };
+  const titulo = {vencidas:"Pólizas vencidas sin renovar (últimos 6 meses)", porvencer:`Pólizas que vencen en los próximos ${ven.dias} días`, credv:"Credenciales vencidas: la última vigencia cargada ya terminó", credp:"Credenciales que vencen en los próximos 15 días"}[ven.filtro];
+  box.innerHTML = `<div class="panelTitle"><h2>Vencimientos</h2><button class="btn sm" id="venRef">Actualizar</button></div>
+    <div class="kpis" style="margin-bottom:12px">${k(vencidas.length, "Pólizas vencidas sin renovar", "k-bad", "vencidas")}${k(porVencer.length, `Vencen en ${ven.dias} días`, "k-warn", "porvencer")}${k(credV.length, "Credenciales vencidas", "k-bad", "credv")}${k(credP.length, "Credenciales vencen en 15 días", "k-warn", "credp")}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      ${ven.filtro === "porvencer" ? `<select id="venDias" style="max-width:190px">${[7, 15, 30, 60, 90].map(d => `<option value="${d}"${d === ven.dias ? " selected" : ""}>Próximos ${d} días</option>`).join("")}</select>` : ""}
+      <select id="venCia" style="max-width:220px"><option value="">Todas las compañías</option>${cias.map(c => `<option${c === ven.cia ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      <input id="venQ" type="search" placeholder="Buscar cliente, póliza, patente…" value="${esc(ven.q)}" style="max-width:260px">
+      <button class="btn sm" id="venXls">Descargar Excel</button>
+    </div>
+    <h3 style="margin:6px 0 8px;font-size:1rem">${titulo} <small class="muted">(${lista.length})</small></h3>
+    ${esCred ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Se toma la vigencia más nueva de cada patente: si ya cargaste la renovación, no aparece acá. Para actualizarla, cargá la nueva credencial desde <b>Credenciales automotores</b>.</p>` : ven.filtro === "vencidas" ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Si la póliza fue renovada (otra póliza más nueva del mismo bien o patente), no aparece acá.</p>` : ""}
+    ${lista.length ? `<div class="tblwrap"><table><thead><tr><th>${esCred ? "Vigencia hasta" : "Vence"}</th><th>Estado</th><th>Cliente</th>${esCred ? "<th>Patente</th><th>Vehículo</th>" : "<th>Póliza</th><th>Ramo</th><th>Bien / riesgo</th>"}<th>Compañía</th><th>Contacto</th></tr></thead><tbody>${lista.slice(0, 600).map(x => `<tr><td>${esc(x.r.Fin)}</td><td>${pill(x.dd)}</td><td style="white-space:normal;min-width:150px"><b>${esc(nombreDe(x.r) || "—")}</b></td>${esCred ? `<td><b>${esc(x.r.Patente)}</b></td><td style="white-space:normal">${esc([x.r.Marca, x.r.Modelo, x.r.Anio].filter(Boolean).join(" "))}</td>` : `<td>${esc(x.r.Poliza)}</td><td>${esc(x.r.Ramo)}</td><td style="white-space:normal;max-width:240px">${esc(x.r.Patente || x.r.Bien || "")}</td>`}<td>${esc(x.r.Compania)}</td><td style="white-space:normal">${contacto(x.r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="muted" style="padding:16px">No hay nada en esta lista. 🎉</div>`}`;
+  box.querySelectorAll("[data-vf]").forEach(b => b.onclick = () => { ven.filtro = b.dataset.vf; renderVencimientos(); });
+  $("venRef").onclick = () => renderVencimientos(true);
+  if($("venDias")) $("venDias").onchange = e => { ven.dias = Number(e.target.value); renderVencimientos(); };
+  $("venCia").onchange = e => { ven.cia = e.target.value; renderVencimientos(); };
+  let tq; $("venQ").oninput = e => { clearTimeout(tq); tq = setTimeout(() => { ven.q = e.target.value.trim(); renderVencimientos(); setTimeout(() => { const i = $("venQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 0); }, 350); };
+  $("venXls").onclick = () => {
+    if(!window.XLSX){ alert("No cargó el generador de Excel. Recargá la página."); return; }
+    const filas = lista.map(x => esCred ? {"Vigencia hasta": x.r.Fin, "Días": x.dd, Cliente: nombreDe(x.r), Patente: x.r.Patente, Vehículo: [x.r.Marca, x.r.Modelo, x.r.Anio].filter(Boolean).join(" "), Compañía: x.r.Compania, Póliza: x.r.Poliza, Email: x.r.Email || "", Teléfono: x.r.Celular || x.r.Telefono || ""}
+      : {Vence: x.r.Fin, "Días": x.dd, Cliente: nombreDe(x.r), Póliza: x.r.Poliza, Ramo: x.r.Ramo, "Bien / riesgo": x.r.Patente || x.r.Bien || "", Compañía: x.r.Compania, Email: x.r.Email || "", Teléfono: x.r.Telefono || x.r.Celular || ""});
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), "Vencimientos");
+    XLSX.writeFile(wb, "Vencimientos " + ({vencidas:"polizas vencidas", porvencer:"por vencer", credv:"credenciales vencidas", credp:"credenciales por vencer"}[ven.filtro]) + ".xlsx");
+  };
+  venBadge(credV.length + pols.filter(x => x.dd >= 0 && x.dd <= 7).length);
+}
+// Aviso en el menú y en el inicio: credenciales vencidas + pólizas que vencen en 7 días
+async function venContar(){
+  try{
+    if(!ven.cargado){ const [rows, vh] = await Promise.all([cargarBusqueda(false), apiGet({action:"admin_list", key:KEY, sheet:"Vehiculos"}).catch(() => ({}))]); datosModulo.rows = datosModulo.rows || rows; ven.veh = vh.ok ? (vh.rows || []) : []; ven.cargado = true; }
+    const hoy = new Date(); hoy.setHours(0,0,0,0);
+    const n = venUltimas((ven.veh || []).filter(r => r.Patente)).filter(x => x.d < hoy).length + venUltimas(venTodas()).filter(x => { const dd = Math.round((x.d - hoy) / 864e5); return dd >= 0 && dd <= 7; }).length;
+    venBadge(n);
+  }catch(e){}
+}
+function venBadge(n){
+  document.querySelectorAll('.sec[data-sec="VEN"]').forEach(b => { let s = b.querySelector(".venBadge"); if(!s){ s = document.createElement("i"); s.className = "venBadge"; s.style.cssText = "position:absolute;top:4px;right:6px;background:#e5484d;color:#fff;border-radius:99px;font:700 10px/16px system-ui;min-width:16px;padding:0 4px;font-style:normal;text-align:center"; b.style.position = "relative"; b.appendChild(s); } s.textContent = n > 99 ? "99+" : n; s.style.display = n ? "" : "none"; });
+}
 // ---- Cargar como cliente: abre la app de clientes en nombre de un cliente (el servidor valida la clave de administrador) ----
 (function(){
   const ov = () => $("comoOverlay");
