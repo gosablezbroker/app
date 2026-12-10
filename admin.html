@@ -682,6 +682,12 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
             <b>Enviar copias al asegurado</b>
             <p class="muted" style="margin:4px 0 10px;font-size:.85rem">Le mandamos un mail con la póliza y la credencial adjuntas (las que estén cargadas arriba) y el aviso de que puede gestionar todo desde la app. Vos recibís copia.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="docMail" type="email" placeholder="mail del asegurado" style="flex:1 1 240px"><button class="btn pri" id="docEnviar">Enviar póliza y credencial</button></div>
+            <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--bd)">
+              <b>Credencial vigente + instructivo de la app</b>
+              <p class="muted" style="margin:4px 0 10px;font-size:.85rem">Mail con diseño: la credencial vigente (en el cuerpo y en PDF; si está cargada la original de la compañía, va esa) y los pasos para bajarse la app. Vos recibís copia.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="credMailEnviar" style="background:#16a34a;border-color:#16a34a">Enviar credencial vigente</button><button class="btn" id="credMailPrueba">Mandarme una prueba</button></div>
+              <div id="credMailMsg" style="margin-top:8px"></div>
+            </div>
           </div>
         </div>
 
@@ -709,8 +715,8 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div style="margin-top:28px;padding-top:18px;border-top:1px solid var(--bd)">
           <div class="panelTitle"><h2>Enviar credenciales por email (masivo)</h2></div>
           <p class="muted" style="padding:0 0 10px">
-            Le manda por mail la credencial de circulación a todos los vehículos que tengan un Email cargado.
-            Si un mismo cliente tiene varios autos con el mismo mail, recibe un mail por cada vehículo.
+            Le manda a cada asegurado el mail con diseño con su credencial vigente (en PDF) y el instructivo para bajarse la app.
+            Solo van las credenciales vigentes con Email cargado, una por patente. Si un cliente tiene varios autos, recibe un mail por cada uno.
           </p>
           <div id="credMsg"></div>
           <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
@@ -3081,6 +3087,23 @@ function renderDocs(){
     }catch(e){ $("docMsg").innerHTML = `<div class="err">No se pudo conectar. Probá de nuevo.</div>`; }
     b.disabled = false; b.textContent = "Enviar póliza y credencial";
   };
+  const credMail = async (prueba) => {
+    const mail = $("docMail").value.trim(), b = prueba ? $("credMailPrueba") : $("credMailEnviar"), msg = $("credMailMsg"), txt = b.textContent;
+    msg.innerHTML = "";
+    if(!pat){ msg.innerHTML = `<div class="err">Falta la patente.</div>`; return; }
+    if(!prueba && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ msg.innerHTML = `<div class="err">Escribí arriba un mail válido del asegurado.</div>`; return; }
+    if(!prueba && !confirm("¿Enviar la credencial vigente de " + pat + " y el instructivo de la app a " + mail + "?")) return;
+    b.disabled = true; b.textContent = "Enviando…";
+    try{
+      const r = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, email:mail, prueba:!!prueba});
+      msg.innerHTML = r.ok
+        ? `<div class="ok">Listo: enviada a ${esc(r.email)} (vigencia ${esc(r.vigencia)}${r.adjunto === "original" ? ", con la credencial original de la compañía adjunta" : r.adjunto ? ", con la credencial en PDF adjunta" : ""}).</div>`
+        : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`;
+    }catch(e){ msg.innerHTML = `<div class="err">No se pudo conectar. Probá de nuevo.</div>`; }
+    b.disabled = false; b.textContent = txt;
+  };
+  $("credMailEnviar").onclick = () => credMail(false);
+  $("credMailPrueba").onclick = () => credMail(true);
   if(!pat){
     $("docRows").innerHTML = `<p class="muted">Cargá primero la patente para poder adjuntar los PDF.</p>`;
     return;
@@ -5029,7 +5052,7 @@ $("btnCredPreview").onclick = async () => {
     const res = await apiPost({ action:"admin_send_credenciales", key:KEY, dryRun:true });
     if(res.ok){
       $("credMsg").innerHTML = res.total
-        ? `<div class="ok">Se enviarían ${res.total} credenciales (vehículos con Email cargado).</div>`
+        ? `<div class="ok">Se enviarían ${res.total} credenciales vigentes (con Email cargado).</div>`
         : `<div class="err">Ningún vehículo tiene un Email cargado todavía.</div>`;
     } else {
       $("credMsg").innerHTML = `<div class="err">${esc(res.error || "No se pudo consultar.")}</div>`;
@@ -5051,14 +5074,14 @@ $("btnCredEnviar").onclick = async () => {
     return;
   }
   const ok = confirm(
-    `Esto va a enviar ${preview.total} mails con la credencial de circulación ` +
+    `Esto va a enviar ${preview.total} mails con la credencial vigente y el instructivo de la app ` +
     `(uno por cada vehículo con Email cargado).\n\n¿Confirmás el envío?`
   );
   if(!ok) return;
 
   const btnPrev = $("btnCredPreview"), btnEnv = $("btnCredEnviar");
   btnPrev.disabled = true; btnEnv.disabled = true;
-  const LOTE = 40;
+  const LOTE = 15;
   let offset = 0, enviados = 0, fallidos = 0, total = preview.total;
   try{
     while(true){
