@@ -1364,7 +1364,7 @@ function renderImp(){
   const items = [
     {n:"SMG", sub:"Autos y otros ramos", met:"Automática (web service)", tab:"CAR:SMO", c: rows.filter(r => /^smg$/i.test(String(r.Compania || "").trim())).length, f: ""},
     {n:"Galicia Seguros", sub:"Archivo .zip de Galicia", met:"Por archivo", tab:"GALC", c: cnt("GAL"), f: datosModulo.galAct},
-    {n:"Río Uruguay", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:RUS", c: cnt("RUS"), f: carActualizado},
+    {n:"Río Uruguay", sub:"Listado de emisión (reportConsultaPoliza .xls) del portal", met:"Por archivo", tab:"CAR:RUS", c: cnt("RUS"), f: datosModulo.rusAct || carActualizado, imp:"rus"},
     {n:"Mercantil Andina", sub:"Listado de cartera vigente (.xlsx) y/o operaciones (OPE .csv) del portal", met:"Por archivo", tab:"CAR:MER", c: cnt("MER"), f: datosModulo.merAct || carActualizado, imp:"mer"},
     {n:"Meridional", sub:"Cartera emitida (.xlsx) del portal de Meridional", met:"Por archivo", tab:"CAR:MDL", c: cnt("MDL"), f: datosModulo.mdlAct || carActualizado, imp:"mdl"},
     {n:"ATM", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:ATM", c: cnt("ATM"), f: carActualizado},
@@ -1379,6 +1379,7 @@ function renderImp(){
     const it = items[Number(b.dataset.i)], t = it.tab;
     if(it.imp === "mer"){ $("merFile").click(); return; }
     if(it.imp === "mdl"){ $("mdlFile").click(); return; }
+    if(it.imp === "rus"){ $("rusFile").click(); return; }
     selectTab(t);
     const btn = $(disparo[t] || "btnCarSubir"); if(btn) btn.click();
   });
@@ -2008,6 +2009,32 @@ async function merVigImportarArchivo(file){
   if(!rows.length) throw new Error("El listado no trae pólizas.");
   return carGuardarCia("mercantil", "Mercantil", `el listado de cartera vigente${prod ? " del productor " + prod : ""}`, rows, []);
 }
+// ---- Río Uruguay: "reportConsultaPoliza.xls" (Listado de Movimientos de Emisión) del portal ----
+const RUS_SEC = {"4":"Automotores", "20":"Motovehículos", "26":"Vida", "12":"Accidentes personales", "7":"Responsabilidad civil", "8":"Embarcaciones", "14":"Integral de comercio", "6":"Robo y riesgos varios"};
+async function rusImportarArchivo(file){
+  if(!window.XLSX) throw new Error("No cargó el lector de Excel. Recargá la página.");
+  const wb = XLSX.read(await file.arrayBuffer(), {type:"array"});
+  const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:""});
+  const up = x => String(x).trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const hi = aoa.findIndex(r => r.map(up).includes("POLIZA") && r.map(up).includes("FIN VIGENCIA"));
+  if(hi < 0) throw new Error("formato");
+  const h = aoa[hi].map(up), col = k => h.indexOf(k);
+  const fecha = v => { if(typeof v === "number" && v > 20000){ const d = new Date(Math.round((v - 25569) * 864e5)); return String(d.getUTCDate()).padStart(2, "0") + "/" + String(d.getUTCMonth() + 1).padStart(2, "0") + "/" + d.getUTCFullYear(); } return merDmy(String(v || "")); };
+  const sinCod = x => String(x || "").replace(/^\s*\d+\s*-\s*/, "").trim();
+  const rows = aoa.slice(hi + 1).filter(r => /\d+-\d+/.test(String(r[col("POLIZA")] || ""))).map(r => {
+    const pz = String(r[col("POLIZA")]).trim(), m = pz.match(/^(\d+)-(\d+)(?::(\d+))?/), sec = m[1];
+    const desc = String(r[col("DESCRIPCION")] || "").replace(/\s+/g, " ").trim();
+    const pat = (desc.match(/\.\s*([A-Z]{2}\d{3}[A-Z]{2}|[A-Z]\d{3}[A-Z]{3}|\d{3}[A-Z]{3}|[A-Z]{3}\d{3})\s*$/) || [])[1] || "";
+    const socio = String(r[col("SOCIO")] || ""), prod = String(r[col("PRODUCTOR / OPERADOR")] || "");
+    const estado = String(r[col("ESTADO")] || "");
+    return {Compania:"Río Uruguay", Ramo: RUS_SEC[sec] || "Otros", Poliza: sec + "-" + m[2], Estado: /anul|baja/i.test(estado) ? "Anulada" : "Vigente", Tomador: sinCod(socio), Asegurado: sinCod(socio),
+      Bien: desc.replace(/^(VEH[IÍ]CULO|MOTOVEHICULO) (PARTICULAR|COMERCIAL)\s*/i, "").replace(/\.\s*[A-Z0-9]{6,7}\s*$/, "").trim(), Patente: pat, Suma:"", Prima:"", Premio:"",
+      Inicio: fecha(r[col("INICIO VIGENCIA")]), Fin: fecha(r[col("FIN VIGENCIA")]), Email:"", Telefono:"", CUIT:"", DNI:"", Productor: prod.trim(),
+      Renovacion: r[col("CUOTAS")] ? r[col("CUOTAS")] + " cuotas" : "", IdRef: "", Origen: "Río Uruguay emisión"};
+  });
+  if(!rows.length) throw new Error("El listado no trae pólizas.");
+  return carGuardarCia("rus", "Río Uruguay", `${rows.length} movimientos de emisión`, rows, []);
+}
 // ---- Meridional: archivo "ProductoresCarteraEmitidaItem_...xlsx" del portal (una fila por endoso y vehículo) ----
 function mdlArmar(ops){
   const iso = v => merIso(v);
@@ -2042,6 +2069,10 @@ async function mdlImportarArchivo(file){
   const ops = aoa.slice(hi + 1).filter(r => r[0]).map(r => { const o = {}; h.forEach((k, i) => o[k] = String(r[i] == null ? "" : r[i]).trim()); return o; });
   const {rows, movs} = mdlArmar(ops);
   return carGuardarCia("meridional", "Meridional", `${ops.length} movimientos`, rows, movs);
+}
+{ const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xls,.xlsx"; inp.id = "rusFile"; inp.style.display = "none"; document.body.appendChild(inp);
+  inp.onchange = async () => { const f = inp.files[0]; inp.value = ""; if(!f) return;
+    try{ const t = await rusImportarArchivo(f); if(t){ alert(t); cargarModulo("Importar", true); } }catch(e){ alert(e.message === "formato" ? "Este archivo no parece el listado de emisión de Río Uruguay (tiene que traer las columnas Póliza y Fin Vigencia)." : (e.message || "No se pudo importar el archivo.")); } };
 }
 { const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xlsx,.xls"; inp.id = "mdlFile"; inp.style.display = "none"; document.body.appendChild(inp);
   inp.onchange = async () => { const f = inp.files[0]; inp.value = ""; if(!f) return;
@@ -4365,13 +4396,14 @@ async function cargarBusqueda(forzar){
   if(busqDatos && !forzar && Date.now() - busqDatos.t < 120000) return busqDatos.rows;
   if(busqCargando) return busqCargando;
   busqCargando = (async () => {
-    const [adm, gal, veh, otr, mer, mdl] = await Promise.all([
+    const [adm, gal, veh, otr, mer, mdl, rus] = await Promise.all([
       apiPost({action:"admin_cartera_list", key:KEY}).catch(() => ({})),
       apiPost({action:"admin_cartera_list", key:KEY, hoja:"galicia"}).catch(() => ({})),
       apiGet({action:"admin_list", key:KEY, sheet:"Vehiculos"}).catch(() => ({})),
       apiPost({action:"admin_smg_otros_list", key:KEY}).catch(() => ({})),
       apiPost({action:"admin_cartera_list", key:KEY, hoja:"mercantil"}).catch(() => ({})),
-      apiPost({action:"admin_cartera_list", key:KEY, hoja:"meridional"}).catch(() => ({}))
+      apiPost({action:"admin_cartera_list", key:KEY, hoja:"meridional"}).catch(() => ({})),
+      apiPost({action:"admin_cartera_list", key:KEY, hoja:"rus"}).catch(() => ({}))
     ]);
     if(adm.ok){ carRows = canonRamos(adm.rows); carActualizado = adm.actualizado || ""; }
     datosModulo.galAct = gal.ok ? (gal.actualizado || "") : "";
@@ -4390,6 +4422,9 @@ async function cargarBusqueda(forzar){
     const nPat = x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     admR.filter(a => /meridional/i.test(a.Compania || "")).forEach(a => { admMer["MDL|" + nP(a.Poliza) + "|" + nPat(a.Patente)] = a; admMer["MDL|" + nP(a.Poliza)] = admMer["MDL|" + nP(a.Poliza)] || a; });
     mdlR.forEach(r => { const a = admMer["MDL|" + nP(r.Poliza) + "|" + nPat(r.Patente)] || admMer["MDL|" + nP(r.Poliza)]; if(a){ usadas.add(a); ["Email","Telefono","CUIT","DNI"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
+    const rusR = rus.ok ? canonRamos(rus.rows || []) : []; datosModulo.rusAct = rus.ok ? (rus.actualizado || "") : "";
+    admR.filter(a => /r[ií]o\s*uruguay/i.test(a.Compania || "")).forEach(a => { admMer["RUS|" + nP(String(a.Poliza).split(/[-\/]/).pop())] = a; if(a.Patente) admMer["RUSP|" + nPat(a.Patente)] = a; });
+    rusR.forEach(r => { const a = admMer["RUS|" + nP(String(r.Poliza).split("-").pop())] || (r.Patente && admMer["RUSP|" + nPat(r.Patente)]); if(a){ usadas.add(a); ["Email","Telefono","CUIT","DNI","Suma","Premio"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
     merR.forEach(r => { const a = admMer[nP(r.Poliza)] || admMer[nP(r.IdRef)]; if(a){ usadas.add(a); ["Email","Telefono","Patente","Tomador","CUIT","DNI"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
     admR.forEach(r => { if(galR.length && /galicia/i.test(r.Compania || "") && r.Origen !== "Manual") return; if(usadas.has(r)) return; push(r); });
     (veh.ok ? (veh.rows || []) : []).forEach(r => push(Object.assign({}, r, {Ramo: "Automotores", Compania: r.Compania || "SMG"})));
