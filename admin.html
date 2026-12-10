@@ -1365,7 +1365,7 @@ function renderImp(){
     {n:"SMG", sub:"Autos y otros ramos", met:"Automática (web service)", tab:"CAR:SMO", c: rows.filter(r => /^smg$/i.test(String(r.Compania || "").trim())).length, f: ""},
     {n:"Galicia Seguros", sub:"Archivo .zip de Galicia", met:"Por archivo", tab:"GALC", c: cnt("GAL"), f: datosModulo.galAct},
     {n:"Río Uruguay", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:RUS", c: cnt("RUS"), f: carActualizado},
-    {n:"Mercantil Andina", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:MER", c: cnt("MER"), f: carActualizado},
+    {n:"Mercantil Andina", sub:"Archivo de operaciones (OPE .csv) del portal de Mercantil", met:"Por archivo", tab:"CAR:MER", c: cnt("MER"), f: datosModulo.merAct || carActualizado, imp:"mer"},
     {n:"Meridional", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:MDL", c: cnt("MDL"), f: carActualizado},
     {n:"ATM", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:ATM", c: cnt("ATM"), f: carActualizado},
     {n:"Mapfre", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:MAP", c: cnt("MAP"), f: carActualizado},
@@ -1376,7 +1376,8 @@ function renderImp(){
   $("impGrid").innerHTML = items.map((it, i) => `<div class="impCard"><div class="impTop"><b>${esc(it.n)}</b><span class="pill ${it.met.startsWith("Auto") ? "k-ok" : ""}">${it.met.startsWith("Auto") ? "Automática" : "Individual"}</span></div><div class="muted" style="padding:0">${esc(it.sub)}</div><div class="impNum">${it.c}<small>${it.n === "Clientes" ? "clientes" : "pólizas"}</small></div><div class="muted" style="padding:0 0 10px">${it.f ? "Última importación: " + esc(it.f) : (it.c ? "" : "Sin importar todavía")}</div><button class="btn pri sm" data-i="${i}">${it.met.startsWith("Auto") ? "Importar SMG" : "Importar solo " + esc(it.n)}</button></div>`).join("");
   const disparo = {"CAR:SMO":"btnSmgImp", GALC:"btnGalSubir", Clientes:"btnCliSubir"};
   $("impGrid").querySelectorAll("button[data-i]").forEach(b => b.onclick = () => {
-    const t = items[Number(b.dataset.i)].tab;
+    const it = items[Number(b.dataset.i)], t = it.tab;
+    if(it.imp === "mer"){ $("merFile").click(); return; }
     selectTab(t);
     const btn = $(disparo[t] || "btnCarSubir"); if(btn) btn.click();
   });
@@ -1897,6 +1898,75 @@ function enlacesDirectos(email, nombre){
 }
 
 
+// ---- Mercantil Andina: importa el archivo de operaciones (OPE_<productor>_<período>.CSV) que baja del portal ----
+function merCsv(txt){
+  const out = [], n = txt.length; let row = [], cur = "", q = false;
+  const sep = (txt.split("\n")[0].match(/;/g) || []).length > (txt.split("\n")[0].match(/,/g) || []).length ? ";" : ",";
+  for(let i = 0; i < n; i++){
+    const c = txt[i];
+    if(q){ if(c === '"'){ if(txt[i+1] === '"'){ cur += '"'; i++; } else q = false; } else cur += c; }
+    else if(c === '"') q = true;
+    else if(c === sep){ row.push(cur); cur = ""; }
+    else if(c === "\n"){ row.push(cur); out.push(row); row = []; cur = ""; }
+    else if(c !== "\r") cur += c;
+  }
+  if(cur.length || row.length){ row.push(cur); out.push(row); }
+  const h = (out.shift() || []).map(x => x.replace(/^﻿/, "").trim().toUpperCase());
+  return out.filter(r => r.length > 3).map(r => { const o = {}; h.forEach((k, i) => o[k] = (r[i] || "").trim()); return o; });
+}
+const merDmy = v => { const s = String(v || ""); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}/${m[2]}/${m[1]}`; m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/); if(m) return `${m[1].padStart(2,"0")}/${m[2].padStart(2,"0")}/${m[3].length === 2 ? "20" + m[3] : m[3]}`; return s; };
+const merIso = v => { const d = merDmy(v).split("/"); return d.length === 3 ? d[2] + "-" + d[1] + "-" + d[0] : ""; };
+const MER_SEC = {"5":"Automotores", "6":"Accidentes personales", "13":"Caución", "14":"Seguro técnico"};
+function merArmar(ops){
+  const g = {};
+  ops.forEach(o => { if(!o.POLIZA) return; const k = (o.SECCION || "") + "|" + o.POLIZA; (g[k] = g[k] || []).push(o); });
+  const rows = [], movs = [];
+  Object.values(g).forEach(lst => {
+    lst.sort((a, b) => (merIso(a.FECHA) + String(a.ENDOSO).padStart(6, "0")).localeCompare(merIso(b.FECHA) + String(b.ENDOSO).padStart(6, "0")));
+    const ult = lst[lst.length - 1], finMax = lst.reduce((m, o) => merIso(o.HASTA) > m ? merIso(o.HASTA) : m, "");
+    const base = [...lst].reverse().find(o => /renov|nueva/i.test(o.OPERACION)) || lst[0];
+    const partes = String(ult.ASEGURADO || "").split(" - "), nom = partes.shift().trim(), dom = partes.join(" - ").trim();
+    const bien = String(ult.BIEN || ""), pref = bien.split(":")[0];
+    const ramo = MER_SEC[String(ult.SECCION)] || ramoCanon(pref) || pref;
+    const doc = String(ult.DNI_CUIT || "").replace(/\D/g, "");
+    const pat = (bien.match(/\b([A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3})\b/) || [])[1] || "";
+    const ref = (String(ult.OBSERVACIO || "").match(/p[oó]liza\s*No\.?\s*(\d+)/i) || [])[1] || "";
+    const anulada = /anulaci/i.test(ult.OPERACION);
+    rows.push({Compania:"Mercantil Andina", Ramo: ramo, Poliza: String(ult.POLIZA), Estado: anulada ? "Anulada" : "Vigente", Tomador: nom, Asegurado: nom,
+      Bien: bien.replace(/^[^:]*:\s*/, "") + (dom ? "" : ""), Patente: pat, Suma: String(ult.SUMA || ""), Prima: "", Premio: String(ult.PREMIO || ""),
+      Inicio: merDmy(base.DESDE), Fin: finMax ? merDmy(finMax) : merDmy(ult.HASTA), Email: "", Telefono: "", CUIT: doc.length === 11 ? doc : "", DNI: doc.length && doc.length < 11 ? doc : "",
+      Productor: String(ult.PRODUCTOR || ""), Renovacion: lst.some(o => /extensi/i.test(o.OPERACION)) ? "Refacturación mensual" : "", IdRef: ref, Origen: "Mercantil OPE", Domicilio: dom});
+    lst.forEach(o => movs.push({Compania:"Mercantil Andina", Poliza: String(o.POLIZA), Endoso: String(o.ENDOSO || ""), Tipo: String(o.OPERACION || "").replace(/^./, c => c.toUpperCase()),
+      Emision: merDmy(o.FECHA), Desde: merDmy(o.DESDE), Hasta: merDmy(o.HASTA), Premio: String(o.PREMIO || ""), Cuotas: "", Renueva: "", Cliente: nom, Patente: pat,
+      Estado: /anulaci/i.test(o.OPERACION) ? "Anulada" : "Vigente", Fuente: "Mercantil"}));
+  });
+  return {rows, movs};
+}
+async function merImportarArchivo(file){
+  const buf = await file.arrayBuffer();
+  let txt = new TextDecoder("utf-8").decode(buf);
+  if(txt.includes("�")) txt = new TextDecoder("windows-1252").decode(buf);
+  const ops = merCsv(txt);
+  if(!ops.length || !("POLIZA" in ops[0]) || !("HASTA" in ops[0])) throw new Error("Este archivo no parece el de operaciones de Mercantil (tiene que traer las columnas POLIZA, DESDE y HASTA).");
+  const {rows, movs} = merArmar(ops);
+  // Se suma a lo que ya estaba: las pólizas que no vienen en este archivo se mantienen.
+  const prev = await apiPost({action:"admin_cartera_list", key:KEY, hoja:"mercantil"}).catch(() => ({}));
+  const map = new Map(); (prev.ok ? prev.rows : []).forEach(r => map.set(r.Ramo + "|" + r.Poliza, r));
+  let nuevas = 0; rows.forEach(r => { const k = r.Ramo + "|" + r.Poliza, a = map.get(k); if(!a) nuevas++; if(!a || merIso(r.Fin) >= merIso(a.Fin)) map.set(k, r); });
+  const todas = [...map.values()], hoy = new Date().toISOString().slice(0, 10);
+  const vig = todas.filter(r => r.Estado !== "Anulada" && merIso(r.Fin) >= hoy).length;
+  if(!confirm(`El archivo trae ${ops.length} operaciones de ${rows.length} pólizas (${nuevas} nuevas). La cartera de Mercantil queda con ${todas.length} pólizas, ${vig} vigentes. ¿Guardamos?`)) return null;
+  const r = await apiPost({action:"admin_cartera_import", key:KEY, hoja:"mercantil", rows: todas});
+  if(!r.ok) throw new Error(r.error || "No se pudo guardar.");
+  let extra = "";
+  try{ const m = await apiPost({action:"admin_movimientos_import", key:KEY, rows: movs}); if(m.ok) extra = ` Historia: ${m.movimientos} movimientos.`; }catch(e){}
+  busqDatos = null; datosModulo.rows = null;
+  return `Mercantil: ${todas.length} pólizas guardadas (${vig} vigentes, ${nuevas} nuevas).${extra}`;
+}
+{ const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".csv,.CSV,text/csv"; inp.id = "merFile"; inp.style.display = "none"; document.body.appendChild(inp);
+  inp.onchange = async () => { const f = inp.files[0]; inp.value = ""; if(!f) return;
+    try{ const t = await merImportarArchivo(f); if(t){ alert(t); cargarModulo("Importar", true); } }catch(e){ alert(e.message || "No se pudo importar el archivo."); } };
+}
 // ---- Vencimientos: pólizas vencidas sin renovar, por vencer y credenciales que ya no están vigentes ----
 const ven = {filtro:"vencidas", dias:30, cia:"", q:"", veh:null, cargado:false};
 // Agrupa renovaciones: si una póliza tiene una más nueva del mismo bien (patente) o del mismo cliente/ramo/bien, cuenta la más nueva.
@@ -1926,7 +1996,7 @@ async function renderVencimientos(forzar){
   const dif = d => Math.round((d - hoy) / 864e5);
   const pols = venUltimas(venTodas()).map(x => Object.assign(x, {dd: dif(x.d)}));
   const creds = venUltimas((ven.veh || []).filter(r => r.Patente)).map(x => Object.assign(x, {dd: dif(x.d)}));
-  const vencidas = pols.filter(x => x.dd < 0 && x.dd >= -180), porVencer = pols.filter(x => x.dd >= 0 && x.dd <= ven.dias);
+  const vencidas = pols.filter(x => x.dd < 0 && x.dd >= -180), porVencer = pols.filter(x => x.dd >= 0 && x.dd <= ven.dias && !/mensual/i.test(String(x.r.Renovacion || "")));
   const credV = creds.filter(x => x.dd < 0), credP = creds.filter(x => x.dd >= 0 && x.dd <= 15);
   const k = (n, t, c, f) => `<button class="kpi ${c}" data-vf="${f}" style="cursor:pointer;text-align:left;border:${ven.filtro === f ? "2px solid var(--ac)" : "1px solid var(--bd)"}"><b>${n}</b><span>${t}</span></button>`;
   const cias = [...new Set(pols.map(x => x.r.Compania).concat(creds.map(x => x.r.Compania)).filter(Boolean))].sort();
@@ -1948,7 +2018,7 @@ async function renderVencimientos(forzar){
       <button class="btn sm" id="venXls">Descargar Excel</button>
     </div>
     <h3 style="margin:6px 0 8px;font-size:1rem">${titulo} <small class="muted">(${lista.length})</small></h3>
-    ${esCred ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Se toma la vigencia más nueva de cada patente: si ya cargaste la renovación, no aparece acá. Para actualizarla, cargá la nueva credencial desde <b>Credenciales automotores</b>.</p>` : ven.filtro === "vencidas" ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Si la póliza fue renovada (otra póliza más nueva del mismo bien o patente), no aparece acá.</p>` : ""}
+    ${esCred ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Se toma la vigencia más nueva de cada patente: si ya cargaste la renovación, no aparece acá. Para actualizarla, cargá la nueva credencial desde <b>Credenciales automotores</b>.</p>` : ven.filtro === "vencidas" ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Si la póliza fue renovada (otra póliza más nueva del mismo bien o patente), no aparece acá.</p>` : ven.filtro === "porvencer" ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">No se muestran las pólizas con refacturación mensual (se extienden solas cada mes): si dejan de extenderse, aparecen en «vencidas».</p>` : ""}
     ${lista.length ? `<div class="tblwrap"><table><thead><tr><th>${esCred ? "Vigencia hasta" : "Vence"}</th><th>Estado</th><th>Cliente</th>${esCred ? "<th>Patente</th><th>Vehículo</th>" : "<th>Póliza</th><th>Ramo</th><th>Bien / riesgo</th>"}<th>Compañía</th><th>Contacto</th></tr></thead><tbody>${lista.slice(0, 600).map(x => `<tr><td>${esc(x.r.Fin)}</td><td>${pill(x.dd)}</td><td style="white-space:normal;min-width:150px"><b>${esc(nombreDe(x.r) || "—")}</b></td>${esCred ? `<td><b>${esc(x.r.Patente)}</b></td><td style="white-space:normal">${esc([x.r.Marca, x.r.Modelo, x.r.Anio].filter(Boolean).join(" "))}</td>` : `<td>${esc(x.r.Poliza)}</td><td>${esc(x.r.Ramo)}</td><td style="white-space:normal;max-width:240px">${esc(x.r.Patente || x.r.Bien || "")}</td>`}<td>${esc(x.r.Compania)}</td><td style="white-space:normal">${contacto(x.r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="muted" style="padding:16px">No hay nada en esta lista. 🎉</div>`}`;
   box.querySelectorAll("[data-vf]").forEach(b => b.onclick = () => { ven.filtro = b.dataset.vf; renderVencimientos(); });
   $("venRef").onclick = () => renderVencimientos(true);
@@ -1962,14 +2032,14 @@ async function renderVencimientos(forzar){
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), "Vencimientos");
     XLSX.writeFile(wb, "Vencimientos " + ({vencidas:"polizas vencidas", porvencer:"por vencer", credv:"credenciales vencidas", credp:"credenciales por vencer"}[ven.filtro]) + ".xlsx");
   };
-  venBadge(credV.length + pols.filter(x => x.dd >= 0 && x.dd <= 7).length);
+  venBadge(credV.length + pols.filter(x => x.dd >= 0 && x.dd <= 7 && !/mensual/i.test(String(x.r.Renovacion || ""))).length);
 }
 // Aviso en el menú y en el inicio: credenciales vencidas + pólizas que vencen en 7 días
 async function venContar(){
   try{
     if(!ven.cargado){ const [rows, vh] = await Promise.all([cargarBusqueda(false), apiGet({action:"admin_list", key:KEY, sheet:"Vehiculos"}).catch(() => ({}))]); datosModulo.rows = datosModulo.rows || rows; ven.veh = vh.ok ? (vh.rows || []) : []; ven.cargado = true; }
     const hoy = new Date(); hoy.setHours(0,0,0,0);
-    const n = venUltimas((ven.veh || []).filter(r => r.Patente)).filter(x => x.d < hoy).length + venUltimas(venTodas()).filter(x => { const dd = Math.round((x.d - hoy) / 864e5); return dd >= 0 && dd <= 7; }).length;
+    const n = venUltimas((ven.veh || []).filter(r => r.Patente)).filter(x => x.d < hoy).length + venUltimas(venTodas()).filter(x => { const dd = Math.round((x.d - hoy) / 864e5); return dd >= 0 && dd <= 7 && !/mensual/i.test(String(x.r.Renovacion || "")); }).length;
     venBadge(n);
   }catch(e){}
 }
@@ -4206,11 +4276,12 @@ async function cargarBusqueda(forzar){
   if(busqDatos && !forzar && Date.now() - busqDatos.t < 120000) return busqDatos.rows;
   if(busqCargando) return busqCargando;
   busqCargando = (async () => {
-    const [adm, gal, veh, otr] = await Promise.all([
+    const [adm, gal, veh, otr, mer] = await Promise.all([
       apiPost({action:"admin_cartera_list", key:KEY}).catch(() => ({})),
       apiPost({action:"admin_cartera_list", key:KEY, hoja:"galicia"}).catch(() => ({})),
       apiGet({action:"admin_list", key:KEY, sheet:"Vehiculos"}).catch(() => ({})),
-      apiPost({action:"admin_smg_otros_list", key:KEY}).catch(() => ({}))
+      apiPost({action:"admin_smg_otros_list", key:KEY}).catch(() => ({})),
+      apiPost({action:"admin_cartera_list", key:KEY, hoja:"mercantil"}).catch(() => ({}))
     ]);
     if(adm.ok){ carRows = canonRamos(adm.rows); carActualizado = adm.actualizado || ""; }
     datosModulo.galAct = gal.ok ? (gal.actualizado || "") : "";
@@ -4221,7 +4292,12 @@ async function cargarBusqueda(forzar){
     const admR = adm.ok ? (adm.rows || []) : [];
     const admPorGal = {}; admR.filter(a => /galicia/i.test(a.Compania || "")).forEach(a => { admPorGal[String(a.Poliza).replace(/^0+/, "")] = a; });
     rows.forEach(r => { const a = admPorGal[String(r.Poliza).replace(/^0+/, "")]; if(a && !r.Patente) Object.assign(r, {Ramo: a.Ramo || r.Ramo, Bien: a.Bien || "", Asegurado: a.Asegurado || "", Tomador: a.Tomador || "", DNI: a.DNI || "", Productor: a.Productor || "", Renovacion: a.Renovacion || "", IdRef: a.IdRef || ""}); });
-    admR.forEach(r => { if(galR.length && /galicia/i.test(r.Compania || "") && r.Origen !== "Manual") return; push(r); });
+    // Mercantil: el archivo de operaciones manda; de Adminse se toman mail, teléfono y patente de la misma póliza.
+    const merR = mer.ok ? canonRamos(mer.rows || []) : []; datosModulo.merAct = mer.ok ? (mer.actualizado || "") : "";
+    const nP = x => String(x || "").replace(/\D/g, "").replace(/^0+/, ""), admMer = {}, usadas = new Set();
+    admR.filter(a => /mercantil/i.test(a.Compania || "")).forEach(a => { admMer[nP(a.Poliza)] = a; });
+    merR.forEach(r => { const a = admMer[nP(r.Poliza)] || admMer[nP(r.IdRef)]; if(a){ usadas.add(a); ["Email","Telefono","Patente","Tomador","CUIT","DNI"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
+    admR.forEach(r => { if(galR.length && /galicia/i.test(r.Compania || "") && r.Origen !== "Manual") return; if(usadas.has(r)) return; push(r); });
     (veh.ok ? (veh.rows || []) : []).forEach(r => push(Object.assign({}, r, {Ramo: "Automotores", Compania: r.Compania || "SMG"})));
     (otr.ok ? (otr.rows || []) : []).forEach(o => push({Compania:"SMG", Ramo: ramoCanon(o.Ramo || (otr.ramos || {})[o.CodRamo] || ""), Poliza: o.Poliza, Asegurado: o.Cliente, Inicio: o.Inicio, Fin: o.Fin}));
     busqDatos = {t: Date.now(), rows};
