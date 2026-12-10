@@ -1365,7 +1365,7 @@ function renderImp(){
     {n:"SMG", sub:"Autos y otros ramos", met:"Automática (web service)", tab:"CAR:SMO", c: rows.filter(r => /^smg$/i.test(String(r.Compania || "").trim())).length, f: ""},
     {n:"Galicia Seguros", sub:"Archivo .zip de Galicia", met:"Por archivo", tab:"GALC", c: cnt("GAL"), f: datosModulo.galAct},
     {n:"Río Uruguay", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:RUS", c: cnt("RUS"), f: carActualizado},
-    {n:"Mercantil Andina", sub:"Archivo de operaciones (OPE .csv) del portal de Mercantil", met:"Por archivo", tab:"CAR:MER", c: cnt("MER"), f: datosModulo.merAct || carActualizado, imp:"mer"},
+    {n:"Mercantil Andina", sub:"Listado de cartera vigente (.xlsx) y/o operaciones (OPE .csv) del portal", met:"Por archivo", tab:"CAR:MER", c: cnt("MER"), f: datosModulo.merAct || carActualizado, imp:"mer"},
     {n:"Meridional", sub:"Cartera emitida (.xlsx) del portal de Meridional", met:"Por archivo", tab:"CAR:MDL", c: cnt("MDL"), f: datosModulo.mdlAct || carActualizado, imp:"mdl"},
     {n:"ATM", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:ATM", c: cnt("ATM"), f: carActualizado},
     {n:"Mapfre", sub:"Excel de Adminse", met:"Por archivo", tab:"CAR:MAP", c: cnt("MAP"), f: carActualizado},
@@ -1955,10 +1955,25 @@ async function merImportarArchivo(file){
 // Guarda la cartera de una compañía sumándola a la anterior (las pólizas que no vienen en el archivo se mantienen).
 async function carGuardarCia(hoja, nombre, desc, rows, movs){
   const prev = await apiPost({action:"admin_cartera_list", key:KEY, hoja}).catch(() => ({}));
-  const kk = r => r.Ramo + "|" + r.Poliza + "|" + (r.Patente || "");
-  const map = new Map(); (prev.ok ? prev.rows : []).forEach(r => map.set(kk(r), r));
-  let nuevas = 0; rows.forEach(r => { const k = kk(r), a = map.get(k); if(!a) nuevas++; if(!a || merIso(r.Fin) >= merIso(a.Fin)) map.set(k, r); });
-  const todas = [...map.values()], hoy = new Date().toISOString().slice(0, 10);
+  // Se busca la misma póliza por cualquiera de sus números (la compañía usa uno corto y uno largo) y la patente.
+  // Mercantil usa el número completo (517443176) en un listado y los últimos dígitos (17443176) en otro: se comparan los últimos 7.
+  const nP = x => String(x || "").replace(/\D/g, "").replace(/^0+/, "").slice(-7), nPat = x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const todas = (prev.ok ? prev.rows : []).map(r => Object.assign({}, r)), idx = new Map();
+  const indexar = r => [nP(r.Poliza), nP(r.IdRef)].filter(x => x.length > 3).forEach(n => idx.set(n + "|" + nPat(r.Patente), r));
+  todas.forEach(indexar);
+  const vacio = v => v == null || String(v).trim() === "";
+  let nuevas = 0;
+  rows.forEach(r => {
+    const a = [nP(r.Poliza), nP(r.IdRef)].filter(x => x.length > 3).map(n => idx.get(n + "|" + nPat(r.Patente)) || idx.get(n + "|")).find(Boolean);
+    // La póliza anterior (la que se renovó) recibe la patente, para que no figure como vencida sin renovar.
+    if(r._ant){ const v = idx.get(nP(r._ant) + "|"); if(v && vacio(v.Patente) && r.Patente){ v.Patente = r.Patente; indexar(v); } delete r._ant; }
+    if(!a){ todas.push(r); indexar(r); nuevas++; return; }
+    if(merIso(r.Fin) >= merIso(a.Fin)){ Object.keys(r).forEach(k => { if(!vacio(r[k])) a[k] = r[k]; }); }
+    else { Object.keys(r).forEach(k => { if(vacio(a[k]) && !vacio(r[k])) a[k] = r[k]; }); if(r.Estado === "Anulada" && merIso(r.Fin) >= merIso(a.Inicio || "")) a.Estado = "Anulada"; }
+    if(nP(r.Poliza) !== nP(a.Poliza) && vacio(a.IdRef)) a.IdRef = r.Poliza;
+    indexar(a);
+  });
+  const hoy = new Date().toISOString().slice(0, 10);
   const vig = todas.filter(r => r.Estado !== "Anulada" && merIso(r.Fin) >= hoy).length;
   if(!confirm(`El archivo trae ${desc} de ${rows.length} pólizas/vehículos (${nuevas} nuevos). La cartera de ${nombre} queda con ${todas.length}, ${vig} vigentes. ¿Guardamos?`)) return null;
   const r = await apiPost({action:"admin_cartera_import", key:KEY, hoja, rows: todas});
@@ -1967,6 +1982,31 @@ async function carGuardarCia(hoja, nombre, desc, rows, movs){
   try{ const m = await apiPost({action:"admin_movimientos_import", key:KEY, rows: movs}); if(m.ok) extra = ` Historia: ${m.movimientos} movimientos.`; }catch(e){}
   busqDatos = null; datosModulo.rows = null;
   return `${nombre}: ${todas.length} guardadas (${vig} vigentes, ${nuevas} nuevas).${extra}`;
+}
+// ---- Mercantil: "ListadoCarteraVigente_<productor>.xlsx" (pólizas vigentes con su vencimiento anual y patente) ----
+async function merVigImportarArchivo(file){
+  if(!window.XLSX) throw new Error("No cargó el lector de Excel. Recargá la página.");
+  const wb = XLSX.read(await file.arrayBuffer(), {type:"array", raw:false});
+  const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:""});
+  const up = x => String(x).trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const hi = aoa.findIndex(r => r.map(up).includes("POLIZA") && r.map(up).includes("FIN"));
+  if(hi < 0) throw new Error("formato");
+  const h = aoa[hi].map(up), col = k => h.indexOf(k);
+  const prod = (String(file.name).match(/_(\d{4,6})/) || [])[1] || "";
+  const num = v => String(v == null ? "" : v).replace(/\.0+$/, "").replace(/\D/g, "");
+  const rows = aoa.slice(hi + 1).filter(r => r[col("POLIZA")]).map(r => {
+    const bien = String(r[col("BIEN")] || "").trim(), m = bien.match(/^([A-ZÁÉÍÓÚÑ. ]{4,30}):\s*/i);
+    const tipo = m ? m[1].trim() : "", pat = (bien.match(/\b([A-Z]{2}\d{3}[A-Z]{2}|[A-Z]\d{3}[A-Z]{3}|\d{3}[A-Z]{3}|[A-Z]{3}\d{3})\s*$/) || [])[1] || "";
+    const ramo = /acc/i.test(tipo) ? "Accidentes personales" : /moto/i.test(tipo) ? "Motovehículos" : /cauci/i.test(tipo) ? "Caución" : tipo ? ramoCanon(tipo) || tipo : "Automotores";
+    const doc = num(r[col("DNI O CUIT")]), fin = merDmy(String(r[col("FIN")] || "")), tr = String(r[col("TIPO RENOVACION")] || "").trim().toUpperCase();
+    const fi = fin.split("/"), ini = fi.length === 3 ? `${fi[0]}/${fi[1]}/${Number(fi[2]) - 1}` : "";
+    return {Compania:"Mercantil Andina", Ramo: ramo, Poliza: num(r[col("POLIZA")]), Estado:"Vigente", Tomador: String(r[col("ASEGURADO")] || "").trim(), Asegurado: String(r[col("ASEGURADO")] || "").trim(),
+      Bien: (m ? bien.slice(m[0].length) : bien).replace(/,/g, " ").replace(/\s+/g, " ").trim(), Patente: pat, Suma:"", Prima:"", Premio:"", Inicio: ini, Fin: fin, Email:"", Telefono:"",
+      CUIT: doc.length === 11 ? doc : "", DNI: doc.length && doc.length < 11 ? doc : "", Productor: prod,
+      Renovacion: tr === "M" ? "Anual (refactura cada mes)" : tr === "A" ? "Anual" : "", _ant: num(r[col("POLIZA ANTERIOR")]), IdRef: "", Origen: "Mercantil cartera vigente"};
+  });
+  if(!rows.length) throw new Error("El listado no trae pólizas.");
+  return carGuardarCia("mercantil", "Mercantil", `el listado de cartera vigente${prod ? " del productor " + prod : ""}`, rows, []);
 }
 // ---- Meridional: archivo "ProductoresCarteraEmitidaItem_...xlsx" del portal (una fila por endoso y vehículo) ----
 function mdlArmar(ops){
@@ -2007,9 +2047,14 @@ async function mdlImportarArchivo(file){
   inp.onchange = async () => { const f = inp.files[0]; inp.value = ""; if(!f) return;
     try{ const t = await mdlImportarArchivo(f); if(t){ alert(t); cargarModulo("Importar", true); } }catch(e){ alert(e.message || "No se pudo importar el archivo."); } };
 }
-{ const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".csv,.CSV,text/csv"; inp.id = "merFile"; inp.style.display = "none"; document.body.appendChild(inp);
-  inp.onchange = async () => { const f = inp.files[0]; inp.value = ""; if(!f) return;
-    try{ const t = await merImportarArchivo(f); if(t){ alert(t); cargarModulo("Importar", true); } }catch(e){ alert(e.message || "No se pudo importar el archivo."); } };
+{ const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".csv,.CSV,text/csv,.xlsx,.xls"; inp.id = "merFile"; inp.multiple = true; inp.style.display = "none"; document.body.appendChild(inp);
+  inp.onchange = async () => { const fs = [...inp.files]; inp.value = ""; if(!fs.length) return;
+    const msgs = [];
+    for(const f of fs){
+      try{ const t = /\.xlsx?$/i.test(f.name) ? await merVigImportarArchivo(f) : await merImportarArchivo(f); if(t) msgs.push(f.name + ": " + t); }
+      catch(e){ msgs.push(f.name + ": " + (e.message === "formato" ? "no parece un archivo de Mercantil (operaciones .csv o listado de cartera vigente .xlsx)." : (e.message || "no se pudo importar."))); }
+    }
+    if(msgs.length){ alert(msgs.join("\n\n")); cargarModulo("Importar", true); } };
 }
 // ---- Vencimientos: pólizas vencidas sin renovar, por vencer y credenciales que ya no están vigentes ----
 const ven = {filtro:"vencidas", dias:30, cia:"", q:"", veh:null, cargado:false};
