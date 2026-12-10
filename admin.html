@@ -1981,6 +1981,7 @@ async function carGuardarCia(hoja, nombre, desc, rows, movs){
   if(!r.ok) throw new Error(r.error || "No se pudo guardar.");
   let extra = "";
   try{ const m = await apiPost({action:"admin_movimientos_import", key:KEY, rows: movs}); if(m.ok) extra = ` Historia: ${m.movimientos} movimientos.`; }catch(e){}
+  try{ const c = await apiPost({action:"admin_credenciales_sync", key:KEY, soloCartera:true}); if(c.cartera && c.cartera.ok) extra += ` Credenciales: ${c.cartera.agregados||0} nuevas, ${c.cartera.actualizados||0} renovadas.`; }catch(e){}
   busqDatos = null; datosModulo.rows = null;
   return `${nombre}: ${todas.length} guardadas (${vig} vigentes, ${nuevas} nuevas).${extra}`;
 }
