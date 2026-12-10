@@ -1954,6 +1954,11 @@ async function merImportarArchivo(file){
   return carGuardarCia("mercantil", "Mercantil", `${ops.length} operaciones`, rows, movs);
 }
 // Guarda la cartera de una compañía sumándola a la anterior (las pólizas que no vienen en el archivo se mantienen).
+// Después de importar una cartera, actualiza las credenciales (agrega patentes nuevas y renueva vencimientos)
+async function credDesdeCartera(){
+  try{ const c = await apiPost({action:"admin_credenciales_sync", key:KEY, soloCartera:true}); if(c.cartera && c.cartera.ok) return ` Credenciales: ${c.cartera.agregados||0} nuevas, ${c.cartera.actualizados||0} renovadas.`; }catch(e){}
+  return " (No se pudieron actualizar las credenciales; se actualizan solas a la noche.)";
+}
 async function carGuardarCia(hoja, nombre, desc, rows, movs){
   const prev = await apiPost({action:"admin_cartera_list", key:KEY, hoja}).catch(() => ({}));
   // Se busca la misma póliza por cualquiera de sus números (la compañía usa uno corto y uno largo) y la patente.
@@ -1981,7 +1986,7 @@ async function carGuardarCia(hoja, nombre, desc, rows, movs){
   if(!r.ok) throw new Error(r.error || "No se pudo guardar.");
   let extra = "";
   try{ const m = await apiPost({action:"admin_movimientos_import", key:KEY, rows: movs}); if(m.ok) extra = ` Historia: ${m.movimientos} movimientos.`; }catch(e){}
-  try{ const c = await apiPost({action:"admin_credenciales_sync", key:KEY, soloCartera:true}); if(c.cartera && c.cartera.ok) extra += ` Credenciales: ${c.cartera.agregados||0} nuevas, ${c.cartera.actualizados||0} renovadas.`; }catch(e){}
+  extra += await credDesdeCartera();
   busqDatos = null; datosModulo.rows = null;
   return `${nombre}: ${todas.length} guardadas (${vig} vigentes, ${nuevas} nuevas).${extra}`;
 }
@@ -3805,7 +3810,8 @@ async function carImportarArchivo(file, grupo, sinConfirmar){
     const r = await apiPost({action:"admin_cartera_import", key:KEY, rows: previas.concat(rows)});
     if(!r.ok) return {ok:false, error:r.error || "No se pudo guardar."};
     carRows = []; // se recarga al entrar a la pestaña
-    return {ok:true, texto:`Adminse: ${rows.length} pólizas guardadas${grupo ? " de " + CAR_GRUPOS[grupo].titulo : " (" + Object.entries(r.porCompania || {}).map(([k, v]) => esc(k) + " " + v).join(" · ") + ")"}.`};
+    const credTxt = await credDesdeCartera();
+    return {ok:true, texto:`Adminse: ${rows.length} pólizas guardadas${grupo ? " de " + CAR_GRUPOS[grupo].titulo : " (" + Object.entries(r.porCompania || {}).map(([k, v]) => esc(k) + " " + v).join(" · ") + ")"}.` + credTxt};
   }catch(err){ return {ok:false, error:"Se cortó la conexión. Probá de nuevo."}; }
 }
 $("btnCarSubir").onclick = () => $("carFile").click();
@@ -4203,6 +4209,7 @@ async function galImportarArchivo(file, sinConfirmar){
       const mv = galMovs(P, rows, hoy);
       if(mv.length){ const m = await apiPost({action:"admin_movimientos_import", key:KEY, rows:mv}); extra = m.ok ? ` Historia: ${m.movimientos} movimientos (póliza inicial, endosos y bajas) de ${m.polizas} pólizas.` : " (No se pudo guardar la historia de endosos: " + esc(m.error || "error") + ")"; }
     }catch(e){ extra = " (No se pudo guardar la historia de endosos.)"; }
+    extra += await credDesdeCartera();
     return {ok:true, texto:`Galicia: guardadas ${r.guardadas} filas (${pols} pólizas, ${vig} vigentes).${extra}`};
   }catch(err){
     return {ok:false, error:"No pude leer el archivo. Tiene que ser el .zip de cartera que se descarga de Galicia."};
