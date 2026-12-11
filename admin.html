@@ -684,7 +684,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="docMail" type="email" placeholder="mail del asegurado" style="flex:1 1 240px"><button class="btn pri" id="docEnviar">Enviar póliza y credencial</button></div>
             <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--bd)">
               <b>Credencial vigente + instructivo de la app</b>
-              <p class="muted" style="margin:4px 0 10px;font-size:.85rem">Mail con diseño: la credencial vigente (en el cuerpo y en PDF con el diseño de Gosalbez; si está cargada la original de la compañía, va también) y los pasos para bajarse la app. Vos recibís copia.</p>
+              <p class="muted" style="margin:4px 0 10px;font-size:.85rem">Mail con diseño: la credencial vigente (en el cuerpo del mail; adjunta va la original de la compañía si está cargada, y si no, la nuestra en PDF) y los pasos para bajarse la app. Vos recibís copia.</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="credMailEnviar" style="background:#16a34a;border-color:#16a34a">Enviar credencial vigente</button><button class="btn" id="credMailPrueba">Mandarme una prueba</button></div>
               <div id="credMailMsg" style="margin-top:8px"></div>
             </div>
@@ -744,7 +744,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 14px"><button class="btn pri" id="ctGuardar">Guardar contacto</button><a class="btn" id="ctWaBtn" target="_blank" rel="noopener">Abrir WhatsApp</a></div>
         <div id="ctCred" style="border-top:1px solid var(--line,#e3e8f2);padding-top:12px">
           <b>Enviar credencial vigente</b>
-          <p class="muted" style="margin:4px 0 10px;font-size:.88rem">Le llega un mail con diseño, con nuestra credencial en PDF (la misma de la app) y la original de la compañía si está cargada, más el instructivo para bajarse la app.</p>
+          <p class="muted" style="margin:4px 0 10px;font-size:.88rem">Le llega un mail con diseño, con la credencial original de la compañía si está cargada (si no, la nuestra en PDF, igual a la de la app), más el instructivo para bajarse la app.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="ctEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar credencial por mail</button><button class="btn" id="ctPrueba">Mandarme una prueba</button></div>
         </div>
         <div id="ctMsg" style="margin-top:10px"></div>
@@ -3266,18 +3266,18 @@ async function pdfDePiezas(piezas){
   return pdf.output("blob");
 }
 // Envía por mail la credencial vigente de una patente: arma acá el PDF con el diseño de la app y el servidor
-// lo adjunta junto con la original de la compañía (si está cargada). prueba = solo a consultas@.
+// lo adjunta solo si no está cargada la original de la compañía (en ese caso va solo la original). prueba = solo a consultas@.
 async function enviarCredencialMail(pat, mail, prueba, avance){
   const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true});
   if(!dat.ok) throw {msg: dat.error};
-  if(avance) avance("Armando el PDF…");
-  const pdf = await credPdfB64(dat.d);
+  let pdf = "";
+  if(!dat.tieneOriginal){ if(avance) avance("Armando el PDF…"); pdf = await credPdfB64(dat.d); }
   if(avance) avance("Enviando…");
   const r = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, email:mail, prueba:!!prueba, pdf});
   if(!r.ok) throw {msg: r.error || "No se pudo enviar."};
   return r;
 }
-function credEnviadaTxt(r){ return `Listo: enviada a ${esc(r.email)} (vigencia ${esc(r.vigencia)}${r.adjunto === "ambas" ? ", con nuestra credencial en PDF y la original de la compañía adjuntas" : r.adjunto ? ", con nuestra credencial en PDF adjunta (la original de la compañía no está cargada)" : ""}).`; }
+function credEnviadaTxt(r){ return `Listo: enviada a ${esc(r.email)} (vigencia ${esc(r.vigencia)}${r.adjunto === "original" ? ", con la credencial original de la compañía adjunta" : r.adjunto ? ", con nuestra credencial en PDF adjunta (la original de la compañía no está cargada)" : ""}).`; }
 
 // ---- Contacto (mail y WhatsApp) de cada póliza / credencial ----
 let CONTACTOS = null;
@@ -5181,7 +5181,8 @@ $("btnCredEnviar").onclick = async () => {
       const r = rows[i];
       $("credMsg").innerHTML = `Enviando… ${i} de ${rows.length} (${esc(r.Patente)})`;
       try{
-        const pdf = await credPdfB64(r);
+        const dat = await apiPost({ action:"admin_credencial_enviar", key:KEY, patente:r.Patente, soloDatos:true });
+        const pdf = dat.ok && dat.tieneOriginal ? "" : await credPdfB64(r);
         const res = await apiPost({ action:"admin_credencial_enviar", key:KEY, patente:r.Patente, email:r.Email, sinCopia:true, pdf });
         if(res.ok) enviados++; else { fallidos++; errores.push(r.Patente + ": " + (res.error || "error")); }
       }catch(e1){ fallidos++; errores.push(r.Patente + ": " + ((e1 && (e1.msg || e1.message)) || "sin conexión")); }
