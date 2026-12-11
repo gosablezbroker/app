@@ -734,6 +734,23 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
 
   <div id="drawerScrim" class="drawerScrim hide"></div>
   <aside id="drawer" class="drawer hide"><div class="drawerHead"><div id="drawerTit"></div><button class="btn sm" id="drawerCerrar">Cerrar</button></div><div id="drawerBody"></div></aside>
+  <div id="ctOverlay" class="modalOverlay hide">
+    <div class="modalCard" style="max-width:540px">
+      <div class="modalHead"><h3>Contacto y credencial</h3><button class="btn sm" id="ctCerrar">Cerrar</button></div>
+      <div style="padding:4px 2px 2px">
+        <div id="ctInfo" style="margin:0 0 12px;line-height:1.5"></div>
+        <div class="fw"><label>Mail del asegurado</label><input id="ctMail" type="text" inputmode="email" placeholder="nombre@ejemplo.com"></div>
+        <div class="fw"><label>WhatsApp (con código de área)</label><input id="ctWa" type="text" inputmode="tel" placeholder="11 2345-6789"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 14px"><button class="btn pri" id="ctGuardar">Guardar contacto</button><a class="btn" id="ctWaBtn" target="_blank" rel="noopener">Abrir WhatsApp</a></div>
+        <div id="ctCred" style="border-top:1px solid var(--line,#e3e8f2);padding-top:12px">
+          <b>Enviar credencial vigente</b>
+          <p class="muted" style="margin:4px 0 10px;font-size:.88rem">Le llega un mail con diseño, con nuestra credencial en PDF (la misma de la app) y la original de la compañía si está cargada, más el instructivo para bajarse la app.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="ctEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar credencial por mail</button><button class="btn" id="ctPrueba">Mandarme una prueba</button></div>
+        </div>
+        <div id="ctMsg" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </div>
   <div id="comoOverlay" class="modalOverlay hide">
     <div class="modalCard" style="max-width:520px">
       <div class="modalHead"><h3>Cargar como cliente</h3><button class="btn sm" id="comoCerrar">Cerrar</button></div>
@@ -1514,7 +1531,7 @@ function renderTable(){
   html += `</tr></thead><tbody>`;
   rows.forEach((row, idx) => {
     html += `<tr ${isUsr ? "" : 'style="cursor:pointer"'} data-idx="${idx}">`;
-    if(isVeh) html += `<td style="white-space:nowrap;max-width:none;overflow:visible;text-overflow:clip"><button class="btn sm pri" data-cred-gen="${idx}" title="Descargar la credencial de circulación en PDF">⬇ Credencial</button> <button class="btn sm" data-cred-gen="${idx}" data-cert="1" title="Credencial + certificado de cobertura en un solo PDF">⬇ + Certificado</button></td>`;
+    if(isVeh) html += `<td style="white-space:nowrap;max-width:none;overflow:visible;text-overflow:clip"><button class="btn sm pri" data-cred-gen="${idx}" title="Descargar la credencial de circulación en PDF">⬇ Credencial</button> <button class="btn sm" data-cred-gen="${idx}" data-cert="1" title="Credencial + certificado de cobertura en un solo PDF">⬇ + Certificado</button> ${ctBoton(row, true)}</td>`;
     headers.forEach(h => {
       const bloq = isUsr && h === "Estado" && String(row[h]).trim().toLowerCase() === "bloqueado";
       if(isHub && h === "Estado"){
@@ -3095,11 +3112,9 @@ function renderDocs(){
     if(!prueba && !confirm("¿Enviar la credencial vigente de " + pat + " y el instructivo de la app a " + mail + "?")) return;
     b.disabled = true; b.textContent = "Enviando…";
     try{
-      const r = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, email:mail, prueba:!!prueba});
-      msg.innerHTML = r.ok
-        ? `<div class="ok">Listo: enviada a ${esc(r.email)} (vigencia ${esc(r.vigencia)}${r.adjunto === "ambas" ? ", con tu credencial en PDF y la original de la compañía adjuntas" : r.adjunto ? ", con tu credencial en PDF adjunta" : ""}).</div>`
-        : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`;
-    }catch(e){ msg.innerHTML = `<div class="err">No se pudo conectar. Probá de nuevo.</div>`; }
+      const r = await enviarCredencialMail(pat, mail, prueba, x => b.textContent = x);
+      msg.innerHTML = `<div class="ok">${credEnviadaTxt(r)}</div>`;
+    }catch(e){ msg.innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo conectar. Probá de nuevo.")}</div>`; }
     b.disabled = false; b.textContent = txt;
   };
   $("credMailEnviar").onclick = () => credMail(false);
@@ -3249,6 +3264,81 @@ async function pdfDePiezas(piezas){
     } finally { host.remove(); }
   }
   return pdf.output("blob");
+}
+// Envía por mail la credencial vigente de una patente: arma acá el PDF con el diseño de la app y el servidor
+// lo adjunta junto con la original de la compañía (si está cargada). prueba = solo a consultas@.
+async function enviarCredencialMail(pat, mail, prueba, avance){
+  const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true});
+  if(!dat.ok) throw {msg: dat.error};
+  if(avance) avance("Armando el PDF…");
+  const pdf = await credPdfB64(dat.d);
+  if(avance) avance("Enviando…");
+  const r = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, email:mail, prueba:!!prueba, pdf});
+  if(!r.ok) throw {msg: r.error || "No se pudo enviar."};
+  return r;
+}
+function credEnviadaTxt(r){ return `Listo: enviada a ${esc(r.email)} (vigencia ${esc(r.vigencia)}${r.adjunto === "ambas" ? ", con nuestra credencial en PDF y la original de la compañía adjuntas" : r.adjunto ? ", con nuestra credencial en PDF adjunta (la original de la compañía no está cargada)" : ""}).`; }
+
+// ---- Contacto (mail y WhatsApp) de cada póliza / credencial ----
+let CONTACTOS = null;
+const ctClave = r => { const pat = String(r.Patente || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); if(pat) return "PAT|" + pat;
+  const pol = String(r.Poliza || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, ""), cia = String(r.Compania || "").trim().toUpperCase().split(/\s+/)[0] || "";
+  return pol ? "POL|" + cia + "|" + pol : ""; };
+async function cargarContactos(forzar){
+  if(CONTACTOS && !forzar) return CONTACTOS;
+  const res = await apiPost({action:"admin_contactos_list", key:KEY});
+  CONTACTOS = {}; (res.rows || []).forEach(c => { CONTACTOS[c.Clave] = c; });
+  return CONTACTOS;
+}
+const waNum = t => { let d = String(t || "").replace(/\D/g, "").replace(/^0+/, ""); if(!d) return ""; if(d.startsWith("54")) return d.startsWith("549") ? d : "549" + d.slice(2); return "549" + d; };
+const CT_ROWS = [];
+function ctBoton(r, chico){ CT_ROWS.push(r); return `<button class="btn ${chico ? "sm " : ""}" data-ct="${CT_ROWS.length - 1}" title="Agregar mail y WhatsApp, y enviar la credencial vigente">✉ Contacto${r.Patente ? " y credencial" : ""}</button>`; }
+async function abrirContacto(r){
+  const ov = $("ctOverlay"), msg = $("ctMsg"), pat = String(r.Patente || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const aseg = r.Asegurado || r.Tomador || r.Cliente || "";
+  $("ctInfo").innerHTML = `<b>${esc(aseg || "-")}</b><br><span class="muted">${[r.Compania, r.Poliza ? "Póliza " + r.Poliza : "", pat ? "Patente " + pat : "", [r.Marca, r.Modelo].filter(Boolean).join(" ")].filter(Boolean).map(esc).join(" · ")}</span>`;
+  $("ctCred").classList.toggle("hide", !pat);
+  msg.innerHTML = `<span class="muted">Buscando el contacto guardado…</span>`;
+  $("ctMail").value = String(r.Email || "").split(/[;,\s]+/)[0] || ""; $("ctWa").value = r.Celular || r.Telefono || "";
+  ov.classList.remove("hide");
+  const waLink = () => { const n = waNum($("ctWa").value), nom = (String(aseg).split(",").pop().trim().split(/\s+/)[0] || "");
+    const nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
+    const txt = pat ? `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos por mail la credencial de circulación vigente de tu vehículo ${pat}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar`
+      : `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros por tu póliza ${r.Poliza || ""} de ${r.Compania || ""}.`;
+    const a = $("ctWaBtn"); a.href = n ? `https://wa.me/${n}?text=${encodeURIComponent(txt)}` : "#"; a.style.opacity = n ? "1" : ".45"; };
+  $("ctWa").oninput = waLink;
+  $("ctWaBtn").onclick = e => { if(!waNum($("ctWa").value)){ e.preventDefault(); msg.innerHTML = `<div class="err">Escribí primero el WhatsApp.</div>`; } };
+  try{ const c = (await cargarContactos())[ctClave(r)]; if(c){ if(c.Email) $("ctMail").value = c.Email; if(c.WhatsApp) $("ctWa").value = c.WhatsApp; } msg.innerHTML = ""; }
+  catch(e){ msg.innerHTML = `<span class="muted">No se pudo leer el contacto guardado; podés cargarlo igual.</span>`; }
+  waLink();
+  const guardar = async () => {
+    const res = await apiPost({action:"admin_contacto_guardar", key:KEY, patente:pat, poliza:r.Poliza || "", compania:r.Compania || "", asegurado:aseg, email:$("ctMail").value.trim(), whatsapp:$("ctWa").value.trim()});
+    if(!res.ok) throw {msg: res.error};
+    if(CONTACTOS) CONTACTOS[res.clave] = {Clave:res.clave, Email:res.email, WhatsApp:res.whatsapp};
+    r.Email = res.email || r.Email; if(res.whatsapp) r.Celular = res.whatsapp;
+    return res;
+  };
+  const conBoton = (b, fn) => async () => { const t = b.textContent; b.disabled = true; try{ await fn(x => b.textContent = x); }catch(e){ msg.innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo conectar. Probá de nuevo.")}</div>`; } b.disabled = false; b.textContent = t; };
+  $("ctGuardar").onclick = conBoton($("ctGuardar"), async av => { av("Guardando…"); await guardar(); msg.innerHTML = `<div class="ok">Contacto guardado.</div>`; });
+  const enviar = prueba => async av => {
+    const mail = $("ctMail").value.trim();
+    if(!prueba && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ msg.innerHTML = `<div class="err">Escribí un mail válido del asegurado.</div>`; return; }
+    if(!prueba && !confirm("¿Enviar la credencial vigente de " + pat + " a " + mail + "?")) return;
+    msg.innerHTML = "";
+    if(!prueba){ av("Guardando contacto…"); await guardar(); }
+    const res = await enviarCredencialMail(pat, mail, prueba, av);
+    msg.innerHTML = `<div class="ok">${credEnviadaTxt(res)}</div>`;
+  };
+  $("ctEnviar").onclick = conBoton($("ctEnviar"), enviar(false));
+  $("ctPrueba").onclick = conBoton($("ctPrueba"), enviar(true));
+}
+$("ctCerrar").onclick = () => $("ctOverlay").classList.add("hide");
+document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-ct]"); if(b){ ev.preventDefault(); ev.stopPropagation(); const r = CT_ROWS[Number(b.dataset.ct)]; if(r) abrirContacto(r); } }, true);
+
+// PDF de la credencial (diseño de la app) en base64, para adjuntarlo al mail.
+async function credPdfB64(r){
+  const blob = await pdfDePiezas([{html:credHtml(r), mm:150}]);
+  return await new Promise((ok, mal) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = mal; fr.readAsDataURL(blob); });
 }
 async function credDescargar(r, btn, conCert){
   const old = btn && btn.textContent; if(btn){ btn.disabled = true; btn.textContent = "Generando…"; }
@@ -3669,7 +3759,7 @@ function fichaPoliza(r, cols){
     seccion("Riesgo asegurado", rd.campos.concat(r.Cobertura ? [["Cobertura", r.Cobertura]] : [])) +
     seccion("Vigencia", [["Desde", r.Inicio], ["Hasta", r.Fin]]) +
     seccion("Importes", [["Suma asegurada", num(r.Suma)], ["Prima", num(r.Prima)], ["Premio", num(r.Premio)], ["Cuotas", r.Cuotas], ["Próxima cuota", r.ProximaCuota]]);
-  return `<tr class="det hide"><td colspan="${cols}" style="white-space:normal;background:var(--card);padding:12px 14px">${h}</td></tr>`;
+  return `<tr class="det hide"><td colspan="${cols}" style="white-space:normal;background:var(--card);padding:12px 14px"><div style="margin:0 0 10px">${ctBoton(r)}</div>${h}</td></tr>`;
 }
 function pillEstado(r){
   const e = String(r.Estado || "").trim(); if(!e) return "";
@@ -5081,28 +5171,25 @@ $("btnCredEnviar").onclick = async () => {
 
   const btnPrev = $("btnCredPreview"), btnEnv = $("btnCredEnviar");
   btnPrev.disabled = true; btnEnv.disabled = true;
-  const LOTE = 15;
-  let offset = 0, enviados = 0, fallidos = 0, total = preview.total;
+  let enviados = 0, fallidos = 0, errores = [];
   try{
-    while(true){
-      $("credMsg").innerHTML = `Enviando… ${offset} de ${total}`;
-      const res = await apiPost({ action:"admin_send_credenciales", key:KEY, offset, limit: LOTE });
-      if(!res.ok){
-        $("credMsg").innerHTML = `<div class="err">${esc(res.error || "Error durante el envío.")}</div> Se enviaron ${enviados} antes de este error.`;
-        break;
-      }
-      enviados += res.enviados;
-      fallidos += res.fallidos;
-      total = res.total;
-      offset += res.limit;
-      if(res.done){
-        $("credMsg").innerHTML = `<div class="ok">Listo: ${enviados} credenciales enviadas` +
-          (fallidos ? `, ${fallidos} fallaron` : "") + `.</div>`;
-        break;
-      }
+    $("credMsg").innerHTML = "Buscando las credenciales vigentes…";
+    const lista = await apiPost({ action:"admin_send_credenciales", key:KEY, lista:true });
+    if(!lista.ok) throw {msg: lista.error};
+    const rows = lista.rows || [];
+    for(let i = 0; i < rows.length; i++){
+      const r = rows[i];
+      $("credMsg").innerHTML = `Enviando… ${i} de ${rows.length} (${esc(r.Patente)})`;
+      try{
+        const pdf = await credPdfB64(r);
+        const res = await apiPost({ action:"admin_credencial_enviar", key:KEY, patente:r.Patente, email:r.Email, sinCopia:true, pdf });
+        if(res.ok) enviados++; else { fallidos++; errores.push(r.Patente + ": " + (res.error || "error")); }
+      }catch(e1){ fallidos++; errores.push(r.Patente + ": " + ((e1 && (e1.msg || e1.message)) || "sin conexión")); }
     }
+    $("credMsg").innerHTML = `<div class="ok">Listo: ${enviados} credenciales enviadas` + (fallidos ? `, ${fallidos} fallaron` : "") + `.</div>` +
+      (errores.length ? `<div class="muted" style="font-size:12px">${errores.map(esc).join("<br>")}</div>` : "");
   }catch(err){
-    $("credMsg").innerHTML = `<div class="err">Se cortó la conexión durante el envío. Se enviaron ${enviados} hasta el momento; probá de nuevo para continuar con el resto.</div>`;
+    $("credMsg").innerHTML = `<div class="err">${esc((err && (err.msg || err.message)) || "Se cortó la conexión.")}</div> Se enviaron ${enviados} hasta el momento.`;
   }
   btnPrev.disabled = false; btnEnv.disabled = false;
 };
