@@ -485,6 +485,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
       <div id="viewList">
         <div class="panelTitle">
           <h2 id="listTitle">—</h2>
+          <button class="btn sm pri hide" id="btnDenPdf" title="Para siniestros denunciados directo en la compañía">Cargar denuncia desde PDF</button>
           <button class="btn sm" id="btnRefrescar">Actualizar</button>
         </div>
         <div id="credActMsg"></div>
@@ -1458,6 +1459,7 @@ $("btnRefrescar").onclick = () => currentTab === "Vehiculos" ? actualizarCredenc
 $("buscador").addEventListener("input", () => { currentPage = 1; renderTable(); });
 
 async function loadTab(tab){
+  { const b = document.getElementById("btnDenPdf"); if(b) b.classList.toggle("hide", tab !== "Mis siniestros"); }
   $("listArea").innerHTML = `<div class="loading">Cargando…</div>`;
   $("conteo").textContent = "";
   try{
@@ -2869,7 +2871,7 @@ function openFicha(row){
     const hab = !!String(row["Reclamo habilitado"] || "").trim();
     const est = String(row.Estado || "Recibido"); const lst = ESTADOS.includes(est) ? ESTADOS : [est].concat(ESTADOS);
     let html = `<div id="fcMsg"></div>
-    <div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(row.Nombre || "Sin nombre")}</b> · ${esc(row.Tipo || "")}${row.Patente ? " · Patente <b>" + esc(row.Patente) + "</b>" : ""}<br><span class="muted">Denuncia del ${esc(row.Fecha || "")}${(row["Email formulario"] || row["Email sesion"]) ? " · " + esc(row["Email formulario"] || row["Email sesion"]) : ""}</span></div>`;
+    <div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(row.Nombre || "Sin nombre")}</b> · ${esc(row.Tipo || "")}${row.Patente ? " · Patente <b>" + esc(row.Patente) + "</b>" : ""}<br><span class="muted">Denuncia del ${esc(row.Fecha || "")}${(row["Email formulario"] || row["Email sesion"]) ? " · " + esc(row["Email formulario"] || row["Email sesion"]) : ""}</span>${row["Siniestro compania"] || row.Compania ? `<br><span>${esc(row.Compania || "")}${row["Siniestro compania"] ? " · Siniestro N° <b>" + esc(row["Siniestro compania"]) + "</b>" : ""}${row.Poliza ? " · Póliza " + esc(row.Poliza) : ""}${row["Fecha siniestro"] ? " · ocurrido el " + esc(row["Fecha siniestro"]) : ""}</span>` : ""}${row.Lugar ? `<br><span class="muted">Lugar: ${esc(row.Lugar)}</span>` : ""}${row.Descripcion ? `<div class="muted" style="margin-top:4px;white-space:pre-wrap">${esc(row.Descripcion)}</div>` : ""}</div>`;
     html += card(1, "Estado del siniestro", "Es lo que el cliente ve en “Mis siniestros”.",
       `<select id="fcEstado" style="max-width:100%">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select>`);
     if(auto){
@@ -4434,6 +4436,84 @@ function ppLineasPagina(items){
     });
     return s.replace(/\s+$/, ""); });
 }
+
+// ===== Cargar denuncia de siniestro desde PDF (denuncias hechas directo en la compañía) =====
+function ppDenuncia(lines){
+  const b = ppLeer(lines), t = lines.join("\n").replace(/[ \t]{3,}/g, "   ");
+  const nro = (t.match(/(?:N[°º]?|Nro\.?|N[úu]mero)\s*(?:de\s*)?(?:Siniestro|Denuncia|Caso|Reclamo)\s*[:#]?\s*([A-Z]{0,3}[\d][\d\-\/.]{3,20})/i)
+    || t.match(/(?:Siniestro|Denuncia)\s*(?:N[°º]?|Nro\.?|N[úu]mero)\s*[:#]?\s*([A-Z]{0,3}[\d][\d\-\/.]{3,20})/i) || [])[1] || "";
+  const fs = ppFechas(t);
+  let fecha = "";
+  const mf = t.match(/Fecha\s*(?:y hora)?\s*(?:del?|de la)?\s*(?:siniestro|ocurrencia|hecho|accidente|evento|incidente)[^\d\n]{0,25}(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/i);
+  if(mf){ const f = mf[1].split(/[\/.\-]/); const x = ppFecha(f[0], f[1], f[2]); if(x) fecha = x.s; }
+  if(!fecha){ const v = ppDebajoTexto(lines, /Fecha\s*(?:del?\s*)?(?:siniestro|ocurrencia|hecho|accidente)/i, /\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}/); if(v){ const f = v.split(/[\/.\-]/); const x = ppFecha(f[0], f[1], f[2]); if(x) fecha = x.s; } }
+  const hora = (t.match(/Hora\s*(?:del?\s*(?:siniestro|hecho|accidente))?\s*:?\s*(\d{1,2}[:.]\d{2})/i) || [])[1] || "";
+  const lugar = ppTrasEtiqueta(lines, /(?:Lugar|Ubicaci[óo]n|Direcci[óo]n|Domicilio)\s*(?:del?\s*)?(?:siniestro|hecho|accidente|ocurrencia|evento)\s*:?/i)
+    || ppTrasEtiqueta(lines, /Lugar\s*(?:de\s*ocurrencia)?\s*:/i);
+  const loc = ppTrasEtiqueta(lines, /Localidad\s*(?:del?\s*(?:siniestro|hecho))?\s*:/i);
+  let desc = "";
+  for(let i = 0; i < lines.length; i++){
+    const m = lines[i].match(/(?:Relato|Descripci[óo]n|Detalle|Circunstancias)\s*(?:del?\s*(?:siniestro|hecho|accidente|evento))?\s*:?\s*(.*)$/i);
+    if(!m || /descripci[óo]n de la cobertura/i.test(lines[i])) continue;
+    const parts = [m[1].trim()];
+    for(let k = i + 1; k < lines.length && k < i + 12; k++){ const l = lines[k].trim(); if(!l || /^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ ]{2,30}:\s/.test(l) && parts.join("").length > 20) break; parts.push(l); }
+    desc = parts.join(" ").replace(/\s+/g, " ").trim(); if(desc.length > 15) break;
+  }
+  const tel = (t.match(/(?:Celular|Tel[ée]fono|Tel\.)\s*(?:m[óo]vil)?\s*:?\s*(\+?[\d][\d \-()]{7,18}\d)/i) || [])[1] || "";
+  const tipoH = /HOGAR|COMBINADO|INTEGRAL DE COMERCIO|CONSORCIO|INCENDIO|ROBO DE CONTENIDO/i.test(t) && !b.Patente;
+  return {compania: b.Compania, siniestro: nro.replace(/[.\s]+$/, ""), poliza: b.Poliza, patente: b.Patente, asegurado: b.Asegurado, email: b.Email, celular: tel.trim(),
+    fecha: fecha + (hora ? " " + hora.replace(".", ":") : ""), lugar: [lugar, loc].filter(Boolean).join(", "), descripcion: desc, tipo: tipoH ? "hogar" : "auto",
+    ramo: b.Ramo, vehiculo: [b.Marca, b.Modelo, b.Anio].filter(Boolean).join(" ")};
+}
+async function denPdfAbrir(){
+  $("modalTitle").textContent = "Cargar denuncia desde PDF";
+  $("modalBody").innerHTML = `<p class="muted" style="margin:0 0 10px">Para siniestros que denunciaste directo en la compañía. Elegí el PDF de la denuncia: se leen los datos, los revisás y queda en la gestión de siniestros con el PDF adjunto. No se le manda mail al asegurado.</p>
+    <input type="file" id="denFile" accept="application/pdf,.pdf"> <span id="denLeyendo"></span><div id="denForm"></div>`;
+  $("modalOverlay").classList.remove("hide");
+  $("denFile").onchange = async () => {
+    const file = $("denFile").files[0]; if(!file) return;
+    $("denLeyendo").innerHTML = `<span class="muted">Leyendo el PDF…</span>`;
+    let d = {compania: "", siniestro: "", poliza: "", patente: "", asegurado: "", email: "", celular: "", fecha: "", lugar: "", descripcion: "", tipo: "auto"}, bytes;
+    try{
+      await libsPdf();
+      bytes = new Uint8Array(await file.arrayBuffer());
+      const pdf = await window.pdfjsLib.getDocument({data: bytes.slice()}).promise;
+      let lines = [];
+      for(let i = 1; i <= Math.min(pdf.numPages, 8); i++){ const tc = await (await pdf.getPage(i)).getTextContent(); lines = lines.concat(ppLineasPagina(tc.items), [""]); }
+      d = Object.assign(d, ppDenuncia(lines));
+      $("denLeyendo").innerHTML = lines.join("").trim() ? `<span class="ok" style="display:inline-block;padding:4px 8px">Leí el PDF: revisá los datos.</span>` : `<span class="err" style="display:inline-block;padding:4px 8px">No pude leer texto (parece escaneado): completá los datos a mano.</span>`;
+    }catch(e){ $("denLeyendo").innerHTML = `<span class="err" style="display:inline-block;padding:4px 8px">No pude leer el PDF: completá los datos a mano.</span>`; if(!bytes) bytes = new Uint8Array(await file.arrayBuffer()); }
+    // Si la patente o la póliza están en la cartera, completa asegurado, mail y celular que falten.
+    try{
+      if(!datosModulo.rows) await cargarModulo("TODAS");
+      const rows = (datosModulo.rows || []).filter(x => !x._mov);
+      const r = (d.patente && rows.find(x => normPat(x.Patente) === normPat(d.patente))) || (d.poliza && rows.find(x => String(x.Poliza).split(/[-\/]/)[0].replace(/\D/g, "").replace(/^0+/, "") === String(d.poliza)));
+      if(r){ if(!d.asegurado) d.asegurado = r.Asegurado || r.Tomador || ""; if(!d.compania) d.compania = r.Compania || ""; if(!d.poliza) d.poliza = String(r.Poliza || ""); if(!d.email) d.email = String(r.Email || "").split(/[;,\s]/)[0]; if(!d.celular) d.celular = String(r.Telefono || "").replace(/^[^:]*:\s*/, ""); }
+    }catch(e){}
+    const F = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
+    $("denForm").innerHTML = `<div style="margin-top:12px">
+      <div class="fw"><label>Tipo</label><select id="den_tipo"><option value="auto"${d.tipo === "auto" ? " selected" : ""}>Siniestro automotor</option><option value="hogar"${d.tipo === "hogar" ? " selected" : ""}>Siniestro hogar / comercio</option></select></div>
+      ${F("den_cia", "Compañía *", d.compania)}${F("den_nro", "N° de siniestro en la compañía", d.siniestro)}${F("den_pol", "Póliza", d.poliza)}${F("den_pat", "Patente", d.patente)}
+      ${F("den_aseg", "Asegurado *", d.asegurado)}${F("den_mail", "Mail del asegurado", d.email, "para que lo vea en la app")}${F("den_cel", "Celular", d.celular)}
+      ${F("den_fecha", "Fecha del siniestro", d.fecha, "dd/mm/aaaa")}${F("den_lugar", "Lugar", d.lugar)}
+      <div class="fw"><label>Descripción</label><textarea id="den_desc" rows="3" style="width:100%">${esc(d.descripcion || "")}</textarea></div>
+      <div id="denMsg"></div><button class="btn pri" id="denGuardar">Guardar siniestro</button></div>`;
+    $("denGuardar").onclick = async () => {
+      const v = id => ($(id).value || "").trim(), b = $("denGuardar");
+      const datos = {tipo: v("den_tipo"), compania: v("den_cia"), siniestro: v("den_nro"), poliza: v("den_pol"), patente: v("den_pat"), asegurado: v("den_aseg"), email: v("den_mail"), celular: v("den_cel"), fecha: v("den_fecha"), lugar: v("den_lugar"), descripcion: v("den_desc")};
+      if(!datos.compania || !datos.asegurado){ $("denMsg").innerHTML = `<div class="err">Completá la compañía y el asegurado.</div>`; return; }
+      b.disabled = true; b.textContent = "Guardando…";
+      try{
+        const r = await apiPost({action: "admin_siniestro_alta", key: KEY, datos, pdf: {name: file.name, data: bytesToB64(bytes)}});
+        if(!r.ok) throw {msg: r.error};
+        $("modalBody").innerHTML = `<div class="ok">Listo: siniestro cargado como trámite <b>${esc(r.tramite)}</b>${r.pdf ? ", con el PDF de la denuncia adjunto" : " (no se pudo adjuntar el PDF: " + esc(r.pdfError || "") + ")"}.${datos.email ? " El asegurado lo va a ver en “Mis siniestros” de la app." : ""}</div><button class="btn" id="denOtro" style="margin-top:10px">Cargar otra denuncia</button>`;
+        $("denOtro").onclick = denPdfAbrir;
+        loadTab("Mis siniestros");
+      }catch(e){ $("denMsg").innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo guardar.")}</div>`; b.disabled = false; b.textContent = "Guardar siniestro"; }
+    };
+  };
+}
+document.addEventListener("click", e => { if(e.target && e.target.id === "btnDenPdf") denPdfAbrir(); });
 
 // Lee el PDF elegido en "Agregar póliza", completa el formulario y recuerda el archivo para adjuntarlo al guardar.
 async function altaPdfLeer(file){
