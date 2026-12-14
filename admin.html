@@ -1543,7 +1543,7 @@ function renderTable(){
       }
       if(isSin && h === "Estado"){
         const cur = String(row[h] || (isRec ? "Iniciado" : "Recibido"));
-        const lst = isRec ? ["Iniciado","Aceptado","Pagos","Finalizado"] : ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Finalizado"];
+        const lst = isRec ? ["Iniciado","Aceptado","Pagos","Finalizado"] : ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Finalizado"];
         if(!lst.includes(cur)) lst.unshift(cur);
         html += `<td><select data-sin-t="${esc(row.Tramite)}">${lst.map(e => `<option${e === cur ? " selected" : ""}>${e}</option>`).join("")}</select></td>`;
         return;
@@ -2861,7 +2861,7 @@ function openFicha(row){
   const auto = String(row.Tipo || "") === "Siniestro automotor";
   $("modalTitle").textContent = "Siniestro " + t;
   $("printSub").textContent = "Siniestro " + t + " · generado el " + new Date().toLocaleString("es-AR");
-  const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Finalizado"];
+  const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Finalizado"];
   const RECST = ["Iniciado","Aceptado","Pagos","Finalizado"];
   const card = (num, titulo, ayuda, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin-bottom:14px;background:var(--card)">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span style="flex:none;width:26px;height:26px;border-radius:50%;background:var(--ac);color:#fff;font-weight:800;font-size:.85rem;display:flex;align-items:center;justify-content:center">${num}</span><b style="font-size:1rem">${titulo}</b></div>
@@ -2913,9 +2913,23 @@ function openFicha(row){
           return `<div class="detailRow"><div class="lbl">${esc(sl)}${sl === "Presupuesto de reparación" ? ' <span class="muted" style="font-weight:400">(si no tiene todo riesgo)</span>' : ""}</div><div class="val">
             ${ls.map(d => `<div style="margin-bottom:5px"><a href="#" data-sd-ver="${esc(d.id)}">${esc(d.archivo)}</a> <span class="muted" style="font-size:.76rem">${String(d.origen || "") === "Gosalbez" ? "cargado por nosotros" : "cargado por el cliente"}</span> <button class="btn sm" data-rd-del="${esc(d.id)}">Quitar</button></div>`).join("") || '<span class="muted">Falta</span>'}
             <div style="margin-top:4px"><input type="file" id="rdF${k}" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" style="max-width:100%"> <button class="btn sm" data-rd-up="${k}">Subir</button></div></div></div>`; }).join("") + `</div>`;
-      html += card(4, "Reclamo a la compañía del tercero", hab ? "Habilitado: el cliente ya puede cargar la documentación desde la app." : "Al habilitarlo, el cliente recibe un mail con el instructivo para cargar fotos y documentos.", rc);
+      // Destrucción total: contactos de gestoría y restero + mail al asegurado
+      const DT = "Destrucción total (en trámite)", hayDt = est === DT || row["Gestoria nombre"] || row["Gestoria telefono"] || row["DT declarada"];
+      let dt = "";
+      if(!hayDt) dt = `<p class="muted" style="margin:0;font-size:.88rem">Si la compañía declara la destrucción total, pasá el estado a <b>${DT}</b> (arriba) y acá cargás la gestoría y el restero para avisarle al asegurado.</p>`;
+      else {
+        const I = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
+        dt = `<b style="font-size:.9rem">Gestoría</b>${I("dtGn", "Nombre", row["Gestoria nombre"], "Ej: Gestoría Pérez")}${I("dtGt", "Teléfono / WhatsApp", row["Gestoria telefono"])}${I("dtGm", "Mail", row["Gestoria mail"])}
+          <b style="font-size:.9rem;display:block;margin-top:6px">Restero <small class="muted" style="font-weight:400">(si retiran los restos del auto)</small></b>${I("dtRn", "Nombre", row["Restero nombre"])}${I("dtRt", "Teléfono / WhatsApp", row["Restero telefono"])}
+          <div class="fw"><label>Aclaración para el asegurado <small class="muted">(opcional)</small></label><textarea id="dtNota" rows="2" style="width:100%" placeholder="Ej: llevar título, cédula verde y 08 firmado"></textarea></div>
+          ${row["DT declarada"] ? `<p class="ok" style="margin:0 0 8px;font-size:.88rem">Mail de destrucción total enviado el ${esc(String(row["DT declarada"]).split(" ")[0])}. Podés volver a enviarlo.</p>` : ""}
+          <button class="btn sm" id="dtGuardar">Guardar contactos</button> <button class="btn sm pri" id="dtEnviar">✉ Avisar al asegurado: destrucción total declarada</button> <button class="btn sm" id="dtPrueba">Mandarme una prueba</button>
+          <p class="muted" style="margin:8px 0 0;font-size:.8rem">Le llega un mail (copia a siniestros@) informando que se declaró la destrucción total y que, una vez declarada, debe contactarse con la gestoría para iniciar los trámites, con los datos de la gestoría y del restero.</p>`;
+      }
+      html += card(4, "Destrucción total", "Cuando la compañía declara la destrucción total del vehículo.", dt);
+      html += card(5, "Reclamo a la compañía del tercero", hab ? "Habilitado: el cliente ya puede cargar la documentación desde la app." : "Al habilitarlo, el cliente recibe un mail con el instructivo para cargar fotos y documentos.", rc);
     }
-    html += card(auto ? 5 : 2, "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div>`);
+    html += card(auto ? 6 : 2, "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div>`);
     $("modalBody").innerHTML = html;
     const msg = $("fcMsg");
     const ok = m => msg.innerHTML = `<div class="ok">${esc(m)}</div>`, err = m => msg.innerHTML = `<div class="err">${esc(m)}</div>`;
@@ -2984,6 +2998,27 @@ function openFicha(row){
       }catch(e){ err(e.message || "No se pudo enviar."); }
       b.disabled = false; b.textContent = txt;
     };
+    const dtDatos = () => ({gestoriaNombre: $("dtGn").value, gestoriaTel: $("dtGt").value, gestoriaMail: $("dtGm").value, resteroNombre: $("dtRn").value, resteroTel: $("dtRt").value});
+    const dtCopiar = d => { row["Gestoria nombre"] = d.gestoriaNombre; row["Gestoria telefono"] = d.gestoriaTel; row["Gestoria mail"] = d.gestoriaMail; row["Restero nombre"] = d.resteroNombre; row["Restero telefono"] = d.resteroTel; };
+    if($("dtGuardar")) $("dtGuardar").onclick = async () => {
+      const b = $("dtGuardar"), d = dtDatos(); b.disabled = true;
+      try{ const r = await apiPost(Object.assign({action:"admin_siniestro_dt_guardar", key:KEY, tramite:t}, d)); if(!r.ok) throw new Error(r.error); dtCopiar(d); ok("Contactos guardados."); }
+      catch(e){ err(e.message || "No se pudo guardar."); }
+      b.disabled = false;
+    };
+    const dtEnv = async prueba => {
+      const b = $(prueba ? "dtPrueba" : "dtEnviar"), txt = b.textContent, d = dtDatos();
+      if(!prueba && !confirm("¿Avisarle al asegurado por mail que se declaró la destrucción total y que se contacte con la gestoría?")) return;
+      b.disabled = true; b.textContent = "Enviando…";
+      try{ const r = await apiPost(Object.assign({action:"admin_siniestro_dt_enviar", key:KEY, tramite:t, nota:$("dtNota").value, prueba}, d));
+        if(!r.ok) throw new Error(r.error);
+        if(!prueba){ dtCopiar(d); row.Estado = r.estado; row["DT declarada"] = new Date().toLocaleDateString("es-AR"); renderTable(); pintar(); }
+        $("fcMsg").innerHTML = `<div class="ok">${prueba ? "Prueba enviada a " + esc(r.enviadoA) + "." : "Listo: mail enviado a " + esc(r.enviadoA) + " (copia a siniestros@)."}</div>`;
+      }catch(e){ err(e.message || "No se pudo enviar."); }
+      b.disabled = false; b.textContent = txt;
+    };
+    if($("dtEnviar")) $("dtEnviar").onclick = () => dtEnv(false);
+    if($("dtPrueba")) $("dtPrueba").onclick = () => dtEnv(true);
     if($("odEnviar")) $("odEnviar").onclick = () => odEnv(false);
     if($("odPrueba")) $("odPrueba").onclick = () => odEnv(true);
     $("modalBody").querySelectorAll("[data-rd-del]").forEach(b => b.onclick = async () => {
