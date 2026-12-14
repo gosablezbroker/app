@@ -3110,7 +3110,9 @@ function abrirSinDocs(tramite, box){
   if(!emb){ $("modalTitle").textContent = "Documentación — " + tramite; $("printSub").textContent = "Documentación del siniestro " + tramite; }
   const pintar = () => {
     const docs = sinDocs.filter(d => String(d.tramite) === String(tramite));
-    box.innerHTML = `<p class="muted">El cliente ve estos archivos en “Mis siniestros” de la app (PDF, JPG o PNG, hasta 8 MB).</p><div id="sdMsg"></div>` +
+    const avPrev = $("sdAvisar") ? $("sdAvisar").checked : true;
+    box.innerHTML = `<p class="muted">El cliente ve estos archivos en “Mis siniestros” de la app (PDF, JPG o PNG, hasta 8 MB).</p>
+      <label style="display:flex;gap:8px;align-items:center;margin:0 0 10px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="sdAvisar" style="width:auto"${avPrev ? " checked" : ""}> Avisarle al cliente por mail cuando subo un archivo</label><div id="sdMsg"></div>` +
       SIN_DOC_TIPOS.map((tp, i) => {
         const lst = docs.filter(d => d.tipo === tp);
         return `<div class="detailRow"><div class="lbl">${esc(tp)}</div><div class="val">
@@ -3138,10 +3140,11 @@ function abrirSinDocs(tramite, box){
       if(f.size > 8*1024*1024){ $("sdMsg").innerHTML = `<div class="err">El archivo pesa más de 8 MB.</div>`; return; }
       b.disabled = true; b.textContent = "Subiendo…";
       try{
-        const r = await apiPost({action:"admin_siniestro_doc_subir", key:KEY, tramite, tipo:SIN_DOC_TIPOS[i], name:f.name, type:f.type, data: await fileToBase64(f)});
+        const avisar = !$("sdAvisar") || $("sdAvisar").checked;
+        const r = await apiPost({action:"admin_siniestro_doc_subir", key:KEY, tramite, tipo:SIN_DOC_TIPOS[i], name:f.name, type:f.type, data: await fileToBase64(f), noAviso: !avisar});
         if(!r.ok) throw new Error(r.error);
         await cargarSinDocs(); pintar(); renderTable();
-        $("sdMsg").innerHTML = r.avisado ? `<div class="ok">Archivo subido. Le avisamos al cliente por mail para que lo vea en la app (copia a siniestros@).</div>` : `<div class="ok">Archivo subido. El cliente lo ve en la app, pero no pudimos avisarle por mail (revisá que tenga un mail cargado).</div>`;
+        $("sdMsg").innerHTML = !avisar ? `<div class="ok">Archivo subido. El cliente lo ve en la app; no se le mandó mail.</div>` : r.avisado ? `<div class="ok">Archivo subido. Le avisamos al cliente por mail para que lo vea en la app (copia a siniestros@).</div>` : `<div class="ok">Archivo subido. El cliente lo ve en la app, pero no pudimos avisarle por mail (revisá que tenga un mail cargado).</div>`;
       }catch(e){ $("sdMsg").innerHTML = `<div class="err">${esc(e.message || "No se pudo subir el archivo.")}</div>`; b.disabled = false; b.textContent = "Subir"; }
     });
   };
