@@ -2884,7 +2884,8 @@ function openFicha(row){
         <div class="fw"><label>Hora <small class="muted">(opcional)</small></label><input id="icHora" type="time"></div>
         <div class="fw"><label>Lugar (dirección) *</label><input id="icLugar" type="text" value="${esc(insp ? insp.Lugar || "" : "")}"></div>
         <div class="fw"><label>Localidad *</label><input id="icLoc" type="text" value="${esc(insp ? insp.Localidad || "" : "")}"></div>
-        <div class="fw"><label>Aviso para el cliente <small class="muted">(opcional)</small></label><input id="icNota" type="text" placeholder="Ej: llevar cédula verde y DNI"></div>
+        <label style="display:flex;gap:8px;align-items:center;margin:2px 0 8px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="icAvisar" checked style="width:auto"> Avisarle al cliente por mail <small class="muted">(y el recordatorio del día anterior)</small></label>
+        <div class="fw" id="icNotaW"><label>Aviso para el cliente <small class="muted">(opcional)</small></label><input id="icNota" type="text" placeholder="Ej: llevar cédula verde y DNI"></div>
         <button class="btn sm pri" id="fcCoord">${insp && insp["Fecha inspeccion"] ? "Actualizar y avisar al cliente" : "Guardar y avisar al cliente"}</button></div>`;
       html += card(2, "Inspección del vehículo", "Pedile al cliente que elija fecha y lugar desde la app, o coordinala vos y avisale.", ins);
       let rc = "";
@@ -2917,16 +2918,19 @@ function openFicha(row){
       catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); bi.disabled = false; }
     };
     const bc = $("fcCoord");
+    const txtCoord = () => { const av = !$("icAvisar") || $("icAvisar").checked, act = !!(insp && insp["Fecha inspeccion"]); return (act ? "Actualizar" : "Guardar") + (av ? " y avisar al cliente" : " sin avisar al cliente"); };
+    if($("icAvisar")) $("icAvisar").onchange = () => { bc.textContent = txtCoord(); $("icNotaW").classList.toggle("hide", !$("icAvisar").checked); };
     if(bc) bc.onclick = async () => {
       const fecha = $("icFecha").value, hora = $("icHora").value, lugar = $("icLugar").value.trim(), loc = $("icLoc").value.trim(), nota = $("icNota").value.trim();
+      const avisar = !$("icAvisar") || $("icAvisar").checked;
       if(!fecha){ err("Elegí la fecha."); return; }
       if(!lugar || !loc){ err("Completá el lugar y la localidad."); return; }
-      if(!confirm(`¿Guardar la inspección para el ${fecha.split("-").reverse().join("/")}${hora ? " a las " + hora : ""} y avisarle al cliente por mail?`)) return;
-      bc.disabled = true; bc.textContent = "Enviando…";
-      try{ const r = await apiPost({action:"admin_inspeccion_coordinar", key:KEY, tramite:t, fecha, hora, lugar, localidad:loc, nota});
-        if(r.ok){ hubInsp[t] = Object.assign({}, hubInsp[t] || {}, {Tramite:t, "Fecha inspeccion": r.inspeccion.fecha, Lugar: r.inspeccion.lugar, Localidad: r.inspeccion.localidad}); if(!String(row.Estado || "") || row.Estado === "Recibido") row.Estado = "Inspección pendiente"; renderTable(); pintar(); $("fcMsg").innerHTML = r.mail ? `<div class="ok">Listo: inspección guardada y mail enviado a ${esc(r.enviadoA || "el asegurado")}.</div>` : `<div class="err">${esc(r.aviso || "Quedó guardada, pero no se pudo enviar el mail.")}</div>`; }
-        else { err(r.error || "No se pudo guardar la inspección."); bc.disabled = false; bc.textContent = "Guardar y avisar al cliente"; } }
-      catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); bc.disabled = false; bc.textContent = "Guardar y avisar al cliente"; }
+      if(!confirm(`¿Guardar la inspección para el ${fecha.split("-").reverse().join("/")}${hora ? " a las " + hora : ""}${avisar ? " y avisarle al cliente por mail" : " sin avisarle al cliente"}?`)) return;
+      bc.disabled = true; bc.textContent = avisar ? "Enviando…" : "Guardando…";
+      try{ const r = await apiPost({action:"admin_inspeccion_coordinar", key:KEY, tramite:t, fecha, hora, lugar, localidad:loc, nota, sinAviso: !avisar});
+        if(r.ok){ hubInsp[t] = Object.assign({}, hubInsp[t] || {}, {Tramite:t, "Fecha inspeccion": r.inspeccion.fecha, Lugar: r.inspeccion.lugar, Localidad: r.inspeccion.localidad}); if(!String(row.Estado || "") || row.Estado === "Recibido") row.Estado = "Inspección pendiente"; renderTable(); pintar(); $("fcMsg").innerHTML = r.sinAviso ? `<div class="ok">Listo: inspección guardada. No se le avisó al cliente (el recordatorio del día anterior le llega solo a siniestros@).</div>` : r.mail ? `<div class="ok">Listo: inspección guardada y mail enviado a ${esc(r.enviadoA || "el asegurado")}.</div>` : `<div class="err">${esc(r.aviso || "Quedó guardada, pero no se pudo enviar el mail.")}</div>`; }
+        else { err(r.error || "No se pudo guardar la inspección."); bc.disabled = false; bc.textContent = txtCoord(); } }
+      catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); bc.disabled = false; bc.textContent = txtCoord(); }
     };
     const bh = $("fcHab");
     if(bh) bh.onclick = async () => {
