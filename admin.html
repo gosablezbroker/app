@@ -4162,6 +4162,7 @@ function ppNum(s){
 }
 const PP_PAT = "([A-Z]{2} ?\\d{3} ?[A-Z]{2}|[A-Z]\\d{3}[A-Z]{3}|\\d{3}[A-Z]{3}|[A-Z]{3} ?\\d{3})";
 function ppCompania(t){
+  if(/^\s*(?:AUTOMOTORES|MOTOVEH\S*|ACCIDENTES PERSONALES|COMBINADO FAMILIAR|INTEGRAL DE COMERCIO)\s+0\d{8}\s+\d{6}\s*$/m.test(t) && /94881|MA M[ÓO]VIL|0800\.?777\.?2634/i.test(t)) return "Mercantil Andina";
   const T = t.toUpperCase(), L = [
     [/SMG COMPA|SWISS ?MEDICAL|SMG SEGUROS/, "SMG"], [/MERCANTIL ANDINA/, "Mercantil Andina"], [/SEGUROS GALICIA|GALICIASEGUROS|GALICIA SEGUROS/, "Galicia Seguros"],
     [/MERIDIONAL/, "Meridional"], [/R[IÍ]O URUGUAY|RUS\.COM\.AR/, "Río Uruguay"], [/ATM COMPA|ATM SEGUROS|ATMSEGUROS/, "ATM"], [/MAPFRE/, "Mapfre"], [/ZURICH/, "Zurich"],
@@ -4332,6 +4333,9 @@ function ppAsegurado(lines){
   }
   const ab = ppDebajoTexto(lines, /^\s*ASEGURADO\b|\s{3}ASEGURADO\b/, /^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ,.'-]{4,60}$/);
   if(ab) return ab;
+  // Mercantil: el nombre va en el 3er renglón, después de "RAMO NNNNNNNNN NNNNNN" y de las fechas.
+  for(let i = 0; i < lines.length - 2; i++) if(/^\s*[A-ZÁÉÍÓÚÑ ]+\s+0\d{8}\s+\d{6}\s*$/.test(lines[i]) && /\d{2}\/\d{2}\/\d{4}/.test(lines[i + 1])){
+    const m = lines[i + 2].match(/^\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ,.'-]{3,60}?)\s+\d{5,}/); if(m) return m[1].trim(); }
   return "";
 }
 function ppVehiculo(lines, t){
@@ -4351,6 +4355,8 @@ function ppVehiculo(lines, t){
   if(!out.Anio){ const y = t.match(/(?:A[ÑN]O|Año|MODELO)\s*:?\s*((?:19|20)\d{2})\b/) || t.match(/PATENTE\s+MODELO\s+\S+\s+((?:19|20)\d{2})/i); if(y) out.Anio = y[1]; }
   const mo = t.match(/NRO\.? DE MOTOR\s+NRO\.? DE CHASIS\s+([A-Z0-9]*\d[A-Z0-9]{4,19})\b/i) || t.match(/MOTOR\s*(?:\|\s*MOTOR)?\s*:?\s*([A-Z0-9]*\d[A-Z0-9]*)\b/i);
   if(mo && mo[1].length >= 6) out.Motor = mo[1];
+  if(!out.Motor){ const v = ppDebajoTexto(lines, /NRO\.? DE MOTOR|N[°º]? MOTOR\b/i, /\b[A-Z0-9]*\d[A-Z0-9]{5,19}\b/); if(v) out.Motor = v; }
+  if(!out.Marca){ const v = ppDebajoTexto(lines, /^\s*MARCA\s*$|\s{3}MARCA\s*$|^\s*MARCA\s{3}/, /^[A-Z][A-Z0-9 .\-\/]{2,60}?(?=\s{2,}|$)/); if(v){ const p = v.trim().split(" "); out.Marca = p.shift(); out.Modelo = p.join(" "); } }
   if(/^(MARCA|MODELO|CHASIS|ACREEDOR|TIPO)$/i.test(out.Marca)){ out.Marca = ""; out.Modelo = ""; }
   const ch = t.match(/CHAS(?:IS|SI)[^A-Z0-9]{0,20}([A-HJ-NPR-Z0-9]{11,17})\b/i) || t.match(/\b([A-HJ-NPR-Z0-9]{17})\b/);
   if(ch) out.Chasis = ch[1];
@@ -4399,8 +4405,15 @@ function ppLineasPagina(items){
   its.forEach(it => { const f = filas.find(r => Math.abs(r.y - it.y) <= Math.max(2, it.h * 0.35)); if(f) f.its.push(it); else filas.push({y: it.y, its: [it]}); });
   filas.sort((a, b) => b.y - a.y);
   const ESC = 4.2; // puntos por caracter
-  return filas.map(f => { f.its.sort((a, b) => a.x - b.x); let s = "";
-    f.its.forEach(it => { const col = Math.round(it.x / ESC); if(s.length < col) s += " ".repeat(col - s.length); else if(s && !/\s$/.test(s)) s += " "; s += it.s; });
+  // Entre dos textos: sin espacio si van pegados (hay PDFs que escriben letra por letra), un espacio si hay
+  // una separación chica y, si es grande (otra columna), varios espacios hasta su columna.
+  return filas.map(f => { f.its.sort((a, b) => a.x - b.x); let s = "", fin = null;
+    f.its.forEach(it => {
+      const col = Math.round(it.x / ESC);
+      if(fin === null) s = " ".repeat(col);
+      else { const gap = it.x - fin; if(gap > it.h * 1.2) s += " ".repeat(Math.max(3, col - s.length)); else if(gap > it.h * 0.18 && !/\s$/.test(s) && !/^\s/.test(it.s)) s += " "; }
+      s += it.s; fin = it.x + it.w;
+    });
     return s.replace(/\s+$/, ""); });
 }
 
