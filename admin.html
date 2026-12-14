@@ -4488,7 +4488,20 @@ function ppLineasPagina(items){
 
 // ===== Cargar denuncia de siniestro desde PDF (denuncias hechas directo en la compañía) =====
 function ppDenuncia(lines){
+  // Los datos del tercero (su compañía, su patente, su póliza) no se usan: se sacan esas secciones antes de leer.
+  const TER_INI = /^\s*(Conductores de veh[íi]culos de terceros|Detalle del otro|Datos del tercero|Veh[íi]culo del tercero|Datos de terceros|Terceros?\s*(involucrados)?\s*:?\s*$)/i;
+  const TER_FIN = /Bien asegurado|Datos del Asegurado|Datos del Veh[íi]culo Asegurado|Descripci[óo]n del hecho|DETALLE DEL SINIESTRO|Caracter[íi]sticas del Siniestro|Lugar del Siniestro|Datos del Denunciante|Ubicaci[óo]n de la Unidad|Relato/i;
+  const TER_LIN = /Cia\.?\s*Seguro|Asegurado en\s*:|Aseguradora del tercero|Compa[ñn][íi]a del tercero|Seguro del tercero/i;
+  let enTer = false;
+  const propias = lines.filter(l => { if(TER_FIN.test(l)) enTer = false; else if(TER_INI.test(l)) enTer = true; return !enTer && !TER_LIN.test(l); });
+  lines = propias;
   const b = ppLeer(lines), t = lines.join("\n").replace(/[ \t]{3,}/g, "   ");
+  // Formatos sin el nombre de la compañía en el texto (va en el logo)
+  if(!b.Compania){ if(/Subsiniestros/i.test(t) && /Fecha de carga/i.test(t)) b.Compania = "SMG"; else if(/Denuncia Siniestro - Secci[óo]n/i.test(t)) b.Compania = "Galicia Seguros"; }
+  const polD = (t.match(/(?:Nro\.?|N[úu]mero|N[°º])\s*de\s*p[óo]liza\s*:?\s*(\d[\d\-\/]{3,})/i) || [])[1];
+  if(polD){ let p = polD.split(/[-\/]/)[0].replace(/\D/g, ""); if(/galicia/i.test(b.Compania) && /^0400\d{7}$/.test(p)) p = p.slice(4); b.Poliza = p.replace(/^0+/, ""); }
+  const asegD = (t.match(/^\s*Asegurad[oa]\s*:\s*([A-ZÁÉÍÓÚÑ][^\n]{2,80}?)\s*(?:\s{3,}|$)/m) || [])[1];
+  if(asegD && !/^(Si|No)\b/.test(asegD)) b.Asegurado = asegD.replace(/[\s.]+$/, "").trim();
   const nro = (t.match(/(?:N[°º]?|Nro\.?|N[úu]mero)\s*(?:de\s*)?(?:Siniestro|Denuncia|Caso|Reclamo)\s*[:#]?\s*([A-Z]{0,3}[\d][\d\-\/.]{3,20})/i)
     || t.match(/(?:Siniestro|Denuncia)\s*(?:N[°º]?|Nro\.?|N[úu]mero)\s*[:#]?\s*([A-Z]{0,3}[\d][\d\-\/.]{3,20})/i)
     || t.match(/\bSiniestro\s*:\s*([A-Z]{0,3}\d[\d\-\/]{4,20})/i) || [])[1] || "";
@@ -4497,11 +4510,11 @@ function ppDenuncia(lines){
   const fs = ppFechas(t);
   let fecha = "";
   const mf = t.match(/Fecha\s*(?:y hora)?\s*(?:del?|de la)?\s*(?:siniestro|ocurrencia|hecho|accidente|evento|incidente)[^\d\n]{0,25}(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/i);
-  if(mf){ const f = mf[1].split(/[\/.\-]/); const x = ppFecha(f[0], f[1], f[2]); if(x) fecha = x.s; }
+  if(mf){ const f = mf[1].split(/[\/.\-]/); const x = ppFecha(f[0], f[1], f[2]); if(x) fecha = x.s; const hh = t.slice(mf.index + mf[0].length, mf.index + mf[0].length + 12).match(/^\s*(\d{1,2}:\d{2})/); if(hh) fecha += " " + hh[1]; }
   if(!fecha){ const ms = t.match(/Fecha(?:\s+del\s+Siniestro)?[\s\S]{0,120}?Fecha\s*:\s*(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4})/i) || t.match(/Fecha\s*:\s*(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4})/i); if(ms){ const x = ppFecha(ms[1], ms[2], ms[3]); if(x) fecha = x.s; } }
   if(!fecha){ const v = ppDebajoTexto(lines, /Fecha\s*(?:del?\s*)?(?:siniestro|ocurrencia|hecho|accidente)/i, /\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}/); if(v){ const f = v.split(/[\/.\-]/); const x = ppFecha(f[0], f[1], f[2]); if(x) fecha = x.s; } }
-  const hora = (t.match(/Hora\s*(?:del?\s*(?:siniestro|hecho|accidente))?\s*:?\s*(\d{1,2}[:.]\d{2})/i) || [])[1] || "";
-  let lugar = ppTrasEtiqueta(lines, /(?:Lugar|Ubicaci[óo]n|Direcci[óo]n|Domicilio)\s*(?:del?\s*)?(?:siniestro|hecho|accidente|ocurrencia|evento)\s*:/i)
+  const hora = /\d:\d{2}$/.test(fecha) ? "" : (t.match(/Hora\s*(?:del?\s*(?:siniestro|hecho|accidente))?\s*:?\s*(\d{1,2}[:.]\d{2})/i) || [])[1] || "";
+  let lugar = (t.match(/Tipo de lugar\s*:[^,\n]*,\s*direcci[óo]n\s*:\s*([^\n]+)/i) || [])[1] || ppTrasEtiqueta(lines, /(?:Lugar|Ubicaci[óo]n|Direcci[óo]n|Domicilio)\s*(?:del?\s*)?(?:siniestro|hecho|accidente|ocurrencia|evento)\s*:/i)
     || ppTrasEtiqueta(lines, /Lugar\s*(?:de\s*ocurrencia)?\s*:/i);
   let loc = ppTrasEtiqueta(lines, /Localidad\s*(?:del?\s*(?:siniestro|hecho))\s*:/i);
   if(/:\s*$/.test(lugar)) lugar = "";
@@ -4509,7 +4522,7 @@ function ppDenuncia(lines){
   if(!lugar){ const SL = /Lugar del Siniestro/i, calle = enSec(SL, /\bCalle\s*:/i), lc = enSec(SL, /\bLocalidad\s*:/i), pr = enSec(SL, /\bProvincia\s*:/i); lugar = [calle, lc, pr].filter(Boolean).join(", "); }
   const asegSec = enSec(/Datos del Asegurado/i, /Nombre y Apellido\s*:|Nombre\s*:/i), telSec = enSec(/Datos del Asegurado/i, /\bTel(?:[ée]fono)?\s*:/i);
   let desc = "";
-  const RD = [/(?:Relato|Descripci[óo]n)\s*(?:del?\s*(?:siniestro|hecho|accidente|evento))?\s*:\s*(.*)$/i, /(?:Detalle|Circunstancias)\s*(?:del?\s*(?:siniestro|hecho|accidente|evento))\s*:?\s*(.*)$/i];
+  const RD = [/(?:Relato|Descripci[óo]n)\s*(?:del?\s*(?:siniestro|hecho|accidente|evento))?\s*:\s*(.*)$/i, /^\s*(?:Relato|Descripci[óo]n)\s+del?\s*(?:siniestro|hecho|accidente|evento)\s*()$/i, /(?:Detalle|Circunstancias)\s*(?:del?\s*(?:siniestro|hecho|accidente|evento))\s*:?\s*(.*)$/i];
   for(let j = 0; j < RD.length * lines.length && !desc; j++){
     const i = j % lines.length, m = lines[i].match(RD[Math.floor(j / lines.length)]);
     if(!m || /descripci[óo]n de la cobertura|da[ñn]os del/i.test(lines[i])) continue;
@@ -4517,7 +4530,7 @@ function ppDenuncia(lines){
     for(let k = i + 1; k < lines.length && k < i + 12; k++){ const l = lines[k].trim(); if(!l || /P[óo]lizas emit|P\s*[áa]\s*g\s*\.?\s*\d+\s*d\s*e|www\.|^\d+\s*$|^\/$/i.test(l) || /^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ ]{2,30}:\s/.test(l) && parts.join("").length > 20) break; parts.push(l); }
     desc = parts.join(" ").replace(/\s+/g, " ").trim(); if(desc.length <= 15) desc = "";
   }
-  const tel = (t.match(/(?:Celular|Tel[ée]fono|Tel\.)\s*(?:m[óo]vil)?\s*:?\s*(\+?[\d][\d \-()]{7,18}\d)/i) || [])[1] || "";
+  const tel = (t.match(/(?:Celular|Tel[ée]fono|Tel\.)\s*(?:m[óo]vil)?\s*:?\s*(\+?[\d][\d \-()]{5,18}\d)/i) || [])[1] || "";
   const tipoH = /HOGAR|COMBINADO|INTEGRAL DE COMERCIO|CONSORCIO|INCENDIO|ROBO DE CONTENIDO/i.test(t) && !b.Patente;
   const nomOk = v => /^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑa-záéíóúñ ,.'-]{3,60}$/.test(v || "") ? v : "";
   return {compania: b.Compania, siniestro: nro.replace(/[.\s]+$/, ""), poliza: b.Poliza, patente: b.Patente, asegurado: nomOk(asegSec) || b.Asegurado, email: b.Email,
@@ -4548,7 +4561,7 @@ async function denPdfAbrir(){
       if(!datosModulo.rows) await cargarModulo("TODAS");
       const rows = (datosModulo.rows || []).filter(x => !x._mov);
       const r = (d.patente && rows.find(x => normPat(x.Patente) === normPat(d.patente))) || (d.poliza && rows.find(x => String(x.Poliza).split(/[-\/]/)[0].replace(/\D/g, "").replace(/^0+/, "") === String(d.poliza)));
-      if(r){ if(!d.asegurado) d.asegurado = r.Asegurado || r.Tomador || ""; if(!d.compania) d.compania = r.Compania || ""; if(!d.poliza) d.poliza = String(r.Poliza || ""); if(!d.email) d.email = String(r.Email || "").split(/[;,\s]/)[0]; if(!d.celular) d.celular = String(r.Telefono || "").replace(/^[^:]*:\s*/, ""); }
+      if(r){ if(!d.asegurado) d.asegurado = r.Asegurado || r.Tomador || ""; if(r.Compania) d.compania = r.Compania; if(!d.poliza) d.poliza = String(r.Poliza || ""); if(!d.email) d.email = String(r.Email || "").split(/[;,\s]/)[0]; if(!d.celular) d.celular = String(r.Telefono || "").replace(/^[^:]*:\s*/, ""); }
     }catch(e){}
     const F = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
     $("denForm").innerHTML = `<div style="margin-top:12px">
