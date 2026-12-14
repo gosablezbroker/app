@@ -2863,6 +2863,7 @@ function openFicha(row){
   $("printSub").textContent = "Siniestro " + t + " · generado el " + new Date().toLocaleString("es-AR");
   const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
   const RECST = ["Iniciado","Aceptado","Pagos","Finalizado"];
+  let datosAbierto = false, datosCache = null;
   const card = (num, titulo, ayuda, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin-bottom:14px;background:var(--card)">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span style="flex:none;width:26px;height:26px;border-radius:50%;background:var(--ac);color:#fff;font-weight:800;font-size:.85rem;display:flex;align-items:center;justify-content:center">${num}</span><b style="font-size:1rem">${titulo}</b></div>
     <p class="muted" style="margin:0 0 10px;font-size:.85rem">${ayuda}</p>${inner}</div>`;
@@ -2872,6 +2873,8 @@ function openFicha(row){
     const est = String(row.Estado || "Recibido"); const lst = ESTADOS.includes(est) ? ESTADOS : [est].concat(ESTADOS);
     let html = `<div id="fcMsg"></div>
     <div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(row.Nombre || "Sin nombre")}</b> · ${esc(row.Tipo || "")}${row.Patente ? " · Patente <b>" + esc(row.Patente) + "</b>" : ""}<br><span class="muted">Denuncia del ${esc(row.Fecha || "")}${(row["Email formulario"] || row["Email sesion"]) ? " · " + esc(row["Email formulario"] || row["Email sesion"]) : ""}</span>${row["Siniestro compania"] || row.Compania ? `<br><span>${esc(row.Compania || "")}${row["Siniestro compania"] ? " · Siniestro N° <b>" + esc(row["Siniestro compania"]) + "</b>" : ""}${row.Poliza ? " · Póliza " + esc(row.Poliza) : ""}${row["Fecha siniestro"] ? " · ocurrido el " + esc(row["Fecha siniestro"]) : ""}</span>` : ""}${row.Lugar ? `<br><span class="muted">Lugar: ${esc(row.Lugar)}</span>` : ""}${row.Descripcion ? `<div class="muted" style="margin-top:4px;white-space:pre-wrap">${esc(row.Descripcion)}</div>` : ""}</div>`;
+    html += `<details id="fcDatos" style="box-sizing:border-box;border:1px solid var(--bd);border-radius:14px;padding:12px 16px;margin-bottom:14px;background:var(--card)"${datosAbierto ? " open" : ""}>
+      <summary style="cursor:pointer;font-weight:800">✎ Ver / editar datos del siniestro y del asegurado</summary><div id="fcDatosBody" style="margin-top:10px"><div class="loading">Cargando…</div></div></details>`;
     html += card(1, "Estado del siniestro", "Es lo que el cliente ve en “Mis siniestros”.",
       `<select id="fcEstado" style="max-width:100%">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select>`);
     if(auto){
@@ -2943,6 +2946,48 @@ function openFicha(row){
     html += card(auto ? 6 : 3, "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div>`);
     $("modalBody").innerHTML = html;
     const msg = $("fcMsg");
+    // ---- Datos del siniestro y del asegurado (ver / editar) ----
+    const datosPintar = () => {
+      const box = $("fcDatosBody"), d = datosCache; if(!box || !d) return;
+      const g = d.gestion, form = d.formulario;
+      const I = (k, lab, ph, area) => area ? `<div class="fw"><label>${lab}</label><textarea data-dg="${esc(k)}" rows="3" style="width:100%">${esc(g[k] || "")}</textarea></div>`
+        : `<div class="fw"><label>${lab}</label><input type="text" data-dg="${esc(k)}" value="${esc(g[k] || "")}" placeholder="${esc(ph || "")}"></div>`;
+      let h = `<b style="font-size:.92rem">Asegurado</b>${I("Nombre", "Nombre y apellido")}${I("Email formulario", "Mail", "para avisos y la app")}${I("Celular", "Teléfono / celular")}` +
+        (g["Email sesion"] && g["Email sesion"] !== g["Email formulario"] ? `<p class="muted" style="margin:-4px 0 8px;font-size:.8rem">Mail con el que entra a la app: ${esc(g["Email sesion"])}</p>` : "") +
+        `<b style="font-size:.92rem;display:block;margin-top:6px">Siniestro</b>${I("Compania", "Compañía")}${I("Poliza", "Póliza")}${I("Siniestro compania", "N° de siniestro en la compañía")}` +
+        (auto ? I("Patente", "Patente") : "") +
+        (form ? "" : I("Fecha siniestro", "Fecha del siniestro", "dd/mm/aaaa") + I("Lugar", "Lugar") + I("Descripcion", "Descripción", "", true));
+      if(form){
+        h += `<b style="font-size:.92rem;display:block;margin-top:10px">Denuncia que cargó el cliente</b><p class="muted" style="margin:2px 0 8px;font-size:.8rem">Formulario de ${esc(form.hoja === "Automotor" ? "siniestro automotor" : "hogar / comercio")}. Podés corregir cualquier dato.</p>` +
+          form.campos.filter(([k]) => !/^(Email|Celular)$/.test(k)).map(([k, v]) => /descrip|daños|lesionados|relato/i.test(k) || String(v).length > 60
+            ? `<div class="fw"><label>${esc(k)}</label><textarea data-df="${esc(k)}" rows="2" style="width:100%">${esc(v)}</textarea></div>`
+            : `<div class="fw"><label>${esc(k)}</label><input type="text" data-df="${esc(k)}" value="${esc(v)}"></div>`).join("");
+      }
+      h += `<button class="btn sm pri" id="dgGuardar">Guardar cambios</button> <span class="muted" style="font-size:.8rem">No se le avisa nada al cliente.</span>`;
+      box.innerHTML = h;
+      $("dgGuardar").onclick = async () => {
+        const b = $("dgGuardar"), gestion = {}, formulario = {};
+        box.querySelectorAll("[data-dg]").forEach(e => gestion[e.dataset.dg] = e.value.trim());
+        box.querySelectorAll("[data-df]").forEach(e => formulario[e.dataset.df] = e.value);
+        b.disabled = true; b.textContent = "Guardando…";
+        try{
+          const r = await apiPost({action:"admin_siniestro_datos_guardar", key:KEY, tramite:t, gestion, formulario});
+          if(!r.ok) throw new Error(r.error);
+          Object.assign(g, gestion); if(form) form.campos.forEach(c => { if(formulario.hasOwnProperty(c[0])) c[1] = formulario[c[0]]; });
+          ["Nombre", "Email formulario", "Celular", "Patente", "Compania", "Poliza", "Siniestro compania", "Fecha siniestro", "Lugar", "Descripcion"].forEach(k => { if(gestion.hasOwnProperty(k)) row[k] = k === "Patente" ? gestion[k].toUpperCase().replace(/[^A-Z0-9]/g, "") : gestion[k]; });
+          renderTable(); pintar(); window.scrollTo(0, 0); $("fcMsg").innerHTML = `<div class="ok">Datos guardados.</div>`;
+        }catch(e){ err(e.message || "No se pudo guardar."); b.disabled = false; b.textContent = "Guardar cambios"; }
+      };
+    };
+    const det = $("fcDatos");
+    det.ontoggle = async () => {
+      datosAbierto = det.open;
+      if(!det.open) return;
+      if(datosCache) return datosPintar();
+      try{ const r = await apiPost({action:"admin_siniestro_datos_get", key:KEY, tramite:t}); if(!r.ok) throw new Error(r.error); datosCache = r; datosPintar(); }
+      catch(e){ $("fcDatosBody").innerHTML = `<div class="err">${esc(e.message || "No se pudieron cargar los datos.")}</div>`; }
+    };
+    if(datosAbierto && datosCache) datosPintar();
     const ok = m => msg.innerHTML = `<div class="ok">${esc(m)}</div>`, err = m => msg.innerHTML = `<div class="err">${esc(m)}</div>`;
     $("fcEstado").onchange = async e => {
       e.target.disabled = true;
