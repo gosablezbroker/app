@@ -4465,7 +4465,7 @@ function ppDenuncia(lines){
     const i = j % lines.length, m = lines[i].match(RD[Math.floor(j / lines.length)]);
     if(!m || /descripci[óo]n de la cobertura|da[ñn]os del/i.test(lines[i])) continue;
     const parts = [m[1].trim()];
-    for(let k = i + 1; k < lines.length && k < i + 12; k++){ const l = lines[k].trim(); if(!l || /^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ ]{2,30}:\s/.test(l) && parts.join("").length > 20) break; parts.push(l); }
+    for(let k = i + 1; k < lines.length && k < i + 12; k++){ const l = lines[k].trim(); if(!l || /P[óo]lizas emit|P\s*[áa]\s*g\s*\.?\s*\d+\s*d\s*e|www\.|^\d+\s*$|^\/$/i.test(l) || /^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ ]{2,30}:\s/.test(l) && parts.join("").length > 20) break; parts.push(l); }
     desc = parts.join(" ").replace(/\s+/g, " ").trim(); if(desc.length <= 15) desc = "";
   }
   const tel = (t.match(/(?:Celular|Tel[ée]fono|Tel\.)\s*(?:m[óo]vil)?\s*:?\s*(\+?[\d][\d \-()]{7,18}\d)/i) || [])[1] || "";
