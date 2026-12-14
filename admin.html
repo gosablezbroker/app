@@ -1543,7 +1543,7 @@ function renderTable(){
       }
       if(isSin && h === "Estado"){
         const cur = String(row[h] || (isRec ? "Iniciado" : "Recibido"));
-        const lst = isRec ? ["Iniciado","Aceptado","Pagos","Finalizado"] : ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Finalizado"];
+        const lst = isRec ? ["Iniciado","Aceptado","Pagos","Finalizado"] : ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
         if(!lst.includes(cur)) lst.unshift(cur);
         html += `<td><select data-sin-t="${esc(row.Tramite)}">${lst.map(e => `<option${e === cur ? " selected" : ""}>${e}</option>`).join("")}</select></td>`;
         return;
@@ -2861,7 +2861,7 @@ function openFicha(row){
   const auto = String(row.Tipo || "") === "Siniestro automotor";
   $("modalTitle").textContent = "Siniestro " + t;
   $("printSub").textContent = "Siniestro " + t + " · generado el " + new Date().toLocaleString("es-AR");
-  const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Finalizado"];
+  const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
   const RECST = ["Iniciado","Aceptado","Pagos","Finalizado"];
   const card = (num, titulo, ayuda, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin-bottom:14px;background:var(--card)">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span style="flex:none;width:26px;height:26px;border-radius:50%;background:var(--ac);color:#fff;font-weight:800;font-size:.85rem;display:flex;align-items:center;justify-content:center">${num}</span><b style="font-size:1rem">${titulo}</b></div>
@@ -2929,7 +2929,18 @@ function openFicha(row){
       html += card(4, "Destrucción total", "Cuando la compañía declara la destrucción total del vehículo.", dt);
       html += card(5, "Reclamo a la compañía del tercero", hab ? "Habilitado: el cliente ya puede cargar la documentación desde la app." : "Al habilitarlo, el cliente recibe un mail con el instructivo para cargar fotos y documentos.", rc);
     }
-    html += card(auto ? 6 : 2, "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div>`);
+    if(!auto){
+      const I = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
+      const pend = est === "Inspección pendiente";
+      const lq = (pend ? `<p class="muted" style="margin:0 0 10px;font-size:.85rem">Está en Inspección pendiente: a los 10 días te llega un recordatorio a consultas@ para ver si se derivó a un técnico.</p>` : "") +
+        `${I("lqN", "Nombre del liquidador", row["Liquidador nombre"], "Ej: Estudio Liquidadores SRL")}${I("lqT", "Teléfono / WhatsApp", row["Liquidador telefono"])}${I("lqM", "Mail", row["Liquidador mail"])}
+        <div class="fw"><label>Aclaración para el asegurado <small class="muted">(opcional)</small></label><textarea id="lqNota" rows="2" style="width:100%" placeholder="Ej: tener a mano facturas de los objetos dañados"></textarea></div>
+        ${row["Liquidador avisado"] ? `<p class="ok" style="margin:0 0 8px;font-size:.88rem">Se le avisó al asegurado el ${esc(String(row["Liquidador avisado"]).split(" ")[0])}. Podés volver a enviarlo.</p>` : ""}
+        <button class="btn sm" id="lqGuardar">Guardar contacto</button> <button class="btn sm pri" id="lqEnviar">✉ Avisar al asegurado</button> <button class="btn sm" id="lqPrueba">Mandarme una prueba</button>
+        <p class="muted" style="margin:8px 0 0;font-size:.8rem">Le llega un mail (copia a siniestros@) diciendo que el siniestro fue derivado a un liquidador que se va a contactar, con su teléfono y mail. El estado pasa a “Derivado a liquidador”.</p>`;
+      html += card(2, "Derivado a liquidador", "Cuando la compañía deriva el siniestro a un liquidador: cargá su contacto y avisale al asegurado.", lq);
+    }
+    html += card(auto ? 6 : 3, "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div>`);
     $("modalBody").innerHTML = html;
     const msg = $("fcMsg");
     const ok = m => msg.innerHTML = `<div class="ok">${esc(m)}</div>`, err = m => msg.innerHTML = `<div class="err">${esc(m)}</div>`;
@@ -3017,6 +3028,24 @@ function openFicha(row){
       }catch(e){ err(e.message || "No se pudo enviar."); }
       b.disabled = false; b.textContent = txt;
     };
+    if($("lqGuardar")){
+      const lqDatos = () => ({liqNombre: $("lqN").value, liqTel: $("lqT").value, liqMail: $("lqM").value});
+      const lqCopiar = d => { row["Liquidador nombre"] = d.liqNombre; row["Liquidador telefono"] = d.liqTel; row["Liquidador mail"] = d.liqMail; };
+      $("lqGuardar").onclick = async () => { const b = $("lqGuardar"), d = lqDatos(); b.disabled = true;
+        try{ const r = await apiPost(Object.assign({action:"admin_siniestro_liq_guardar", key:KEY, tramite:t}, d)); if(!r.ok) throw new Error(r.error); lqCopiar(d); ok("Contacto del liquidador guardado."); }
+        catch(e){ err(e.message || "No se pudo guardar."); } b.disabled = false; };
+      const lqEnv = async prueba => {
+        const b = $(prueba ? "lqPrueba" : "lqEnviar"), txt = b.textContent, d = lqDatos();
+        if(!prueba && !confirm("¿Avisarle al asegurado por mail que el siniestro fue derivado a un liquidador, con sus datos de contacto?")) return;
+        b.disabled = true; b.textContent = "Enviando…";
+        try{ const r = await apiPost(Object.assign({action:"admin_siniestro_liq_enviar", key:KEY, tramite:t, nota:$("lqNota").value, prueba}, d));
+          if(!r.ok) throw new Error(r.error);
+          if(!prueba){ lqCopiar(d); row.Estado = r.estado; row["Liquidador avisado"] = new Date().toLocaleDateString("es-AR"); renderTable(); pintar(); }
+          $("fcMsg").innerHTML = `<div class="ok">${prueba ? "Prueba enviada a " + esc(r.enviadoA) + "." : "Listo: mail enviado a " + esc(r.enviadoA) + " (copia a siniestros@). Estado: “Derivado a liquidador”."}</div>`;
+        }catch(e){ err(e.message || "No se pudo enviar."); }
+        b.disabled = false; b.textContent = txt; };
+      $("lqEnviar").onclick = () => lqEnv(false); $("lqPrueba").onclick = () => lqEnv(true);
+    }
     if($("dtEnviar")) $("dtEnviar").onclick = () => dtEnv(false);
     if($("dtPrueba")) $("dtPrueba").onclick = () => dtEnv(true);
     if($("odEnviar")) $("odEnviar").onclick = () => odEnv(false);
