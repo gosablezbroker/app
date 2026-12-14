@@ -4450,8 +4450,13 @@ async function altaPdfLeer(file){
     d.archivo = {name: file.name, data: bytesToB64(bytes)};
     // ¿Ya está cargada? Entonces se actualiza esa póliza en lugar de crear otra.
     const rows = (datosModulo.rows || []).filter(x => !x._mov), np = String(d.Poliza || "");
-    const ex = np ? rows.find(x => normPat(x.Compania).slice(0, 4) === normPat(d.Compania).slice(0, 4) && (String(x.Poliza).replace(/\D/g, "").replace(/^0+/, "") === np || String(x.Poliza).replace(/\D/g, "").endsWith(np))) : null;
+    const polN = x => String(x.Poliza).split(/[-\/]/)[0].replace(/\D/g, "").replace(/^0+/, "");
+    const ex = np ? rows.find(x => normPat(x.Compania).slice(0, 4) === normPat(d.Compania).slice(0, 4) && (polN(x) === np || polN(x).endsWith(np) || np.endsWith(polN(x)) && polN(x).length >= 6)) : null;
     if(ex) d.Poliza = String(ex.Poliza);
+    // ¿Hay una póliza más nueva para el mismo vehículo? (el PDF puede ser viejo)
+    const fd = s => { const m = String(s || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? Date.UTC(+m[3], m[2] - 1, +m[1]) : 0; };
+    if(d.Patente){ const nv = rows.filter(x => normPat(x.Patente) === normPat(d.Patente) && x !== ex && fd(x.Fin) > fd(d.Fin)).sort((a, b) => fd(b.Fin) - fd(a.Fin))[0];
+      if(nv) d.masNueva = `${nv.Compania} ${nv.Poliza}, vigente del ${nv.Inicio} al ${nv.Fin}`; }
     altaEstado = {modo: "poliza", r: ex || null, pdf: d};
     renderAlta();
   }catch(e){ msg.innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo leer el PDF.")}</div>`; }
@@ -4459,6 +4464,7 @@ async function altaPdfLeer(file){
 function altaPdfResumen(d){
   const av = [];
   if(d.Dias && d.Dias < 300 && /Automot|Motoveh/.test(d.Ramo)) av.push(`La vigencia leída es de ${d.Dias} días (${esc(d.Inicio)} al ${esc(d.Fin)}): puede ser el período de la cuota y no la vigencia de la póliza. Revisala.`);
+  if(d.masNueva) av.push(`Para la patente ${esc(d.Patente)} ya está cargada una póliza más nueva (${esc(d.masNueva)}). Fijate que este PDF no sea uno viejo.`);
   ["Compania", "Poliza", "Inicio", "Fin", "Asegurado"].forEach(k => { if(!d[k]) av.push(`No encontré ${({Compania: "la compañía", Poliza: "el número de póliza", Inicio: "el inicio de vigencia", Fin: "el fin de vigencia", Asegurado: "el asegurado"})[k]}: completalo.`); });
   const ex = altaEstado && altaEstado.r;
   return `<div class="ok">Leí <b>${esc(d.archivo ? d.archivo.name : "el PDF")}</b>${d.Operacion ? " (" + esc(d.Operacion.toLowerCase()) + ")" : ""}. Revisá los datos y tocá <b>${ex ? "Guardar cambios" : "Guardar póliza"}</b>.${ex ? ` Esta póliza ya estaba cargada: se actualiza con lo que dice el PDF.` : ""}</div>` +
