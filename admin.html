@@ -4213,6 +4213,21 @@ function ppVigencia(t){
     s -= dist / 120;
     if(!best || s > best.s) best = {s, ini: x, fin: y, dias};
   }
+  // Si lo leído es un período corto (la cuota del mes) y en el PDF figura la vigencia anual que lo contiene, va la anual.
+  if(best && best.dias < 300){
+    for(let a = 0; a < fs.length; a++) for(let b = a + 1; b < fs.length && b <= a + 3; b++){
+      const x = fs[a], y = fs[b], dias = (y.t - x.t) / 864e5;
+      if(dias >= 360 && dias <= 371 && x.t <= best.ini.t && y.t >= best.fin.t && y.i - x.i < 900) return {s: 99, ini: x, fin: y, dias};
+    }
+    // SMG: "Inicio de Vigencia de Póliza" es el comienzo del año de seguro; el resto es el período mensual.
+    const m = t.match(/Inicio\s+de\s+Vigencia\s+de\s+P[óo]liza[^\n]{0,200}?|Inicio de[^\n]*\n[^\n]*Vigencia[^\n]*\n[^\n]*de P[óo]liza\s+(\d{1,2}\/\d{1,2}\/\d{4})/i);
+    const f0 = m && m[1] ? ppFechas(m[1])[0] : null;
+    if(f0 && f0.t <= best.ini.t){
+      let a = f0.a; while(Date.UTC(a + 1, f0.m - 1, f0.d) <= best.ini.t) a++;
+      const ini = ppFecha(f0.d, f0.m, a), fin = ppFecha(f0.d, f0.m, a + 1);
+      return {s: 98, ini, fin, dias: (fin.t - ini.t) / 864e5};
+    }
+  }
   return best;
 }
 function ppTrasEtiqueta(lines, re, valRe){
@@ -4324,7 +4339,10 @@ function ppAsegurado(lines){
   for(let i = 0; i < lines.length; i++){
     const m = lines[i].match(/\bAsegurad[oa](?:\/a)?\s*(?:[|\/]\s*SEGURADO)?\s*[:|]\s*(.*)$/i) || lines[i].match(/\bAsegurado a\s+([A-ZÁÉÍÓÚÑ].*)$/) || lines[i].match(/^\s*ASEGURADO\s*(?:\/\s*SEGURADO)?\s*$/i);
     if(!m) continue;
-    let v = (m[1] || "").replace(corte, "").trim();
+    // Nombres escritos en pedazos separados ("FERNANDEZ   JOSE IGNACIO   mensual"): se juntan las partes en mayúsculas.
+    const partes = (m[1] || "").trim().split(/\s{3,}/), nom = [];
+    for(const pz of partes){ if(/^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ,.'-]*$/.test(pz.trim()) && !/^(P[ÓO]LIZA|DOMICILIO|DNI|CUIT|CONDUCTOR)\b/.test(pz.trim())) nom.push(pz.trim()); else break; }
+    let v = (nom.length > 1 ? nom.join(" ") : (m[1] || "")).replace(corte, "").trim();
     if((!v || /^[\/|]|SEGURADO/i.test(v)) && lines[i + 1]) v = lines[i + 1].trim().split(/\s{3,}/)[0];
     v = v.replace(/^[:|\s]+/, "").replace(/\s+\d{5,}.*$/, "").replace(/(Entre Calles|P[ÓO]LIZA|POLIZA|Domicilio|DNI|CUIT).*$/i, "").trim();
     if(/^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ,.'-]{2,}[a-z]/.test(v)) v = v.replace(/^([A-ZÁÉÍÓÚÑ ,.'-]+?)[a-z].*$/, "$1").trim();
