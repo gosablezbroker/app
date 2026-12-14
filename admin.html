@@ -4441,27 +4441,38 @@ function ppLineasPagina(items){
 function ppDenuncia(lines){
   const b = ppLeer(lines), t = lines.join("\n").replace(/[ \t]{3,}/g, "   ");
   const nro = (t.match(/(?:N[°º]?|Nro\.?|N[úu]mero)\s*(?:de\s*)?(?:Siniestro|Denuncia|Caso|Reclamo)\s*[:#]?\s*([A-Z]{0,3}[\d][\d\-\/.]{3,20})/i)
-    || t.match(/(?:Siniestro|Denuncia)\s*(?:N[°º]?|Nro\.?|N[úu]mero)\s*[:#]?\s*([A-Z]{0,3}[\d][\d\-\/.]{3,20})/i) || [])[1] || "";
+    || t.match(/(?:Siniestro|Denuncia)\s*(?:N[°º]?|Nro\.?|N[úu]mero)\s*[:#]?\s*([A-Z]{0,3}[\d][\d\-\/.]{3,20})/i)
+    || t.match(/\bSiniestro\s*:\s*([A-Z]{0,3}\d[\d\-\/]{4,20})/i) || [])[1] || "";
+  // Datos dentro de una sección ("Datos del Asegurado", "Lugar del Siniestro"…): primer valor de la etiqueta después del título.
+  const enSec = (sec, etq, n) => { const i = lines.findIndex(l => sec.test(l)); if(i < 0) return ""; return ppTrasEtiqueta(lines.slice(i, i + (n || 12)), etq); };
   const fs = ppFechas(t);
   let fecha = "";
   const mf = t.match(/Fecha\s*(?:y hora)?\s*(?:del?|de la)?\s*(?:siniestro|ocurrencia|hecho|accidente|evento|incidente)[^\d\n]{0,25}(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/i);
   if(mf){ const f = mf[1].split(/[\/.\-]/); const x = ppFecha(f[0], f[1], f[2]); if(x) fecha = x.s; }
+  if(!fecha){ const ms = t.match(/Fecha(?:\s+del\s+Siniestro)?[\s\S]{0,120}?Fecha\s*:\s*(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4})/i) || t.match(/Fecha\s*:\s*(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4})/i); if(ms){ const x = ppFecha(ms[1], ms[2], ms[3]); if(x) fecha = x.s; } }
   if(!fecha){ const v = ppDebajoTexto(lines, /Fecha\s*(?:del?\s*)?(?:siniestro|ocurrencia|hecho|accidente)/i, /\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}/); if(v){ const f = v.split(/[\/.\-]/); const x = ppFecha(f[0], f[1], f[2]); if(x) fecha = x.s; } }
   const hora = (t.match(/Hora\s*(?:del?\s*(?:siniestro|hecho|accidente))?\s*:?\s*(\d{1,2}[:.]\d{2})/i) || [])[1] || "";
-  const lugar = ppTrasEtiqueta(lines, /(?:Lugar|Ubicaci[óo]n|Direcci[óo]n|Domicilio)\s*(?:del?\s*)?(?:siniestro|hecho|accidente|ocurrencia|evento)\s*:?/i)
+  let lugar = ppTrasEtiqueta(lines, /(?:Lugar|Ubicaci[óo]n|Direcci[óo]n|Domicilio)\s*(?:del?\s*)?(?:siniestro|hecho|accidente|ocurrencia|evento)\s*:/i)
     || ppTrasEtiqueta(lines, /Lugar\s*(?:de\s*ocurrencia)?\s*:/i);
-  const loc = ppTrasEtiqueta(lines, /Localidad\s*(?:del?\s*(?:siniestro|hecho))?\s*:/i);
+  let loc = ppTrasEtiqueta(lines, /Localidad\s*(?:del?\s*(?:siniestro|hecho))\s*:/i);
+  if(/:\s*$/.test(lugar)) lugar = "";
+  if(lines.some(l => /Lugar del Siniestro/i.test(l))) lugar = "";
+  if(!lugar){ const SL = /Lugar del Siniestro/i, calle = enSec(SL, /\bCalle\s*:/i), lc = enSec(SL, /\bLocalidad\s*:/i), pr = enSec(SL, /\bProvincia\s*:/i); lugar = [calle, lc, pr].filter(Boolean).join(", "); }
+  const asegSec = enSec(/Datos del Asegurado/i, /Nombre y Apellido\s*:|Nombre\s*:/i), telSec = enSec(/Datos del Asegurado/i, /\bTel(?:[ée]fono)?\s*:/i);
   let desc = "";
-  for(let i = 0; i < lines.length; i++){
-    const m = lines[i].match(/(?:Relato|Descripci[óo]n|Detalle|Circunstancias)\s*(?:del?\s*(?:siniestro|hecho|accidente|evento))?\s*:?\s*(.*)$/i);
-    if(!m || /descripci[óo]n de la cobertura/i.test(lines[i])) continue;
+  const RD = [/(?:Relato|Descripci[óo]n)\s*(?:del?\s*(?:siniestro|hecho|accidente|evento))?\s*:\s*(.*)$/i, /(?:Detalle|Circunstancias)\s*(?:del?\s*(?:siniestro|hecho|accidente|evento))\s*:?\s*(.*)$/i];
+  for(let j = 0; j < RD.length * lines.length && !desc; j++){
+    const i = j % lines.length, m = lines[i].match(RD[Math.floor(j / lines.length)]);
+    if(!m || /descripci[óo]n de la cobertura|da[ñn]os del/i.test(lines[i])) continue;
     const parts = [m[1].trim()];
     for(let k = i + 1; k < lines.length && k < i + 12; k++){ const l = lines[k].trim(); if(!l || /^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ ]{2,30}:\s/.test(l) && parts.join("").length > 20) break; parts.push(l); }
-    desc = parts.join(" ").replace(/\s+/g, " ").trim(); if(desc.length > 15) break;
+    desc = parts.join(" ").replace(/\s+/g, " ").trim(); if(desc.length <= 15) desc = "";
   }
   const tel = (t.match(/(?:Celular|Tel[ée]fono|Tel\.)\s*(?:m[óo]vil)?\s*:?\s*(\+?[\d][\d \-()]{7,18}\d)/i) || [])[1] || "";
   const tipoH = /HOGAR|COMBINADO|INTEGRAL DE COMERCIO|CONSORCIO|INCENDIO|ROBO DE CONTENIDO/i.test(t) && !b.Patente;
-  return {compania: b.Compania, siniestro: nro.replace(/[.\s]+$/, ""), poliza: b.Poliza, patente: b.Patente, asegurado: b.Asegurado, email: b.Email, celular: tel.trim(),
+  const nomOk = v => /^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑa-záéíóúñ ,.'-]{3,60}$/.test(v || "") ? v : "";
+  return {compania: b.Compania, siniestro: nro.replace(/[.\s]+$/, ""), poliza: b.Poliza, patente: b.Patente, asegurado: nomOk(asegSec) || b.Asegurado, email: b.Email,
+    celular: (telSec && /\d{6}/.test(telSec) ? telSec.replace(/^[A-Za-z]+\s*/, "") : tel).trim(),
     fecha: fecha + (hora ? " " + hora.replace(".", ":") : ""), lugar: [lugar, loc].filter(Boolean).join(", "), descripcion: desc, tipo: tipoH ? "hogar" : "auto",
     ramo: b.Ramo, vehiculo: [b.Marca, b.Modelo, b.Anio].filter(Boolean).join(" ")};
 }
