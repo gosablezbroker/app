@@ -5355,7 +5355,10 @@ async function cargarBusqueda(forzar){
     const sin5 = x => { const n = nP(x); return /^5\d{8}$/.test(n) ? n.slice(1) : n; };
     admR.filter(a => /mercantil/i.test(a.Compania || "")).forEach(a => { if(!admMer[sin5(a.Poliza)]) admMer[sin5(a.Poliza)] = a; });
     merR.forEach(r => { const a = admMer[nP(r.Poliza)] || admMer[sin5(r.Poliza)] || admMer[nP(r.IdRef)] || admMer[sin5(r.IdRef)]; if(a){ usadas.add(a); ["Email","Telefono","Patente","Tomador","CUIT","DNI","Premio","Prima","Suma","Productor","Domicilio","Cuotas"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); if(nP(a.Poliza) !== nP(r.Poliza)) r.PolizaAlt = a.Poliza; } push(r); });
-    admR.forEach(r => { if(galR.length && /galicia/i.test(r.Compania || "") && r.Origen !== "Manual") return; if(usadas.has(r)) return; push(r); });
+    const merNums = new Set(merR.map(r => sin5(r.Poliza)));
+    admR.forEach(r => { if(galR.length && /galicia/i.test(r.Compania || "") && r.Origen !== "Manual") return; if(usadas.has(r)) return;
+      if(merR.length && /mercantil/i.test(r.Compania || "") && merNums.has(sin5(r.Poliza))) return; // ya está en el archivo de Mercantil
+      push(r); });
     (veh.ok ? (veh.rows || []) : []).forEach(r => push(Object.assign({}, r, {Ramo: "Automotores", Compania: r.Compania || "SMG"})));
     (otr.ok ? (otr.rows || []) : []).forEach(o => push({Compania:"SMG", Ramo: ramoCanon(o.Ramo || (otr.ramos || {})[o.CodRamo] || ""), Poliza: o.Poliza, Asegurado: o.Cliente, Inicio: o.Inicio, Fin: o.Fin}));
     busqDatos = {t: Date.now(), rows};
