@@ -256,6 +256,10 @@ html.deepMode .hero,html.deepMode .secT,html.deepMode .sub,html.deepMode #opts,h
 .hcard{width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(6px);box-shadow:0 10px 24px -10px rgba(0,0,0,.5)}
 .hcard svg{width:32px;height:32px}
 @media(max-width:560px){.heroArt{display:block}.hcard{width:52px;height:52px;border-radius:16px}.hcard svg{width:26px;height:26px}.hero .in{padding-top:12px;padding-bottom:14px}}
+.authSpin{width:42px;height:42px;margin:22px auto 0;border-radius:50%;border:4px solid rgba(11,107,255,.18);border-top-color:#0b6bff;animation:authGira .8s linear infinite}
+@keyframes authGira{to{transform:rotate(360deg)}}
+.btn.cargando{opacity:.85;pointer-events:none}
+.btn.cargando::before{content:"";display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;animation:authGira .8s linear infinite}
 </style>
 </head>
 <body>
@@ -263,7 +267,9 @@ html.deepMode .hero,html.deepMode .secT,html.deepMode .sub,html.deepMode #opts,h
  <div class="authCard">
   <div class="authLogo"><img id="authLogoImg" alt="Gosalbez Broker de Seguros"></div>
   <div id="authLoading">
-   <p class="authSub" id="authLoadingTxt" style="margin:20px 0">Verificando tu sesión…</p>
+   <div class="authSpin" aria-hidden="true"></div>
+   <p id="authLoadingTxt" style="margin:14px 0 4px;font-weight:700;font-size:1.02rem;text-align:center" role="status" aria-live="polite">Iniciando sesión…</p>
+   <p class="authSub" id="authLoadingSub" style="margin:0 0 18px;text-align:center">Estamos preparando tu acceso seguro.</p>
    <div class="btns hide" id="authRetryWrap"><button type="button" class="btn" id="authRetry">Reintentar</button></div>
   </div>
   <div id="authMain" class="hide">
@@ -1390,8 +1396,18 @@ if(AUTH_ON){
   const logo=document.querySelector(".logo img");
   if(logo)A("authLogoImg").src=logo.src;
 
+  // Pantalla "Iniciando sesión": mensajes que avanzan y aviso si tarda demasiado
+  let cargaTimers=[];
+  function cargando(txt,sub){
+    cargaTimers.forEach(clearTimeout);cargaTimers=[];
+    A("authLoadingTxt").textContent=txt;A("authLoadingSub").textContent=sub||"";
+    A("authRetryWrap").classList.add("hide");A("authLoading").querySelector(".authSpin").classList.remove("hide");
+    cargaTimers.push(setTimeout(()=>{A("authLoadingSub").textContent="Un momento más, puede tardar unos segundos…"},7000));
+    cargaTimers.push(setTimeout(()=>{A("authLoadingSub").textContent="La conexión está lenta. Si no avanza, tocá Reintentar.";A("authRetryWrap").classList.remove("hide")},20000));
+  }
   function showPane(id){
     PANES.forEach(p=>A(p).classList.toggle("hide",p!==id));
+    if(id!=="authLoading"){cargaTimers.forEach(clearTimeout);cargaTimers=[]}
     if(id!=="authMain")msg("");
   }
   function msg(text,kind){
@@ -1456,7 +1472,8 @@ if(AUTH_ON){
       return;
     }
     if(!u.emailVerified){A("authVerifyMail").textContent=u.email||"";showPane("authVerify");return}
-    showPane("authLoading");
+    const nom=String(u.displayName||"").trim().split(/\s+/)[0];
+    showPane("authLoading");cargando(nom?`¡Hola ${nom}! Estamos ingresando…`:"Ingresando a tu cuenta…","Cargando tus pólizas, credenciales y siniestros.");
     if(DEEP&&DEEP.t&&!PRE){try{PRE=misFetch("mis_siniestros");PRE.catch(()=>{})}catch(e){PRE=null}}
     let res=null;
     try{res=await registerLogin()}catch(e){res=null}
@@ -1498,8 +1515,10 @@ if(AUTH_ON){
   A("tabIn").onclick=()=>setMode("in");
   A("tabUp").onclick=()=>setMode("up");
   A("authGoogle").onclick=async()=>{
-    msg("");
-    try{await AUTH.google()}catch(e){msg(authErr(e))}
+    msg("");const g=A("authGoogle");g.disabled=true;g.style.opacity=".7";
+    msg("Abriendo Google… elegí tu cuenta en la ventana que aparece.","ok");
+    try{await AUTH.google();msg("")}catch(e){msg(authErr(e))}
+    g.disabled=false;g.style.opacity="";
   };
   A("authForm").addEventListener("submit",async ev=>{
     ev.preventDefault();msg("");
@@ -1510,11 +1529,11 @@ if(AUTH_ON){
       if(!name){msg("Escribí tu nombre y apellido.");return}
       if(pw.length<8){msg("La contraseña tiene que tener al menos 8 caracteres.");return}
     }
-    const b=A("authSubmit");b.disabled=true;
+    const b=A("authSubmit"),txt=b.textContent;b.disabled=true;b.classList.add("cargando");b.textContent=authMode==="up"?"Creando tu cuenta…":"Ingresando…";
     try{
       if(authMode==="up")await AUTH.signUp(email,pw,name);else await AUTH.signIn(email,pw);
     }catch(e){msg(authErr(e))}
-    b.disabled=false;
+    b.disabled=false;b.classList.remove("cargando");b.textContent=txt;
   });
   A("authForgot").onclick=async()=>{
     const email=A("authEmail").value.trim();
@@ -1563,12 +1582,15 @@ if(AUTH_ON){
     AUTH.onChange(onUser);
   }
   else (async()=>{
-    showPane("authLoading");
+    showPane("authLoading");cargando("Iniciando sesión…","Estamos preparando tu acceso seguro.");
     try{
       AUTH=await makeFirebaseAdapter();
       AUTH.onChange(onUser);
     }catch(e){
-      A("authLoadingTxt").textContent="No pudimos cargar el ingreso. Revisá tu conexión e intentá de nuevo.";
+      cargaTimers.forEach(clearTimeout);cargaTimers=[];
+      A("authLoading").querySelector(".authSpin").classList.add("hide");
+      A("authLoadingTxt").textContent="No pudimos cargar el ingreso";
+      A("authLoadingSub").textContent="Revisá tu conexión a internet e intentá de nuevo.";
       A("authRetryWrap").classList.remove("hide");
     }
   })();
