@@ -400,8 +400,12 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
           <select id="tdCia" style="max-width:210px"><option value="">Todas las compañías</option></select>
           <select id="tdRamo" style="max-width:210px"><option value="">Todos los ramos</option></select>
           <select id="tdProd" style="max-width:230px"><option value="">Todos los productores</option></select>
+          <select id="tdGrupo" style="max-width:210px"><option value="">Todos los grupos</option></select>
           <select id="tdOrden" style="max-width:200px"><option value="venc">Orden: vencimiento</option><option value="cli">Orden: cliente</option><option value="premio">Orden: premio</option><option value="inicio">Orden: inicio reciente</option></select>
           <div class="seg" id="tdVista"><button data-v="lista" class="on">Lista</button><button data-v="tarj">Tarjetas</button><button data-v="cia">Por compañía</button></div>
+          <button class="btn sm" id="tdGrupos" title="Crear y editar grupos de clientes">👥 Grupos</button>
+          <button class="btn sm" id="tdAsigGr" title="Asignar un grupo a las pólizas que estás viendo">Asignar grupo…</button>
+          <button class="btn sm pri hide" id="tdEnvGr">📤 Enviar pólizas del grupo</button>
           <button class="btn sm" id="tdCsv">Descargar CSV</button>
           <button class="btn pri sm" id="tdImp">Importar</button>
           <button class="btn pri sm" id="tdAlta">+ Póliza / endoso</button>
@@ -991,6 +995,7 @@ async function cargarModulo(tab, forzar){
   if(!datosModulo.rows || forzar){ $(cont).innerHTML = `<div class="loading">Cargando…</div>`; try{ datosModulo.rows = await cargarBusqueda(forzar); }catch(e){ $(cont).innerHTML = `<div class="err">No se pudo cargar la cartera.</div>`; return; } }
   if((tab === "Clientes" || tab === "Importar") && (!datosModulo.clientes || forzar)){ try{ const r = await apiPost({action:"admin_clientes_list", key:KEY}); datosModulo.clientes = r.ok ? (r.rows || []) : []; datosModulo.clientesAct = r.ok ? (r.actualizado || "") : ""; }catch(e){ datosModulo.clientes = []; } }
   if((tab === "TODAS" || tab === "CAR:SMO") && (forzar || !datosModulo.docsOk)){ await cargarTodosDocs(); datosModulo.docsOk = true; }
+  if((tab === "TODAS" || tab === "CAR:SMO") && (forzar || !datosModulo.grupos)) await cargarGrupos();
   if((tab === "TODAS" || tab === "CAR:SMO") && (forzar || !datosModulo.cuotas)){ try{ const q = await apiPost({action:"admin_cuotas_list", key:KEY}); datosModulo.cuotas = cuotasAgrupar(q.ok ? (q.rows || []) : []); }catch(e){ datosModulo.cuotas = {}; } try{ const mv = await apiPost({action:"admin_movimientos_list", key:KEY}); datosModulo.movs = cuotasAgrupar(mv.ok ? (mv.rows || []) : []); Object.values(datosModulo.movs).forEach(l => l.sort((a, b) => (Number(a.Endoso) || 0) - (Number(b.Endoso) || 0))); }catch(e){ datosModulo.movs = {}; } aplicarAnuladas(); }
   if(currentTab !== tab) return;
   ({"CAR:SMO":renderTodas, Importar:renderImp, TODAS:renderTodas, Inicio:renderInicio, Clientes:renderClientes, Renovaciones:renderReno, Vigentes:renderVig})[tab]();
@@ -1255,7 +1260,7 @@ const prodDe = r => String(r.Productor || "").replace(/\s+/g, " ").trim();
 function tdFila(c, i){
   const r = c.r, rd = riesgoDe(r).resumen, prem = num(r.Premio), prim = num(r.Prima);
   return `<tr class="fila" data-i="${c.i}" style="cursor:pointer"><td><b>${esc(r.Poliza)}</b>${tdRenovTxt(r)}</td><td><b>${esc(r.Compania)}</b><br><span class="tag">${esc(r.Ramo || "—")}</span>${prodDe(r) ? `<br><small class="muted" style="padding:0" title="Productor">${esc(prodDe(r))}</small>` : ""}</td>` +
-    `<td style="white-space:normal;min-width:200px"><b>${esc(nombreDe(r))}</b><br><span class="muted" style="padding:0">${rd}</span></td>` +
+    `<td style="white-space:normal;min-width:200px"><b>${esc(nombreDe(r))}</b>${grupoDe(r) ? ` <span class="tag" title="Grupo" style="background:rgba(124,58,237,.1);color:#6d28d9">👥 ${esc(grupoDe(r))}</span>` : ""}<br><span class="muted" style="padding:0">${rd}</span></td>` +
     `<td>${prem ? `<b>${money(prem)}</b>` : ""}${prim ? `<br><small class="muted" style="padding:0">Prima ${money(prim)}</small>` : ""}${cuotasResumen(r) ? `<br><small class="muted" style="padding:0">${cuotasResumen(r)}</small>` : ""}</td><td style="min-width:170px">${tdVigBar(c)}</td><td>${tdEstadoPill(c)}</td><td>${tdPdfCelda(r)}</td></tr>`;
 }
 function tdRenovTxt(r){
@@ -1340,7 +1345,8 @@ function abrirPoliza(c){
       <div class="muted" style="padding:2px 0 0">${riesgoDe(r).resumen}</div>
       ${tieneMail || tieneTel ? `<div class="muted" style="padding:2px 0 0;font-size:.84rem">${[tieneTel ? "Tel. " + tieneTel : "", tieneMail].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
       <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px">${prem ? `<div class="pcPrem" style="margin:0">${money(prem)}</div>` : ""}<div style="flex:1 1 220px">${tdVigBar(c)}</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:.88rem"><b>👥 Grupo</b><select id="polGr" style="width:auto;max-width:260px"><option value="">Sin grupo</option>${((datosModulo.grupos || {}).lista || []).map(g => `<option${g.Grupo === grupoDe(r) ? " selected" : ""}>${esc(g.Grupo)}</option>`).join("")}<option value="__nuevo">+ Crear grupo nuevo…</option></select><span id="polGrMsg" class="muted" style="padding:0"></span></div></div>`;
   // Pestañas
   const nCuo = cuotasDe(r).length, hist = movsHtml(r), pdf = tdPdf(r);
   const caja = (sol, vacio) => `<div class="panelBox">${fichaSecciones(r, sol) || `<div class="muted" style="padding:0">${vacio}</div>`}</div>`;
@@ -1370,6 +1376,15 @@ function abrirPoliza(c){
   docsPoliza(c);
   $("drawerBody").querySelectorAll("[data-rv]").forEach(tr => tr.onclick = () => { const x = datosModulo.rows[Number(tr.dataset.rv)]; if(x) abrirPoliza(Object.assign({r: x, i: Number(tr.dataset.rv)}, tdClasif(x))); });
   $("btnEditPol").onclick = () => { cerrarPoliza(); altaAbrir("poliza", r); };
+  const gPrev = grupoDe(r);
+  $("polGr").onchange = async e => {
+    let v = e.target.value;
+    if(v === "__nuevo"){ e.target.value = gPrev; cerrarPoliza(); abrirGrupos(async n => { await asignarGrupo([r], n); closeDetail(); renderTodas(); abrirPoliza(c); }); $("grNuevo") && $("grNuevo").click(); return; }
+    e.target.disabled = true; $("polGrMsg").textContent = "Guardando…";
+    try{ await asignarGrupo([r], v); $("polGrMsg").textContent = v ? "✔ Guardado" : "✔ Sin grupo"; renderTodas(); }
+    catch(x){ $("polGrMsg").textContent = x.message || "No se pudo guardar."; e.target.value = gPrev; }
+    e.target.disabled = false;
+  };
   $("btnEndPol").onclick = () => { cerrarPoliza(); altaAbrir("endoso", r); };
   $("drawer").classList.remove("hide"); $("drawerScrim").classList.remove("hide");
 }
@@ -1377,6 +1392,135 @@ function cerrarPoliza(){ $("drawer").classList.add("hide"); $("drawerScrim").cla
 $("drawerCerrar").onclick = cerrarPoliza; $("drawerScrim").onclick = cerrarPoliza;
 document.addEventListener("keydown", e => { if(e.key === "Escape") cerrarPoliza(); });
 
+// ---- Grupos de clientes: cada póliza puede pertenecer a un grupo (empresas o familiares) ----
+const grClave = r => cuotaKey(r.Compania, r.Poliza) + "|" + normPat(r.Patente);
+async function cargarGrupos(){
+  try{ const g = await apiPost({action:"admin_grupos_list", key:KEY}); datosModulo.grupos = g.ok ? {lista: g.grupos || [], asign: g.asign || {}} : {lista: [], asign: {}}; }
+  catch(e){ datosModulo.grupos = datosModulo.grupos || {lista: [], asign: {}}; }
+}
+// La póliza nueva hereda el grupo de la que renovó
+function grupoDe(r){
+  const a = (datosModulo.grupos || {}).asign || {};
+  if(a[grClave(r)]) return a[grClave(r)];
+  for(const x of (r._prev || [])) if(a[grClave(x)]) return a[grClave(x)];
+  return "";
+}
+const grupoInfo = n => ((datosModulo.grupos || {}).lista || []).find(g => g.Grupo === n) || null;
+const grItem = r => ({clave: grClave(r), compania: r.Compania || "", poliza: String(r.Poliza || ""), patente: normPat(r.Patente)});
+async function asignarGrupo(lista, grupo){
+  for(let i = 0; i < lista.length; i += 300){
+    const r = await apiPost({action:"admin_poliza_grupo", key:KEY, grupo, items: lista.slice(i, i + 300).map(grItem)});
+    if(!r.ok) throw new Error(r.error || "No se pudo asignar.");
+  }
+  const a = datosModulo.grupos.asign; lista.forEach(r => { if(grupo) a[grClave(r)] = grupo; else delete a[grClave(r)]; });
+}
+function abrirGrupos(sel){
+  const L = () => (datosModulo.grupos || {}).lista || [];
+  const cant = n => (datosModulo.rows || []).filter(r => !r._ant && grupoDe(r) === n).length;
+  const pintar = (edit) => {
+    const g = edit === undefined ? null : (L()[edit] || {Grupo: "", Responsable: "", Mail: "", Telefono: "", Notas: ""});
+    $("modalTitle").textContent = "Grupos de clientes";
+    $("modalBody").innerHTML = `<div id="grMsg"></div>` + (g ? `
+      <div class="fw"><label>Nombre del grupo *</label><input type="text" id="grN" value="${esc(g.Grupo)}" placeholder="Ej: Grupo Pérez / Familia Gómez"></div>
+      <div class="fw"><label>Responsable (a quien se le mandan las pólizas)</label><input type="text" id="grR" value="${esc(g.Responsable)}" placeholder="Ej: Juan Pérez (contador)"></div>
+      <div class="fw"><label>Mail del responsable</label><input type="email" id="grM" value="${esc(g.Mail)}"></div>
+      <div class="fw"><label>Teléfono</label><input type="tel" id="grT" value="${esc(g.Telefono)}"></div>
+      <div class="fw"><label>Notas</label><textarea id="grO" rows="2" style="width:100%">${esc(g.Notas)}</textarea></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn pri" id="grG">Guardar</button><button class="btn" id="grV">Volver</button>${g.Grupo ? `<button class="btn" id="grB" style="margin-left:auto;color:var(--bad,#c0392b)">Borrar grupo</button>` : ""}</div>`
+      : `<p class="muted" style="margin:0 0 10px">Agrupá empresas o familiares de un mismo cliente para filtrarlos y mandarles las pólizas juntas.</p>
+      <button class="btn pri sm" id="grNuevo">+ Nuevo grupo</button>
+      <div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>Grupo</th><th>Responsable</th><th>Pólizas</th><th></th></tr></thead><tbody>${L().length ? L().map((x, i) => `<tr><td><b>${esc(x.Grupo)}</b></td><td>${esc(x.Responsable || "")}${x.Mail ? `<br><small class="muted" style="padding:0">${esc(x.Mail)}</small>` : ""}</td><td>${cant(x.Grupo)}</td><td style="white-space:nowrap"><button class="btn sm" data-ge="${i}">Editar</button> <button class="btn sm" data-gv="${i}">Ver pólizas</button></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Todavía no hay grupos.</td></tr>`}</tbody></table></div>`);
+    const m = t => $("grMsg").innerHTML = t;
+    if(!g){
+      $("grNuevo").onclick = () => pintar(-1);
+      $("modalBody").querySelectorAll("[data-ge]").forEach(b => b.onclick = () => pintar(Number(b.dataset.ge)));
+      $("modalBody").querySelectorAll("[data-gv]").forEach(b => b.onclick = () => { closeDetail(); $("tdGrupo").value = L()[Number(b.dataset.gv)].Grupo; tdFiltro = "vigentes"; tdPage = 1; renderTodas(); });
+      return;
+    }
+    $("grV").onclick = () => pintar();
+    $("grG").onclick = async () => {
+      const d = {Grupo: $("grN").value.trim(), Responsable: $("grR").value.trim(), Mail: $("grM").value.trim(), Telefono: $("grT").value.trim(), Notas: $("grO").value.trim()};
+      if(!d.Grupo){ m(`<div class="err">Poné un nombre para el grupo.</div>`); return; }
+      $("grG").disabled = true;
+      try{ const r = await apiPost({action:"admin_grupo_guardar", key:KEY, grupo: d, anterior: g.Grupo || ""}); if(!r.ok) throw new Error(r.error);
+        await cargarGrupos(); renderTodas(); if(sel && !g.Grupo){ sel(d.Grupo); return; } pintar(); m(`<div class="ok">Grupo “${esc(d.Grupo)}” guardado.</div>`); }
+      catch(e){ m(`<div class="err">${esc(e.message || "No se pudo guardar.")}</div>`); $("grG").disabled = false; }
+    };
+    if($("grB")) $("grB").onclick = async () => {
+      if(!confirm(`¿Borrar el grupo “${g.Grupo}”? Las pólizas quedan sin grupo (no se borra ninguna póliza).`)) return;
+      try{ const r = await apiPost({action:"admin_grupo_guardar", key:KEY, borrar: true, anterior: g.Grupo}); if(!r.ok) throw new Error(r.error); await cargarGrupos(); renderTodas(); pintar(); m(`<div class="ok">Grupo borrado.</div>`); }
+      catch(e){ m(`<div class="err">${esc(e.message || "No se pudo borrar.")}</div>`); }
+    };
+  };
+  pintar();
+  $("modalOverlay").classList.remove("hide");
+}
+function abrirAsignarGrupo(){
+  const l = (datosModulo.tdLista || []).map(c => c.r);
+  if(!l.length) return;
+  const L = (datosModulo.grupos || {}).lista || [];
+  $("modalTitle").textContent = "Asignar grupo";
+  $("modalBody").innerHTML = `<div id="agMsg"></div><p style="margin:0 0 10px">Se va a asignar el grupo a las <b>${l.length} pólizas</b> que estás viendo en la lista${l.length > 30 ? " (usá el buscador o los filtros para elegir solo las que querés)" : ""}.</p>
+    <div class="muted" style="padding:0 0 10px;max-height:150px;overflow:auto;font-size:.84rem">${l.slice(0, 40).map(r => esc(r.Compania + " " + r.Poliza + " · " + nombreDe(r))).join("<br>")}${l.length > 40 ? "<br>…" : ""}</div>
+    <div class="fw"><label>Grupo</label><select id="agSel"><option value="">— Elegí un grupo —</option>${L.map(g => `<option>${esc(g.Grupo)}</option>`).join("")}<option value="__nuevo">+ Crear un grupo nuevo…</option><option value="__sacar">Sacar del grupo (dejar sin grupo)</option></select></div>
+    <button class="btn pri" id="agOk">Asignar</button>`;
+  $("agSel").onchange = () => { if($("agSel").value === "__nuevo"){ abrirGrupos(n => { abrirAsignarGrupo(); setTimeout(() => { $("agSel").value = n; }, 0); }); } };
+  $("agOk").onclick = async () => {
+    const v = $("agSel").value; if(!v || v === "__nuevo"){ $("agMsg").innerHTML = `<div class="err">Elegí un grupo.</div>`; return; }
+    if(l.length > 30 && !confirm(`¿Asignar el grupo a ${l.length} pólizas?`)) return;
+    $("agOk").disabled = true; $("agOk").textContent = "Asignando…";
+    try{ await asignarGrupo(l, v === "__sacar" ? "" : v); closeDetail(); renderTodas(); }
+    catch(e){ $("agMsg").innerHTML = `<div class="err">${esc(e.message)}</div>`; $("agOk").disabled = false; $("agOk").textContent = "Asignar"; }
+  };
+  $("modalOverlay").classList.remove("hide");
+}
+function abrirEnviarGrupo(){
+  const n = $("tdGrupo").value, g = grupoInfo(n); if(!g) return;
+  const lista = (datosModulo.rows || []).filter(r => !r._ant && grupoDe(r) === n);
+  const vig = r => ["vigentes", "porvencer"].includes(tdClasif(r).g);
+  $("modalTitle").textContent = "Enviar pólizas — " + n;
+  $("modalBody").innerHTML = `<div id="egMsg"></div>
+    <div class="fw"><label>¿A quién se las mandamos?</label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:6px 0"><input type="radio" name="egModo" value="resp" style="width:auto"${g.Mail ? " checked" : " disabled"}> <span><b>Un solo mail al responsable</b>${g.Mail ? `: ${esc(g.Responsable || "")} &lt;${esc(g.Mail)}&gt;` : ` <span style="color:var(--bad,#c0392b)">(el grupo no tiene mail: cargalo en 👥 Grupos)</span>`}<br><small class="muted" style="padding:0">Le llegan todas las pólizas elegidas adjuntas.</small></span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:6px 0"><input type="radio" name="egModo" value="cada" style="width:auto"${g.Mail ? "" : " checked"}> <span><b>A cada cliente su póliza</b>, a su propio mail<br><small class="muted" style="padding:0">Las que no tienen mail cargado se saltean.</small></span></label></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 4px"><b>Pólizas (${lista.length})</b><span><button class="btn sm" id="egTodas">Todas</button> <button class="btn sm" id="egVig">Solo vigentes</button></span></div>
+    <div class="tblwrap" style="max-height:300px;overflow:auto"><table><thead><tr><th></th><th>Póliza</th><th>Cliente / bien</th><th>PDF</th><th>Mail</th></tr></thead><tbody>${lista.map((r, i) => { const pdf = tdPdf(r);
+      return `<tr><td><input type="checkbox" data-eg="${i}" style="width:auto"${vig(r) && pdf ? " checked" : ""}${pdf ? "" : " disabled"}></td><td>${esc(r.Compania)} <b>${esc(r.Poliza)}</b><br>${tdEstadoPill({...tdClasif(r), r})}</td><td>${esc(nombreDe(r))}<br><small class="muted" style="padding:0">${riesgoDe(r).resumen}</small></td><td>${pdf ? '<span class="pill k-ok">✔</span>' : '<span class="pill k-mut" title="Cargá el PDF en la póliza">falta</span>'}</td><td><small>${esc(r.Email || "—")}</small></td></tr>`; }).join("")}</tbody></table></div>
+    <div class="fw" style="margin-top:10px"><label>Mensaje (opcional)</label><textarea id="egNota" rows="2" style="width:100%" placeholder="Ej: Te mandamos las pólizas renovadas de este año."></textarea></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="egEnv">Enviar</button><button class="btn" id="egPrueba">Mandarme una prueba</button></div>`;
+  const marcar = f => $("modalBody").querySelectorAll("[data-eg]").forEach(c => { if(!c.disabled) c.checked = f(lista[Number(c.dataset.eg)]); });
+  $("egTodas").onclick = () => marcar(() => true); $("egVig").onclick = () => marcar(vig);
+  const msg = t => $("egMsg").innerHTML = t;
+  const enviar = async prueba => {
+    const elegidas = [...$("modalBody").querySelectorAll("[data-eg]:checked")].map(c => lista[Number(c.dataset.eg)]);
+    const modo = ($("modalBody").querySelector("[name=egModo]:checked") || {}).value;
+    if(!elegidas.length){ msg(`<div class="err">Elegí al menos una póliza con PDF.</div>`); return; }
+    if(!prueba && !confirm(modo === "resp" ? `¿Mandar ${elegidas.length} pólizas en un mail a ${g.Mail}?` : `¿Mandarle a cada cliente su póliza? (${elegidas.length} pólizas)`)) return;
+    const bs = [$("egEnv"), $("egPrueba")]; bs.forEach(b => b.disabled = true);
+    try{
+      if(modo === "resp"){
+        msg(`<div class="muted">Enviando…</div>`);
+        const r = await apiPost({action:"admin_grupo_enviar", key:KEY, prueba, email: g.Mail, grupo: n, responsable: g.Responsable, nota: $("egNota").value,
+          items: elegidas.map(r => ({patente: polDocKey(r), poliza: String(r.Poliza || "").trim(), compania: r.Compania, asegurado: nombreDe(r), bien: riesgoDe(r).resumen.replace(/<[^>]+>/g, "")}))});
+        if(!r.ok) throw new Error(r.error);
+        msg(`<div class="ok">${prueba ? "Prueba enviada a consultas@gosalbez.com.ar" : "Enviado a " + esc(g.Mail)}: ${r.polizas} póliza${r.polizas > 1 ? "s" : ""}${r.mails > 1 ? " en " + r.mails + " mails" : ""}.${r.sinPdf && r.sinPdf.length ? "<br>Sin PDF: " + esc(r.sinPdf.join(", ")) : ""}</div>`);
+      }else{
+        const conMail = elegidas.filter(r => /@/.test(r.Email || "")), lote = prueba ? conMail.slice(0, 1) : conMail;
+        if(!lote.length) throw new Error("Ninguna de las pólizas elegidas tiene mail cargado.");
+        let ok = 0, fallas = [];
+        for(let i = 0; i < lote.length; i++){
+          const r = lote[i]; msg(`<div class="muted">Enviando ${i + 1} de ${lote.length}…</div>`);
+          const x = await apiPost({action:"admin_docs_enviar", key:KEY, patente: polDocKey(r), poliza: String(r.Poliza || "").trim(), email: prueba ? "consultas@gosalbez.com.ar" : r.Email, asegurado: nombreDe(r), compania: r.Compania}).catch(() => ({ok:false}));
+          if(x.ok) ok++; else fallas.push(r.Poliza);
+        }
+        msg(`<div class="ok">${prueba ? "Prueba (la primera póliza) enviada a consultas@gosalbez.com.ar." : `Enviadas: ${ok} de ${lote.length}.`}${elegidas.length - conMail.length && !prueba ? `<br>${elegidas.length - conMail.length} sin mail cargado.` : ""}${fallas.length ? "<br>No se pudieron enviar: " + esc(fallas.join(", ")) : ""}</div>`);
+      }
+    }catch(e){ msg(`<div class="err">${esc(e.message || "No se pudo enviar.")}</div>`); }
+    bs.forEach(b => b.disabled = false);
+  };
+  $("egEnv").onclick = () => enviar(false); $("egPrueba").onclick = () => enviar(true);
+  $("modalOverlay").classList.remove("hide");
+}
 // ---- Renovaciones: la misma unidad (patente) o la póliza que "renueva" a otra se agrupan; se muestra la más nueva ----
 let tdAgrupar = true;
 function agruparRenovaciones(rows){
@@ -1420,8 +1564,14 @@ function renderTodas(){
   $("tdChips").querySelectorAll(".chip").forEach(b => b.onclick = () => { tdFiltro = b.dataset.f; tdPage = 1; renderTodas(); });
   const llenar = (id, vals, todos) => { const el = $(id), v = el.value; el.innerHTML = `<option value="">${todos}</option>` + [...new Set(vals)].filter(Boolean).sort().map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join(""); el.value = [...el.options].some(o => o.value === v) ? v : ""; };
   llenar("tdCia", base.map(c => c.r.Compania), "Todas las compañías"); if(currentTab === "CAR:SMO") $("tdCia").value = [...$("tdCia").options].map(o => o.value).find(v => /^smg$/i.test(v)) || ""; llenar("tdRamo", base.map(c => c.r.Ramo), "Todos los ramos"); llenar("tdProd", base.map(c => prodDe(c.r) || "Sin productor"), "Todos los productores");
+  { const el = $("tdGrupo"), v = el.value, L = (datosModulo.grupos || {}).lista || [];
+    el.innerHTML = `<option value="">Todos los grupos</option><option value="__sin">Sin grupo</option>` + L.map(g => `<option value="${esc(g.Grupo)}">${esc(g.Grupo)}</option>`).join("");
+    el.value = [...el.options].some(o => o.value === v) ? v : ""; }
+  const grSel = $("tdGrupo").value;
+  $("tdEnvGr").classList.toggle("hide", !grSel || grSel === "__sin");
   const q = $("tdBuscar").value.trim().toLowerCase(), cia = $("tdCia").value, ramo = $("tdRamo").value, prodSel = $("tdProd").value;
   let f = visibles.filter(c => (tdFiltro === "todas" || (tdFiltro === "vigentes" ? c.g === "vigentes" || c.g === "porvencer" : c.g === tdFiltro)) &&
+    (!grSel || (grSel === "__sin" ? !grupoDe(c.r) : grupoDe(c.r) === grSel)) &&
     (!cia || c.r.Compania === cia) && (!ramo || c.r.Ramo === ramo) && (!prodSel || (prodDe(c.r) || "Sin productor") === prodSel) &&
     (!q || BUSQ_CAMPOS.some(h => String(c.r[h] || "").toLowerCase().includes(q)) || String(c.r.PolizaAlt || "").includes(q) || (c.r._prev || []).some(x => String(x.Poliza).toLowerCase().includes(q))));
   const ord = $("tdOrden").value;
@@ -1449,7 +1599,10 @@ function renderTodas(){
   if($("tdSig")) $("tdSig").onclick = () => { tdPage++; renderTodas(); };
 }
 $("tdBuscar").addEventListener("input", () => { tdPage = 1; renderTodas(); });
-["tdCia", "tdRamo", "tdProd", "tdOrden"].forEach(id => $(id).addEventListener("change", () => { tdPage = 1; renderTodas(); }));
+["tdCia", "tdRamo", "tdProd", "tdOrden", "tdGrupo"].forEach(id => $(id).addEventListener("change", () => { tdPage = 1; renderTodas(); }));
+$("tdGrupos").onclick = () => abrirGrupos();
+$("tdAsigGr").onclick = () => abrirAsignarGrupo();
+$("tdEnvGr").onclick = () => abrirEnviarGrupo();
 document.querySelectorAll("#tdVista button").forEach(b => b.onclick = () => { tdVista = b.dataset.v; tdPage = 1; renderTodas(); });
 $("tdImp").onclick = () => selectTab("Importar");
 $("tdRef").onclick = () => cargarModulo("TODAS", true);
