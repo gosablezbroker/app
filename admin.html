@@ -1336,7 +1336,7 @@ function abrirPoliza(c){
     {k: "datos", lab: "Póliza", html: caja(["Póliza", "Vigencia"], "Sin datos.")},
     {k: "cli", lab: "Cliente", html: caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.")},
     {k: "riesgo", lab: "Riesgo", html: caja(["Riesgo asegurado"], "No hay datos del riesgo asegurado.")},
-    {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: caja(["Importes"], "Sin importes cargados.") + planPagoHtml(r)},
+    {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: (fichaSecciones(r, ["Importes"]) ? caja(["Importes"], "") : "") + planPagoHtml(r)},
     {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
     {k: "hist", lab: "Historia", html: hist, oculto: !hist}
   ];
