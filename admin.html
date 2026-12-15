@@ -3099,7 +3099,7 @@ function openFicha(row){
   $("printSub").textContent = "Siniestro " + t + " · generado el " + new Date().toLocaleString("es-AR");
   const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
   const RECST = ["Iniciado","Aceptado","Pagos","Finalizado"];
-  let datosCache = null, tabAct = null, verMas = false;
+  let datosCache = null, tabAct = null, verMas = false, recCache = null;
   const waB = (k, lab) => `<button type="button" class="btn sm" data-wa="${k}" title="Abre WhatsApp con el mensaje ya escrito: revisalo y apretá Enviar" style="background:#25D366;border-color:#25D366;color:#fff">🟢 ${lab || "WhatsApp"}</button>`;
   // Cada sección es una pestaña; solo se ve una a la vez
   const card = (titulo, ayuda, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:0 14px 14px 14px;padding:14px 16px;margin-bottom:14px;background:var(--card)">
@@ -3187,6 +3187,14 @@ function openFicha(row){
     }
     const nDocs = sinDocs.filter(d => String(d.tramite) === t).length;
     S("docs", "Documentos" + (nDocs ? " (" + nDocs + ")" : ""), "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div><div style="margin-top:8px">${waB("docs", "Avisarle por WhatsApp que tiene documentación")}</div>`);
+    S("recor", "🔔 Recordatorios" + (recCache && recCache.filter(x => !x.enviado).length ? " (" + recCache.filter(x => !x.enviado).length + ")" : ""), "Recordatorios", "Elegí una fecha y qué querés que te recordemos: ese día te llega un mail a consultas@gosalbez.com.ar.",
+      `<div id="srList"><div class="loading">Cargando…</div></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">
+        <div class="fw" style="margin:0"><label>Fecha</label><input type="date" id="srFecha" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10)}" style="width:auto"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;padding-bottom:4px">${[[1, "Mañana"], [7, "En 7 días"], [15, "En 15 días"], [30, "En 30 días"]].map(([d, t]) => `<button type="button" class="btn sm" data-srd="${d}">${t}</button>`).join("")}</div>
+      </div>
+      <div class="fw"><label>¿Qué te recordamos?</label><textarea id="srNota" rows="2" style="width:100%" placeholder="Ej: Llamar a la compañía por el pago de la indemnización"></textarea></div>
+      <button class="btn sm pri" id="srAdd">Agregar recordatorio</button> <button class="btn sm" id="srPrueba">Mandarme una prueba</button>`);
     // Pestaña sugerida según el estado
     const sug = auto ? (est === "Destrucción total (en trámite)" ? "dt" : ["Inspeccionado", "Reparación pendiente"].includes(est) ? "ord" : ["Recibido", "Inspección pendiente", "Inspección solicitada a la compañía"].includes(est) ? "insp" : ["Finalizado", "Cerrado"].includes(est) ? "docs" : "datos")
       : (["Inspección pendiente", "Derivado a liquidador"].includes(est) ? "liq" : ["Finalizado", "Cerrado"].includes(est) ? "docs" : "datos");
@@ -3200,6 +3208,42 @@ function openFicha(row){
     html += secs.map(x => `<div data-panel="${x.k}" style="${x.k === tabAct ? "" : "display:none"}">${x.html}</div>`).join("");
     $("modalBody").innerHTML = html;
     const msg = $("fcMsg");
+    // ---- Recordatorios con fecha ----
+    const fmtF = f => String(f || "").split("-").reverse().join("/");
+    const recPintar = () => {
+      const box = $("srList"); if(!box) return;
+      const l = recCache || [];
+      box.innerHTML = l.length ? `<div class="tblwrap"><table><thead><tr><th>Fecha</th><th>Recordatorio</th><th>Estado</th><th></th></tr></thead><tbody>${l.map(x => `<tr><td style="white-space:nowrap"><b>${esc(fmtF(x.fecha))}</b></td><td style="white-space:pre-wrap">${esc(x.nota)}</td><td>${x.enviado ? `<span class="pill k-mut">Enviado ${esc(x.enviado)}</span>` : '<span class="pill k-warn">Pendiente</span>'}</td><td>${x.enviado ? "" : `<button class="btn sm" data-srb="${esc(x.id)}">Borrar</button>`}</td></tr>`).join("")}</tbody></table></div>` : `<div class="muted" style="padding:0">Este siniestro no tiene recordatorios.</div>`;
+      box.querySelectorAll("[data-srb]").forEach(b => b.onclick = async () => {
+        if(!confirm("¿Borrar este recordatorio?")) return;
+        b.disabled = true;
+        try{ const r = await apiPost({action:"admin_sin_rec_guardar", key:KEY, borrar: b.dataset.srb}); if(!r.ok) throw new Error(r.error); recCache = recCache.filter(x => x.id !== b.dataset.srb); pintar(); }
+        catch(e){ err(e.message || "No se pudo borrar."); b.disabled = false; }
+      });
+    };
+    const recCargar = async () => {
+      try{ const r = await apiPost({action:"admin_sin_rec_list", key:KEY, tramite:t}); if(!r.ok) throw new Error(r.error);
+        const antes = JSON.stringify(recCache); recCache = r.recordatorios || []; if(antes !== JSON.stringify(recCache)) pintar(); else recPintar(); }
+      catch(e){ if($("srList")) $("srList").innerHTML = `<div class="err">${esc(e.message || "No se pudieron cargar los recordatorios.")}</div>`; }
+    };
+    if(recCache) recPintar(); else recCargar();
+    $("modalBody").querySelectorAll("[data-srd]").forEach(b => b.onclick = () => { const d = new Date(Date.now() + Number(b.dataset.srd) * 864e5 - new Date().getTimezoneOffset() * 6e4); $("srFecha").value = d.toISOString().slice(0, 10); });
+    $("srAdd").onclick = async () => {
+      const f = $("srFecha").value, n = $("srNota").value.trim();
+      if(!f){ err("Elegí la fecha del recordatorio."); msg.scrollIntoView({block:"center"}); return; }
+      if(!n){ err("Escribí qué querés que te recordemos."); msg.scrollIntoView({block:"center"}); return; }
+      const b = $("srAdd"); b.disabled = true; b.textContent = "Guardando…";
+      try{ const r = await apiPost({action:"admin_sin_rec_guardar", key:KEY, tramite:t, fecha:f, nota:n}); if(!r.ok) throw new Error(r.error);
+        recCache = (recCache || []).concat([{id: r.id, tramite: t, fecha: f, nota: n, enviado: ""}]).sort((a, b) => a.fecha < b.fecha ? -1 : 1);
+        tabAct = "recor"; pintar(); ok(`Listo: el ${fmtF(f)} te llega el recordatorio por mail a consultas@.`); }
+      catch(e){ err(e.message || "No se pudo guardar."); b.disabled = false; b.textContent = "Agregar recordatorio"; msg.scrollIntoView({block:"center"}); }
+    };
+    $("srPrueba").onclick = async () => {
+      const b = $("srPrueba"); b.disabled = true;
+      try{ const r = await apiPost({action:"admin_sin_rec_prueba", key:KEY, tramite:t, fecha:$("srFecha").value, nota:$("srNota").value.trim() || "Texto de ejemplo del recordatorio"}); if(!r.ok) throw new Error(r.error); ok("Prueba enviada a consultas@gosalbez.com.ar."); }
+      catch(e){ err(e.message || "No se pudo enviar la prueba."); }
+      b.disabled = false; msg.scrollIntoView({block:"center"});
+    };
     // ---- Botones de WhatsApp: abren el chat del asegurado con el mensaje escrito ----
     const waTexto = k => {
       const v = id => ($(id) ? $(id).value.trim() : "");
