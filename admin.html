@@ -2952,7 +2952,7 @@ function openFicha(row){
       const v = id => ($(id) ? $(id).value.trim() : "");
       const nom = String(row.Nombre || "").split(",").pop().trim().split(/\s+/)[0] || "";
       const hola = `Hola${nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : ""}, te escribimos de Gosalbez Broker de Seguros`;
-      const ref = row.Patente ? ` de tu vehículo ${row.Patente}` : row["Siniestro compania"] ? ` N° ${row["Siniestro compania"]}` : "";
+      const ref = row.Patente ? ` del vehículo ${row.Patente}` : row["Siniestro compania"] ? ` N° ${row["Siniestro compania"]}` : "";
       const APP = "https://app.gosalbez.com.ar";
       const linea = (lab, x) => x ? `\n${lab}: ${x}` : "";
       const nota = id => v(id) ? "\n\n" + v(id) : "";
