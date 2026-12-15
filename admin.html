@@ -1254,13 +1254,18 @@ function planPagoHtml(r){
 const prodDe = r => String(r.Productor || "").replace(/\s+/g, " ").trim();
 function tdFila(c, i){
   const r = c.r, rd = riesgoDe(r).resumen, prem = num(r.Premio), prim = num(r.Prima);
-  return `<tr class="fila" data-i="${c.i}" style="cursor:pointer"><td><b>${esc(r.Poliza)}</b></td><td><b>${esc(r.Compania)}</b><br><span class="tag">${esc(r.Ramo || "—")}</span>${prodDe(r) ? `<br><small class="muted" style="padding:0" title="Productor">${esc(prodDe(r))}</small>` : ""}</td>` +
+  return `<tr class="fila" data-i="${c.i}" style="cursor:pointer"><td><b>${esc(r.Poliza)}</b>${tdRenovTxt(r)}</td><td><b>${esc(r.Compania)}</b><br><span class="tag">${esc(r.Ramo || "—")}</span>${prodDe(r) ? `<br><small class="muted" style="padding:0" title="Productor">${esc(prodDe(r))}</small>` : ""}</td>` +
     `<td style="white-space:normal;min-width:200px"><b>${esc(nombreDe(r))}</b><br><span class="muted" style="padding:0">${rd}</span></td>` +
     `<td>${prem ? `<b>${money(prem)}</b>` : ""}${prim ? `<br><small class="muted" style="padding:0">Prima ${money(prim)}</small>` : ""}${cuotasResumen(r) ? `<br><small class="muted" style="padding:0">${cuotasResumen(r)}</small>` : ""}</td><td style="min-width:170px">${tdVigBar(c)}</td><td>${tdEstadoPill(c)}</td><td>${tdPdfCelda(r)}</td></tr>`;
 }
+function tdRenovTxt(r){
+  if(r._prev && r._prev.length) return `<br><small class="muted" style="padding:0;white-space:nowrap" title="${esc("Pólizas anteriores: " + r._prev.map(x => x.Poliza).join(", "))}">↻ renueva ${r._prev.length === 1 ? "N° " + esc(r._prev[0].Poliza) : r._prev.length + " anteriores"}</small>`;
+  if(r._renovada) return `<br><small style="padding:0;white-space:nowrap;color:var(--ok,#1a9b5b)">✓ renovada: N° ${esc(r._renovada.Poliza)}</small>`;
+  return "";
+}
 function tdTarjeta(c){
   const r = c.r, rd = riesgoDe(r).resumen, prem = num(r.Premio);
-  return `<div class="pcard" data-i="${c.i}" style="cursor:pointer"><div class="pcTop"><b>${esc(r.Compania)}</b><span>${tdPdfCelda(r)} ${tdEstadoPill(c)}</span></div><div class="pcPol">${esc(r.Poliza)} <span class="tag">${esc(r.Ramo || "—")}</span></div><div class="pcCli">${esc(nombreDe(r))}</div><div class="muted" style="padding:0">${rd}</div>${prodDe(r) ? `<div class="muted" style="padding:2px 0 0"><small>Productor: ${esc(prodDe(r))}</small></div>` : ""}${prem ? `<div class="pcPrem">${money(prem)}</div>` : ""}${cuotasResumen(r) ? `<div class="muted" style="padding:2px 0 0"><small>${cuotasResumen(r)}</small></div>` : ""}${tdVigBar(c)}</div>`;
+  return `<div class="pcard" data-i="${c.i}" style="cursor:pointer"><div class="pcTop"><b>${esc(r.Compania)}</b><span>${tdPdfCelda(r)} ${tdEstadoPill(c)}</span></div><div class="pcPol">${esc(r.Poliza)} <span class="tag">${esc(r.Ramo || "—")}</span>${tdRenovTxt(r).replace("<br>", " ")}</div><div class="pcCli">${esc(nombreDe(r))}</div><div class="muted" style="padding:0">${rd}</div>${prodDe(r) ? `<div class="muted" style="padding:2px 0 0"><small>Productor: ${esc(prodDe(r))}</small></div>` : ""}${prem ? `<div class="pcPrem">${money(prem)}</div>` : ""}${cuotasResumen(r) ? `<div class="muted" style="padding:2px 0 0"><small>${cuotasResumen(r)}</small></div>` : ""}${tdVigBar(c)}</div>`;
 }
 // ---- Documentos adjuntos de una póliza (PDF) ----
 const polDocKey = r => normPat(r.Patente) || ("POL" + normPat(r.Compania).slice(0, 4) + normPat(r.Poliza));
@@ -1319,6 +1324,13 @@ async function docsPoliza(c){
 }
 
 let polTab = "datos";
+function renovHtml(r){
+  const cadena = r._renovada ? [r._renovada].concat(r._renovada._prev || []) : [r].concat(r._prev || []);
+  if(cadena.length < 2) return "";
+  const fila = x => { const c = tdClasif(x), yo = x === r;
+    return `<tr${yo ? ' style="background:var(--tint,rgba(11,107,255,.07))"' : ` data-rv="${datosModulo.rows.indexOf(x)}" style="cursor:pointer"`}><td><b>${esc(x.Poliza)}</b>${yo ? ' <small class="muted" style="padding:0">(esta)</small>' : ""}</td><td>${esc(x.Inicio || "")} → ${esc(x.Fin || "")}</td><td>${x.Endoso ? "Endoso " + esc(x.Endoso) : ""}</td><td>${num(x.Premio) ? money(num(x.Premio)) : ""}</td><td>${x === cadena[0] ? '<span class="pill k-ok">Actual</span>' : '<span class="pill k-mut">Renovada</span>'} ${tdEstadoPill({...c, r: x})}</td></tr>`; };
+  return `<div class="panelBox"><h3>Renovaciones de esta unidad</h3><div class="muted" style="padding:0 0 8px">De la más nueva a la más vieja. Tocá una para abrirla.</div><div class="tblwrap"><table><thead><tr><th>Póliza</th><th>Vigencia</th><th></th><th>Premio</th><th>Estado</th></tr></thead><tbody>${cadena.map(fila).join("")}</tbody></table></div></div>`;
+}
 function abrirPoliza(c){
   const r = c.r, prem = num(r.Premio);
   const tieneMail = String(r.Email || "").trim(), tieneTel = String(r.Telefono || "").trim();
@@ -1338,7 +1350,8 @@ function abrirPoliza(c){
     {k: "riesgo", lab: "Riesgo", html: caja(["Riesgo asegurado"], "No hay datos del riesgo asegurado.")},
     {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: (fichaSecciones(r, ["Importes"]) ? caja(["Importes"], "") : "") + planPagoHtml(r)},
     {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
-    {k: "hist", lab: "Historia", html: hist, oculto: !hist}
+    {k: "hist", lab: "Historia", html: hist, oculto: !hist},
+    {k: "renov", lab: "Renovaciones" + (r._prev ? " (" + r._prev.length + ")" : ""), html: renovHtml(r), oculto: !r._prev && !r._renovada}
   ];
   let verMas = false;
   const tab = () => secs.some(x => x.k === polTab && !x.oculto) ? polTab : "datos";
@@ -1355,6 +1368,7 @@ function abrirPoliza(c){
     secs.map(x => `<div data-ppanel="${x.k}" class="polPanel">${x.html}</div>`).join("");
   pintarTabs();
   docsPoliza(c);
+  $("drawerBody").querySelectorAll("[data-rv]").forEach(tr => tr.onclick = () => { const x = datosModulo.rows[Number(tr.dataset.rv)]; if(x) abrirPoliza(Object.assign({r: x, i: Number(tr.dataset.rv)}, tdClasif(x))); });
   $("btnEditPol").onclick = () => { cerrarPoliza(); altaAbrir("poliza", r); };
   $("btnEndPol").onclick = () => { cerrarPoliza(); altaAbrir("endoso", r); };
   $("drawer").classList.remove("hide"); $("drawerScrim").classList.remove("hide");
@@ -1363,12 +1377,42 @@ function cerrarPoliza(){ $("drawer").classList.add("hide"); $("drawerScrim").cla
 $("drawerCerrar").onclick = cerrarPoliza; $("drawerScrim").onclick = cerrarPoliza;
 document.addEventListener("keydown", e => { if(e.key === "Escape") cerrarPoliza(); });
 
+// ---- Renovaciones: la misma unidad (patente) o la póliza que "renueva" a otra se agrupan; se muestra la más nueva ----
+let tdAgrupar = true;
+function agruparRenovaciones(rows){
+  if(datosModulo._agr === rows && datosModulo._agrMovs === datosModulo.movs) return;
+  datosModulo._agr = rows; datosModulo._agrMovs = datosModulo.movs;
+  const par = rows.map((_, i) => i), raiz = i => { while(par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; }, unir = (a, b) => { a = raiz(a); b = raiz(b); if(a !== b) par[b] = a; };
+  const cia = r => cuotaKey(r.Compania, "").split("|")[0], nPol = x => normPat(x).replace(/^0+/, "");
+  const porPat = {}, porPol = {};
+  rows.forEach((r, i) => { delete r._prev; delete r._ant; delete r._renovada;
+    const pt = normPat(r.Patente); if(pt.length >= 6) (porPat[cia(r) + "|" + pt] = porPat[cia(r) + "|" + pt] || []).push(i);
+    (porPol[cia(r) + "|" + nPol(r.Poliza)] = porPol[cia(r) + "|" + nPol(r.Poliza)] || []).push(i); });
+  Object.values(porPat).forEach(l => l.forEach(i => unir(l[0], i)));
+  // "Renueva a la póliza N° X" (historia de la compañía)
+  Object.entries(datosModulo.movs || {}).forEach(([k, l]) => { const c = k.split("|")[0]; l.forEach(m => { if(!m.Renueva) return;
+    const a = porPol[c + "|" + nPol(m.Renueva)], b = porPol[k]; if(a && b && a.length === 1 && b.length === 1) unir(a[0], b[0]); }); });
+  const grupos = {}; rows.forEach((r, i) => (grupos[raiz(i)] = grupos[raiz(i)] || []).push(i));
+  Object.values(grupos).forEach(ix => {
+    if(new Set(ix.map(i => nPol(rows[i].Poliza))).size < 2) return;
+    const ini = i => parseDateFlexible(rows[i].Inicio) || 0;
+    ix.sort((a, b) => ini(b) - ini(a));
+    const prin = rows[ix[0]], iniP = ini(ix[0]);
+    const ant = ix.slice(1).filter(i => { const c = tdClasif(rows[i]); return nPol(rows[i].Poliza) !== nPol(prin.Poliza) && (c.g === "vencidas" || c.g === "anuladas" || (parseDateFlexible(rows[i].Fin) || 0) <= iniP + 5 * 864e5); });
+    if(!ant.length) return;
+    ant.forEach(i => { rows[i]._ant = true; rows[i]._renovada = prin; });
+    prin._prev = ant.map(i => rows[i]);
+  });
+}
 function renderTodas(){
   if(currentTab === "CAR:SMO"){ if($("tdCia").value !== "SMG"){ tdPage = 1; } llenarCiaSmg = true; } else if(llenarCiaSmg){ llenarCiaSmg = false; $("tdCia").value = ""; }
+  agruparRenovaciones(datosModulo.rows);
   const base = datosModulo.rows.map((r, i) => Object.assign({r, i}, tdClasif(r)));
-  const cnt = {todas: base.length, vigentes: 0, porvencer: 0, vencidas: 0, anuladas: 0};
-  base.forEach(c => { cnt[c.g]++; });
-  const prima = base.filter(c => c.g === "vigentes" || c.g === "porvencer").reduce((s, c) => s + num(c.r.Premio), 0);
+  const visibles = tdAgrupar ? base.filter(c => !c.r._ant) : base;
+  const nAnt = base.length - base.filter(c => !c.r._ant).length;
+  const cnt = {todas: visibles.length, vigentes: 0, porvencer: 0, vencidas: 0, anuladas: 0};
+  visibles.forEach(c => { cnt[c.g]++; });
+  const prima = visibles.filter(c => c.g === "vigentes" || c.g === "porvencer").reduce((s, c) => s + num(c.r.Premio), 0);
   const k = (n, t, c) => `<div class="kpi ${c || ""}"><b>${n}</b><span>${t}</span></div>`;
   $("tdKpi").innerHTML = k(cnt.vigentes + cnt.porvencer, "Vigentes", "k-ok") + k(cnt.porvencer, "Por vencer (30 días)", "k-warn") + k(cnt.anuladas, "Anuladas", "k-mut") + (prima ? k(money(prima), "Premio total vigente") : "");
   const vigAgr = {...cnt}; // "Vigentes" incluye por vencer, como en Adminse
@@ -1377,14 +1421,15 @@ function renderTodas(){
   const llenar = (id, vals, todos) => { const el = $(id), v = el.value; el.innerHTML = `<option value="">${todos}</option>` + [...new Set(vals)].filter(Boolean).sort().map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join(""); el.value = [...el.options].some(o => o.value === v) ? v : ""; };
   llenar("tdCia", base.map(c => c.r.Compania), "Todas las compañías"); if(currentTab === "CAR:SMO") $("tdCia").value = [...$("tdCia").options].map(o => o.value).find(v => /^smg$/i.test(v)) || ""; llenar("tdRamo", base.map(c => c.r.Ramo), "Todos los ramos"); llenar("tdProd", base.map(c => prodDe(c.r) || "Sin productor"), "Todos los productores");
   const q = $("tdBuscar").value.trim().toLowerCase(), cia = $("tdCia").value, ramo = $("tdRamo").value, prodSel = $("tdProd").value;
-  let f = base.filter(c => (tdFiltro === "todas" || (tdFiltro === "vigentes" ? c.g === "vigentes" || c.g === "porvencer" : c.g === tdFiltro)) &&
+  let f = visibles.filter(c => (tdFiltro === "todas" || (tdFiltro === "vigentes" ? c.g === "vigentes" || c.g === "porvencer" : c.g === tdFiltro)) &&
     (!cia || c.r.Compania === cia) && (!ramo || c.r.Ramo === ramo) && (!prodSel || (prodDe(c.r) || "Sin productor") === prodSel) &&
-    (!q || BUSQ_CAMPOS.some(h => String(c.r[h] || "").toLowerCase().includes(q))));
+    (!q || BUSQ_CAMPOS.some(h => String(c.r[h] || "").toLowerCase().includes(q)) || String(c.r.PolizaAlt || "").includes(q) || (c.r._prev || []).some(x => String(x.Poliza).toLowerCase().includes(q))));
   const ord = $("tdOrden").value;
   f.sort((a, b) => ord === "cli" ? nombreDe(a.r).localeCompare(nombreDe(b.r), "es") : ord === "premio" ? num(b.r.Premio) - num(a.r.Premio) :
     ord === "inicio" ? ((parseDateFlexible(b.r.Inicio) || 0) - (parseDateFlexible(a.r.Inicio) || 0)) : ((a.d || 8e15) - (b.d || 8e15)));
   datosModulo.tdLista = f;
-  $("tdConteo").textContent = f.length + (f.length === 1 ? " póliza" : " pólizas");
+  $("tdConteo").innerHTML = esc(f.length + (f.length === 1 ? " póliza" : " pólizas")) + ` <label style="display:inline-flex;gap:6px;align-items:center;margin-left:10px;font-size:.84rem;cursor:pointer" title="Las pólizas viejas que ya se renovaron quedan dentro de la nueva"><input type="checkbox" id="tdAgr" style="width:auto"${tdAgrupar ? " checked" : ""}> Agrupar renovaciones${nAnt ? ` <small class="muted" style="padding:0">(${nAnt} anteriores)</small>` : ""}</label>`;
+  $("tdAgr").onchange = e => { tdAgrupar = e.target.checked; tdPage = 1; renderTodas(); };
   document.querySelectorAll("#tdVista button").forEach(b => b.classList.toggle("on", b.dataset.v === tdVista));
   if(!f.length){ $("tdTabla").innerHTML = `<div class="muted">No hay pólizas para mostrar.</div>`; return; }
   const paginas = Math.max(1, Math.ceil(f.length / TD_PAGE)); if(tdPage > paginas) tdPage = paginas;
@@ -5306,7 +5351,10 @@ async function cargarBusqueda(forzar){
     const rusR = rus.ok ? canonRamos(rus.rows || []) : []; datosModulo.rusAct = rus.ok ? (rus.actualizado || "") : "";
     admR.filter(a => /r[ií]o\s*uruguay/i.test(a.Compania || "")).forEach(a => { admMer["RUS|" + nP(String(a.Poliza).split(/[-\/]/).pop())] = a; if(a.Patente) admMer["RUSP|" + nPat(a.Patente)] = a; });
     rusR.forEach(r => { const a = admMer["RUS|" + nP(String(r.Poliza).split("-").pop())] || (r.Patente && admMer["RUSP|" + nPat(r.Patente)]); if(a){ usadas.add(a); ["Email","Telefono","CUIT","DNI","Suma","Premio"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
-    merR.forEach(r => { const a = admMer[nP(r.Poliza)] || admMer[nP(r.IdRef)]; if(a){ usadas.add(a); ["Email","Telefono","Patente","Tomador","CUIT","DNI"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
+    // Mercantil: su archivo trae el N° con el prefijo de sección "5" (517004736) y Adminse sin él (17004736): es la misma póliza.
+    const sin5 = x => { const n = nP(x); return /^5\d{8}$/.test(n) ? n.slice(1) : n; };
+    admR.filter(a => /mercantil/i.test(a.Compania || "")).forEach(a => { if(!admMer[sin5(a.Poliza)]) admMer[sin5(a.Poliza)] = a; });
+    merR.forEach(r => { const a = admMer[nP(r.Poliza)] || admMer[sin5(r.Poliza)] || admMer[nP(r.IdRef)] || admMer[sin5(r.IdRef)]; if(a){ usadas.add(a); ["Email","Telefono","Patente","Tomador","CUIT","DNI","Premio","Prima","Suma","Productor","Domicilio","Cuotas"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); if(nP(a.Poliza) !== nP(r.Poliza)) r.PolizaAlt = a.Poliza; } push(r); });
     admR.forEach(r => { if(galR.length && /galicia/i.test(r.Compania || "") && r.Origen !== "Manual") return; if(usadas.has(r)) return; push(r); });
     (veh.ok ? (veh.rows || []) : []).forEach(r => push(Object.assign({}, r, {Ramo: "Automotores", Compania: r.Compania || "SMG"})));
     (otr.ok ? (otr.rows || []) : []).forEach(o => push({Compania:"SMG", Ramo: ramoCanon(o.Ramo || (otr.ramos || {})[o.CodRamo] || ""), Poliza: o.Poliza, Asegurado: o.Cliente, Inicio: o.Inicio, Fin: o.Fin}));
