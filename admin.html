@@ -5352,7 +5352,7 @@ async function cargarBusqueda(forzar){
     admR.filter(a => /r[ií]o\s*uruguay/i.test(a.Compania || "")).forEach(a => { admMer["RUS|" + nP(String(a.Poliza).split(/[-\/]/).pop())] = a; if(a.Patente) admMer["RUSP|" + nPat(a.Patente)] = a; });
     rusR.forEach(r => { const a = admMer["RUS|" + nP(String(r.Poliza).split("-").pop())] || (r.Patente && admMer["RUSP|" + nPat(r.Patente)]); if(a){ usadas.add(a); ["Email","Telefono","CUIT","DNI","Suma","Premio"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); } push(r); });
     // Mercantil: su archivo trae el N° con el prefijo de sección "5" (517004736) y Adminse sin él (17004736): es la misma póliza.
-    const sin5 = x => { const n = nP(x); return /^5\d{8}$/.test(n) ? n.slice(1) : n; };
+    const sin5 = x => { const n = nP(x), m = n.length === 9 && n.match(/^(350|5)(\d+)$/); return m ? m[2].replace(/^0+/, "") : n; };
     admR.filter(a => /mercantil/i.test(a.Compania || "")).forEach(a => { if(!admMer[sin5(a.Poliza)]) admMer[sin5(a.Poliza)] = a; });
     merR.forEach(r => { const a = admMer[nP(r.Poliza)] || admMer[sin5(r.Poliza)] || admMer[nP(r.IdRef)] || admMer[sin5(r.IdRef)]; if(a){ usadas.add(a); ["Email","Telefono","Patente","Tomador","CUIT","DNI","Premio","Prima","Suma","Productor","Domicilio","Cuotas"].forEach(k => { if(!r[k] && a[k]) r[k] = a[k]; }); if(nP(a.Poliza) !== nP(r.Poliza)) r.PolizaAlt = a.Poliza; } push(r); });
     const merNums = new Set(merR.map(r => sin5(r.Poliza)));
