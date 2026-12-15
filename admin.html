@@ -1406,6 +1406,7 @@ function grupoDe(r){
   return "";
 }
 const grupoInfo = n => ((datosModulo.grupos || {}).lista || []).find(g => g.Grupo === n) || null;
+const sinPie = () => { const f = $("modalOverlay").querySelector(".modalFoot"); if(f) f.style.display = "none"; };
 const grItem = r => ({clave: grClave(r), compania: r.Compania || "", poliza: String(r.Poliza || ""), patente: normPat(r.Patente)});
 async function asignarGrupo(lista, grupo){
   for(let i = 0; i < lista.length; i += 300){
@@ -1415,6 +1416,7 @@ async function asignarGrupo(lista, grupo){
   const a = datosModulo.grupos.asign; lista.forEach(r => { if(grupo) a[grClave(r)] = grupo; else delete a[grClave(r)]; });
 }
 function abrirGrupos(sel){
+  sinPie();
   const L = () => (datosModulo.grupos || {}).lista || [];
   const cant = n => (datosModulo.rows || []).filter(r => !r._ant && grupoDe(r) === n).length;
   const pintar = (edit) => {
@@ -1456,6 +1458,7 @@ function abrirGrupos(sel){
   $("modalOverlay").classList.remove("hide");
 }
 function abrirAsignarGrupo(){
+  sinPie();
   const l = (datosModulo.tdLista || []).map(c => c.r);
   if(!l.length) return;
   const L = (datosModulo.grupos || {}).lista || [];
@@ -1475,6 +1478,7 @@ function abrirAsignarGrupo(){
   $("modalOverlay").classList.remove("hide");
 }
 function abrirEnviarGrupo(){
+  sinPie();
   const n = $("tdGrupo").value, g = grupoInfo(n); if(!g) return;
   const lista = (datosModulo.rows || []).filter(r => !r._ant && grupoDe(r) === n);
   const vig = r => ["vigentes", "porvencer"].includes(tdClasif(r).g);
@@ -3526,7 +3530,7 @@ function openDetail(tab, headers, row){
   `).join("");
   $("modalOverlay").classList.remove("hide");
 }
-function closeDetail(){ $("modalOverlay").classList.add("hide"); $("modalOverlay").querySelector(".modalCard").classList.remove("ancho"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
+function closeDetail(){ $("modalOverlay").classList.add("hide"); { const f = $("modalOverlay").querySelector(".modalFoot"); if(f) f.style.display = ""; } $("modalOverlay").querySelector(".modalCard").classList.remove("ancho"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
 $("btnCerrarModal").onclick = closeDetail;
 $("modalOverlay").addEventListener("click", e => { if(e.target.id === "modalOverlay") closeDetail(); });
 $("btnDescargarPdf").onclick = () => window.print();
