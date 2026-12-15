@@ -834,8 +834,8 @@ function show(id,fixed){
       let ult="";
       const poner=(k,v)=>{const el=$("panel").querySelector(`[data-k="${k}"]`);if(!el||!v||(el.tagName!=="SELECT"&&el.value.trim()))return false;
         if(el.tagName==="SELECT"){const o=[...el.options].find(o=>o.value.toUpperCase()===String(v).toUpperCase()||o.value.toUpperCase().includes(String(v).toUpperCase()));if(!o)return false;el.value=o.value}else el.value=v;
-        el.classList.add("autoFill");el.addEventListener("input",()=>el.classList.remove("autoFill"),{once:true});
-        el.dispatchEvent(new Event("input",{bubbles:true}));return true};
+        el.dispatchEvent(new Event("input",{bubbles:true}));
+        el.classList.add("autoFill");const quitar=()=>el.classList.remove("autoFill");el.addEventListener("input",quitar,{once:true});el.addEventListener("change",quitar,{once:true});return true};
       const buscar=async()=>{
         const v=pat.value.toUpperCase().replace(/[^A-Z0-9]/g,"");
         if(v.length<6){caja("no","✏️","Falta completar la patente","Escribila completa (por ejemplo AB123CD o ABC123) y tocá “Buscar”.");return}ult=v;
