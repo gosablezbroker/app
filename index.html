@@ -228,7 +228,19 @@ html.deepMode .hero,html.deepMode .secT,html.deepMode .sub,html.deepMode #opts,h
 .credGrua{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;background:var(--navy);color:#fff}
 .credGrua span{font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;opacity:.85;font-weight:600}
 .credGrua b{font-size:1.15rem;font-weight:800}
-@media print{.waFab{display:none!important}}
+/* Cada opción del menú se abre en una ventana aparte, encima de la pantalla */
+@media screen{
+  #panel:not(:empty){position:fixed;inset:0;z-index:50;max-width:none;margin:0;background:rgba(10,20,40,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:5vh 14px 8vh;animation:pnFondo .18s ease}
+  #panel:not(:empty)>.panel{position:relative;max-width:780px;margin:0 auto;box-shadow:0 30px 80px -20px rgba(0,0,0,.55);animation:pnSube .22s ease}
+  html.pnAbierto,html.pnAbierto body{overflow:hidden}
+  .pnX{position:absolute;top:14px;right:14px;width:40px;height:40px;border-radius:50%;border:0;background:var(--tint,#e8efff);color:var(--tx,#122246);font-size:1.3rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2}
+  .pnX:hover{background:rgba(5,80,230,.16)}
+  #panel:not(:empty)>.panel>h2{padding-right:48px}
+}
+@keyframes pnFondo{from{opacity:0}}
+@keyframes pnSube{from{opacity:0;transform:translateY(18px)}}
+@media screen and (max-width:600px){#panel:not(:empty){padding:0}#panel:not(:empty)>.panel{min-height:100%;border-radius:0;margin:0}}
+@media print{.waFab{display:none!important}#panel{position:static!important;background:none!important;padding:0!important;overflow:visible!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.pnX{display:none!important}}
 @media print{
   @page{size:A4;margin:14mm}
   html,body{background:#fff!important;height:auto!important;min-height:0!important;margin:0!important}
@@ -494,8 +506,19 @@ function backToMenu(){
   document.querySelectorAll(".opt").forEach(b=>b.classList.remove("on"));
   $("panel").innerHTML="";
   document.documentElement.classList.remove("deepMode");
-  $("opts").scrollIntoView({behavior:"smooth",block:"start"});
 }
+// Ventana aparte: botón ✕ para cerrar, clic afuera o tecla Esc. Se bloquea el scroll de atrás.
+new MutationObserver(()=>{
+  const pn=$("panel"),p=pn.firstElementChild,abierto=!!p;
+  document.documentElement.classList.toggle("pnAbierto",abierto);
+  if(!p||!p.classList.contains("panel"))return;
+  if(!p.querySelector(":scope>.pnX")){
+    const x=document.createElement("button");x.type="button";x.className="pnX";x.setAttribute("aria-label","Cerrar");x.title="Cerrar";x.textContent="✕";
+    x.onclick=backToMenu;p.insertBefore(x,p.firstChild);pn.scrollTop=0;
+  }
+}).observe($("panel"),{childList:true});
+$("panel").addEventListener("click",e=>{if(e.target===$("panel"))backToMenu()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("panel").firstElementChild&&!document.querySelector(".authGate:not(.hide)")?.offsetParent)backToMenu()});
 // Botón "Volver" arriba de cada pantalla: vuelve al paso anterior (o al menú principal).
 new MutationObserver(()=>{
   const p=$("panel").firstElementChild;
