@@ -2860,7 +2860,7 @@ async function verSinDoc(id, msgBox){
 function openFicha(row){
   const t = String(row.Tramite);
   const auto = String(row.Tipo || "") === "Siniestro automotor";
-  document.querySelector(".modalCard").classList.add("ancho");
+  $("modalOverlay").querySelector(".modalCard").classList.add("ancho");
   $("modalTitle").textContent = "Siniestro " + t;
   $("printSub").textContent = "Siniestro " + t + " · generado el " + new Date().toLocaleString("es-AR");
   const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
@@ -3278,7 +3278,7 @@ function openDetail(tab, headers, row){
   `).join("");
   $("modalOverlay").classList.remove("hide");
 }
-function closeDetail(){ $("modalOverlay").classList.add("hide"); document.querySelector(".modalCard").classList.remove("ancho"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
+function closeDetail(){ $("modalOverlay").classList.add("hide"); $("modalOverlay").querySelector(".modalCard").classList.remove("ancho"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
 $("btnCerrarModal").onclick = closeDetail;
 $("modalOverlay").addEventListener("click", e => { if(e.target.id === "modalOverlay") closeDetail(); });
 $("btnDescargarPdf").onclick = () => window.print();
