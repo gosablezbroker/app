@@ -2863,21 +2863,26 @@ function openFicha(row){
   $("printSub").textContent = "Siniestro " + t + " · generado el " + new Date().toLocaleString("es-AR");
   const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
   const RECST = ["Iniciado","Aceptado","Pagos","Finalizado"];
-  let datosAbierto = false, datosCache = null;
+  let datosCache = null, tabAct = null, verMas = false;
   const waB = (k, lab) => `<button type="button" class="btn sm" data-wa="${k}" title="Abre WhatsApp con el mensaje ya escrito: revisalo y apretá Enviar" style="background:#25D366;border-color:#25D366;color:#fff">🟢 ${lab || "WhatsApp"}</button>`;
-  const card = (num, titulo, ayuda, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin-bottom:14px;background:var(--card)">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span style="flex:none;width:26px;height:26px;border-radius:50%;background:var(--ac);color:#fff;font-weight:800;font-size:.85rem;display:flex;align-items:center;justify-content:center">${num}</span><b style="font-size:1rem">${titulo}</b></div>
-    <p class="muted" style="margin:0 0 10px;font-size:.85rem">${ayuda}</p>${inner}</div>`;
+  // Cada sección es una pestaña; solo se ve una a la vez
+  const card = (titulo, ayuda, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:0 14px 14px 14px;padding:14px 16px;margin-bottom:14px;background:var(--card)">
+    <b style="font-size:1rem;display:block;margin-bottom:2px">${titulo}</b><p class="muted" style="margin:0 0 10px;font-size:.85rem">${ayuda}</p>${inner}</div>`;
   const pintar = () => {
     const insp = hubInsp[t], rec = hubRec[t];
     const hab = !!String(row["Reclamo habilitado"] || "").trim();
     const est = String(row.Estado || "Recibido"); const lst = ESTADOS.includes(est) ? ESTADOS : [est].concat(ESTADOS);
+    const secs = [], S = (k, lab, titulo, ayuda, inner, oculto) => secs.push({k, lab, oculto: !!oculto, html: card(titulo, ayuda, inner)});
+    const mail = row["Email formulario"] || row["Email sesion"] || "";
     let html = `<div id="fcMsg"></div>
-    <div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(row.Nombre || "Sin nombre")}</b> · ${esc(row.Tipo || "")}${row.Patente ? " · Patente <b>" + esc(row.Patente) + "</b>" : ""}<br><span class="muted">Denuncia del ${esc(row.Fecha || "")}${(row["Email formulario"] || row["Email sesion"]) ? " · " + esc(row["Email formulario"] || row["Email sesion"]) : ""}</span>${row["Siniestro compania"] || row.Compania ? `<br><span>${esc(row.Compania || "")}${row["Siniestro compania"] ? " · Siniestro N° <b>" + esc(row["Siniestro compania"]) + "</b>" : ""}${row.Poliza ? " · Póliza " + esc(row.Poliza) : ""}${row["Fecha siniestro"] ? " · ocurrido el " + esc(row["Fecha siniestro"]) : ""}</span>` : ""}${row.Lugar ? `<br><span class="muted">Lugar: ${esc(row.Lugar)}</span>` : ""}${row.Descripcion ? `<div class="muted" style="margin-top:4px;white-space:pre-wrap">${esc(row.Descripcion)}</div>` : ""}<div style="margin-top:8px">${waB("hola", "Escribirle por WhatsApp")} <span class="muted" style="font-size:.8rem">${row.Celular ? "Cel. " + esc(row.Celular) : "Sin celular cargado: agregalo en “Ver / editar datos”."}</span></div></div>`;
-    html += `<details id="fcDatos" style="box-sizing:border-box;border:1px solid var(--bd);border-radius:14px;padding:12px 16px;margin-bottom:14px;background:var(--card)"${datosAbierto ? " open" : ""}>
-      <summary style="cursor:pointer;font-weight:800">✎ Ver / editar datos del siniestro y del asegurado</summary><div id="fcDatosBody" style="margin-top:10px"><div class="loading">Cargando…</div></div></details>`;
-    html += card(1, "Estado del siniestro", "Es lo que el cliente ve en “Mis siniestros”.",
-      `<select id="fcEstado" style="max-width:100%">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select> ${waB("estado", "Avisar el estado por WhatsApp")}`);
+    <div style="margin-bottom:12px;font-size:.92rem;line-height:1.5">
+      <div><b>${esc(row.Nombre || "Sin nombre")}</b>${row.Patente ? " · <b>" + esc(row.Patente) + "</b>" : ""} <span class="muted">· ${esc(row.Tipo || "")}</span></div>
+      <div class="muted" style="font-size:.84rem">${[row.Compania, row["Siniestro compania"] ? "Siniestro N° " + row["Siniestro compania"] : "", row.Poliza ? "Póliza " + row.Poliza : "", row["Fecha siniestro"] ? "ocurrido el " + row["Fecha siniestro"] : "", "denuncia del " + String(row.Fecha || "").split(" ")[0]].filter(Boolean).map(esc).join(" · ")}</div>
+      <div class="muted" style="font-size:.84rem">${row.Celular ? "Cel. " + esc(row.Celular) : "<span style='color:var(--danger)'>Sin celular</span>"}${mail ? " · " + esc(mail) : ""}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:.88rem">Estado</b><select id="fcEstado" style="max-width:100%;flex:0 1 auto">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select>${waB("estado", "Avisar estado")}${waB("hola", "Escribirle")}</div>
+    </div>`;
+    S("datos", "Datos", "Datos del siniestro y del asegurado", "Lo que denunció el cliente y sus datos de contacto. Podés corregir cualquier dato.",
+      `${row.Lugar ? `<p style="margin:0 0 4px;font-size:.9rem"><b>Lugar:</b> ${esc(row.Lugar)}</p>` : ""}${row.Descripcion ? `<p class="muted" style="margin:0 0 12px;font-size:.88rem;white-space:pre-wrap">${esc(row.Descripcion)}</p>` : ""}<div id="fcDatosBody"><div class="loading">Cargando…</div></div>`);
     if(auto){
       let ins = "";
       if(insp && insp["Fecha inspeccion"]) ins += `<div class="detailRow"><div class="lbl">Propuesta del cliente</div><div class="val"><b>${esc(insp["Fecha inspeccion"])}</b> · ${esc(insp.Lugar || "")}${insp.Localidad ? ", " + esc(insp.Localidad) : ""}</div></div>`;
@@ -2891,7 +2896,7 @@ function openFicha(row){
         <label style="display:flex;gap:8px;align-items:center;margin:2px 0 8px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="icAvisar" checked style="width:auto"> Avisarle al cliente por mail <small class="muted">(y el recordatorio del día anterior)</small></label>
         <div class="fw" id="icNotaW"><label>Aviso para el cliente <small class="muted">(opcional)</small></label><input id="icNota" type="text" placeholder="Ej: llevar cédula verde y DNI"></div>
         <button class="btn sm pri" id="fcCoord">${insp && insp["Fecha inspeccion"] ? "Actualizar y avisar al cliente" : "Guardar y avisar al cliente"}</button> ${waB("coord")}</div>`;
-      html += card(2, "Inspección del vehículo", "Pedile al cliente que elija fecha y lugar desde la app, o coordinala vos y avisale.", ins);
+      S("insp", "Inspección" + (insp && insp["Fecha inspeccion"] ? " ✓" : ""), "Inspección del vehículo", "Pedile al cliente que elija fecha y lugar desde la app, o coordinala vos y avisale.", ins, ["Reparación pendiente", "Destrucción total (en trámite)", "Finalizado", "Cerrado"].includes(est));
       // Órdenes de reparación y repuestos (después de la inspección)
       const ORD = ["Orden de reparación", "Orden de repuestos"], odocs = sinDocs.filter(d => String(d.tramite) === t && ORD.includes(String(d.tipo)));
       const habOrd = ["Inspeccionado", "Reparación pendiente", "Finalizado"].includes(est) || odocs.length;
@@ -2907,7 +2912,7 @@ function openFicha(row){
           <button class="btn sm pri" id="odEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar órdenes al asegurado</button> <button class="btn sm" id="odPrueba">Mandarme una prueba</button> ${waB("ord")}
           <p class="muted" style="margin:8px 0 0;font-size:.8rem">Le llega un mail con las órdenes adjuntas y el texto “La compañía envió la orden de reparación y repuestos. Ya podés coordinar con el taller la reparación.” (copia a siniestros@). El siniestro pasa a “Reparación pendiente”.</p>`;
       }
-      html += card(3, "Órdenes de reparación y repuestos", "Cuando la compañía las envía, adjuntalas y mandáselas al asegurado para que coordine con el taller.", od);
+      S("ord", "Órdenes" + (odocs.length ? " (" + odocs.length + ")" : ""), "Órdenes de reparación y repuestos", "Cuando la compañía las envía, adjuntalas y mandáselas al asegurado para que coordine con el taller.", od, !habOrd);
       let rc = "";
       if(rec) rc += `<div style="margin-bottom:8px;font-size:.9rem">Reclamo iniciado el ${esc(rec.Fecha || "")}. Estado: <select id="fcRecEst">${RECST.concat(RECST.includes(rec.Estado) ? [] : [rec.Estado]).map(e => `<option${e === rec.Estado ? " selected" : ""}>${esc(e)}</option>`).join("")}</select></div>`;
       rc += `<button class="btn sm" id="fcHab">${hab ? "Reenviar instructivo" : "Habilitar y enviar instructivo"}</button> ${waB("rec")}`;
@@ -2930,8 +2935,8 @@ function openFicha(row){
           <button class="btn sm" id="dtGuardar">Guardar contactos</button> <button class="btn sm pri" id="dtEnviar">✉ Avisar al asegurado: destrucción total declarada</button> <button class="btn sm" id="dtPrueba">Mandarme una prueba</button> ${waB("dt")}
           <p class="muted" style="margin:8px 0 0;font-size:.8rem">Le llega un mail (copia a siniestros@) informando que se declaró la destrucción total y que, una vez declarada, debe contactarse con la gestoría para iniciar los trámites, con los datos de la gestoría y del restero.</p>`;
       }
-      html += card(4, "Destrucción total", "Cuando la compañía declara la destrucción total del vehículo.", dt);
-      html += card(5, "Reclamo a la compañía del tercero", hab ? "Habilitado: el cliente ya puede cargar la documentación desde la app." : "Al habilitarlo, el cliente recibe un mail con el instructivo para cargar fotos y documentos.", rc);
+      S("dt", "Destrucción total", "Destrucción total", "Cuando la compañía declara la destrucción total del vehículo.", dt, !hayDt);
+      S("rec", "Reclamo tercero", "Reclamo a la compañía del tercero", hab ? "Habilitado: el cliente ya puede cargar la documentación desde la app." : "Al habilitarlo, el cliente recibe un mail con el instructivo para cargar fotos y documentos.", rc);
     }
     if(!auto){
       const I = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
@@ -2942,9 +2947,21 @@ function openFicha(row){
         ${row["Liquidador avisado"] ? `<p class="ok" style="margin:0 0 8px;font-size:.88rem">Se le avisó al asegurado el ${esc(String(row["Liquidador avisado"]).split(" ")[0])}. Podés volver a enviarlo.</p>` : ""}
         <button class="btn sm" id="lqGuardar">Guardar contacto</button> <button class="btn sm pri" id="lqEnviar">✉ Avisar al asegurado</button> <button class="btn sm" id="lqPrueba">Mandarme una prueba</button> ${waB("liq")}
         <p class="muted" style="margin:8px 0 0;font-size:.8rem">Le llega un mail (copia a siniestros@) diciendo que el siniestro fue derivado a un liquidador que se va a contactar, con su teléfono y mail. El estado pasa a “Derivado a liquidador”.</p>`;
-      html += card(2, "Derivado a liquidador", "Cuando la compañía deriva el siniestro a un liquidador: cargá su contacto y avisale al asegurado.", lq);
+      S("liq", "Liquidador", "Derivado a liquidador", "Cuando la compañía deriva el siniestro a un liquidador: cargá su contacto y avisale al asegurado.", lq);
     }
-    html += card(auto ? 6 : 3, "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div><div style="margin-top:8px">${waB("docs", "Avisarle por WhatsApp que tiene documentación")}</div>`);
+    const nDocs = sinDocs.filter(d => String(d.tramite) === t).length;
+    S("docs", "Documentos" + (nDocs ? " (" + nDocs + ")" : ""), "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div><div style="margin-top:8px">${waB("docs", "Avisarle por WhatsApp que tiene documentación")}</div>`);
+    // Pestaña sugerida según el estado
+    const sug = auto ? (est === "Destrucción total (en trámite)" ? "dt" : ["Inspeccionado", "Reparación pendiente"].includes(est) ? "ord" : ["Recibido", "Inspección pendiente", "Inspección solicitada a la compañía"].includes(est) ? "insp" : ["Finalizado", "Cerrado"].includes(est) ? "docs" : "datos")
+      : (["Inspección pendiente", "Derivado a liquidador"].includes(est) ? "liq" : ["Finalizado", "Cerrado"].includes(est) ? "docs" : "datos");
+    const sugS = secs.find(x => x.k === sug && !x.oculto) ? sug : "datos";
+    if(!tabAct || !secs.some(x => x.k === tabAct)) tabAct = sugS;
+    const hayOcultas = secs.some(x => x.oculto && x.k !== tabAct);
+    html += `<div id="fcTabs" style="display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end">` + secs.map(x => {
+      const on = x.k === tabAct;
+      return `<button type="button" data-tab="${x.k}" class="${x.oculto && !on && !verMas ? "hide" : ""}" style="border:1px solid var(--bd);border-bottom:${on ? "1px solid var(--card)" : "1px solid var(--bd)"};border-radius:10px 10px 0 0;padding:7px 12px;margin-bottom:-1px;font:inherit;font-size:.86rem;cursor:pointer;background:${on ? "var(--card)" : "transparent"};font-weight:${on ? 800 : 500};color:${on ? "var(--ac)" : "inherit"};position:relative;z-index:${on ? 2 : 1}">${esc(x.lab)}${x.k === sugS ? ' <span title="Lo que corresponde según el estado" style="color:#16a34a">●</span>' : ""}</button>`;
+    }).join("") + (hayOcultas ? `<button type="button" id="fcMas" class="btn sm" style="margin:0 0 4px 6px;font-size:.78rem">${verMas ? "− menos" : "+ más opciones"}</button>` : "") + `</div>`;
+    html += secs.map(x => `<div data-panel="${x.k}" style="${x.k === tabAct ? "" : "display:none"}">${x.html}</div>`).join("");
     $("modalBody").innerHTML = html;
     const msg = $("fcMsg");
     // ---- Botones de WhatsApp: abren el chat del asegurado con el mensaje escrito ----
@@ -2979,7 +2996,7 @@ function openFicha(row){
     $("modalBody").querySelectorAll("[data-wa]").forEach(b => b.onclick = () => {
       const n = waNum(row.Celular);
       const aviso = m => { err(m); msg.scrollIntoView({behavior:"smooth", block:"center"}); };
-      if(!n){ aviso("Este siniestro no tiene celular cargado. Agregalo en “Ver / editar datos del siniestro y del asegurado”."); return; }
+      if(!n){ aviso("Este siniestro no tiene celular cargado. Agregalo en la pestaña “Datos”."); return; }
       try{ window.open(`https://wa.me/${n}?text=${encodeURIComponent(waTexto(b.dataset.wa))}`, "_blank", "noopener"); }
       catch(e){ aviso(e.message); }
     });
@@ -3016,19 +3033,25 @@ function openFicha(row){
         }catch(e){ err(e.message || "No se pudo guardar."); b.disabled = false; b.textContent = "Guardar cambios"; }
       };
     };
-    const det = $("fcDatos");
-    det.ontoggle = async () => {
-      datosAbierto = det.open;
-      if(!det.open) return;
+    const cargarDatos = async () => {
       if(datosCache) return datosPintar();
       try{ const r = await apiPost({action:"admin_siniestro_datos_get", key:KEY, tramite:t}); if(!r.ok) throw new Error(r.error); datosCache = r; datosPintar(); }
-      catch(e){ $("fcDatosBody").innerHTML = `<div class="err">${esc(e.message || "No se pudieron cargar los datos.")}</div>`; }
+      catch(e){ if($("fcDatosBody")) $("fcDatosBody").innerHTML = `<div class="err">${esc(e.message || "No se pudieron cargar los datos.")}</div>`; }
     };
-    if(datosAbierto && datosCache) datosPintar();
+    const mostrarTab = k => {
+      tabAct = k;
+      $("modalBody").querySelectorAll("[data-panel]").forEach(p => p.style.display = p.dataset.panel === k ? "" : "none");
+      $("modalBody").querySelectorAll("[data-tab]").forEach(b => { const on = b.dataset.tab === k;
+        Object.assign(b.style, {background: on ? "var(--card)" : "transparent", fontWeight: on ? 800 : 500, color: on ? "var(--ac)" : "inherit", borderBottom: on ? "1px solid var(--card)" : "1px solid var(--bd)", zIndex: on ? 2 : 1}); });
+      if(k === "datos") cargarDatos();
+    };
+    $("modalBody").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => mostrarTab(b.dataset.tab));
+    if($("fcMas")) $("fcMas").onclick = () => { verMas = !verMas; pintar(); };
+    if(tabAct === "datos") cargarDatos();
     const ok = m => msg.innerHTML = `<div class="ok">${esc(m)}</div>`, err = m => msg.innerHTML = `<div class="err">${esc(m)}</div>`;
     $("fcEstado").onchange = async e => {
       e.target.disabled = true;
-      try{ const r = await apiPost({action:"admin_siniestro_estado", key:KEY, tramite:t, estado:e.target.value}); if(r.ok){ row.Estado = e.target.value; renderTable(); pintar(); $("fcMsg").innerHTML = `<div class="ok">Estado actualizado a “${esc(e.target.value)}”. ${r.avisado ? "Le avisamos al cliente por mail (copia a siniestros@)." : "No se le pudo avisar por mail (revisá que tenga un mail cargado)."}</div>`; } else { err(r.error || "No se pudo cambiar el estado."); e.target.disabled = false; } }
+      try{ const r = await apiPost({action:"admin_siniestro_estado", key:KEY, tramite:t, estado:e.target.value}); if(r.ok){ row.Estado = e.target.value; tabAct = null; renderTable(); pintar(); $("fcMsg").innerHTML = `<div class="ok">Estado actualizado a “${esc(e.target.value)}”. ${r.avisado ? "Le avisamos al cliente por mail (copia a siniestros@)." : "No se le pudo avisar por mail (revisá que tenga un mail cargado)."}</div>`; } else { err(r.error || "No se pudo cambiar el estado."); e.target.disabled = false; } }
       catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); e.target.disabled = false; }
     };
     const bi = $("fcInsp");
