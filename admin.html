@@ -1331,10 +1331,13 @@ function abrirPoliza(c){
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div></div>`;
   // Pestañas
   const nCuo = cuotasDe(r).length, hist = movsHtml(r), pdf = tdPdf(r);
+  const caja = (sol, vacio) => `<div class="panelBox">${fichaSecciones(r, sol) || `<div class="muted" style="padding:0">${vacio}</div>`}</div>`;
   const secs = [
-    {k: "datos", lab: "Datos", html: `<div class="panelBox">${fichaSecciones(r) || '<div class="muted" style="padding:0">Sin datos.</div>'}</div>`},
+    {k: "datos", lab: "Póliza", html: caja(["Póliza", "Vigencia"], "Sin datos.")},
+    {k: "cli", lab: "Cliente", html: caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.")},
+    {k: "riesgo", lab: "Riesgo", html: caja(["Riesgo asegurado"], "No hay datos del riesgo asegurado.")},
+    {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: caja(["Importes"], "Sin importes cargados.") + planPagoHtml(r)},
     {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
-    {k: "pagos", lab: "Pagos" + (nCuo ? " (" + nCuo + ")" : ""), html: planPagoHtml(r), oculto: !nCuo},
     {k: "hist", lab: "Historia", html: hist, oculto: !hist}
   ];
   let verMas = false;
@@ -4005,9 +4008,10 @@ function riesgoDe(r){
 function fichaPoliza(r, cols){
   return `<tr class="det hide"><td colspan="${cols}" style="white-space:normal;background:var(--card);padding:12px 14px"><div style="margin:0 0 10px">${ctBoton(r)}</div>${fichaSecciones(r)}</td></tr>`;
 }
-function fichaSecciones(r){
+function fichaSecciones(r, solo){
   const num = v => { const n = Number(v); return v === "" || v == null || isNaN(n) ? v : n.toLocaleString("es-AR", {maximumFractionDigits: 2}); };
   const seccion = (titulo, pares) => {
+    if(solo && !solo.includes(titulo)) return "";
     const it = pares.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "").map(([k, v]) => `<div><span class="muted">${esc(k)}</span><br><strong>${esc(v)}</strong></div>`).join("");
     return it ? `<div style="margin:6px 0 12px"><div style="font-weight:800;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin-bottom:6px">${esc(titulo)}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 18px">${it}</div></div>` : "";
   };
