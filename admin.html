@@ -198,7 +198,8 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
 .grp{margin-bottom:12px}.grp summary{cursor:pointer;padding:8px 2px;font-size:.95rem}
 
 .drawerScrim{position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:60}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:min(640px,100vw);background:var(--bg);z-index:61;overflow:auto;padding:20px;box-shadow:-12px 0 40px -12px rgba(10,20,40,.4)}
+.polPanel>.panelBox{border-top-left-radius:0;margin-top:0}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(720px,100vw);background:var(--bg);z-index:61;overflow:auto;padding:20px;box-shadow:-12px 0 40px -12px rgba(10,20,40,.4)}
 .drawerHead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}
 .drawer .tblwrap{max-height:none}
 
@@ -1316,12 +1317,39 @@ async function docsPoliza(c){
   });
 }
 
+let polTab = "datos";
 function abrirPoliza(c){
-  const r = c.r, t = document.createElement("table"); t.innerHTML = "<tbody>" + fichaPoliza(Object.assign({}, r), 6) + "</tbody>";
-  const ficha = t.querySelector("td") ? t.querySelector("td").innerHTML : "";
-  const prem = num(r.Premio);
-  $("drawerTit").innerHTML = `<div class="muted" style="padding:0">${esc(r.Compania)} · <span class="tag">${esc(r.Ramo || "—")}</span></div><h3 style="margin:2px 0 4px">Póliza ${esc(r.Poliza)}</h3><div>${tdEstadoPill(c)}</div>${prodDe(r) ? `<div class="muted" style="padding:4px 0 0">Productor: <b>${esc(prodDe(r))}</b></div>` : ""}`;
-  $("drawerBody").innerHTML = `<div class="panelBox" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button></div><div class="panelBox"><div class="muted" style="padding:0">Cliente</div><b style="font-size:1.05rem">${esc(nombreDe(r))}</b><div class="muted" style="padding:4px 0 0">${riesgoDe(r).resumen}</div>${prem ? `<div class="pcPrem">${money(prem)}</div>` : ""}${tdVigBar(c)}</div><div class="panelBox" id="drawerDocs" style="border-color:var(--ac)"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>` + planPagoHtml(r) + movsHtml(r) + ficha;
+  const r = c.r, prem = num(r.Premio);
+  const tieneMail = String(r.Email || "").trim(), tieneTel = String(r.Telefono || "").trim();
+  $("drawerTit").innerHTML = `<div class="muted" style="padding:0">${esc(r.Compania)} · <span class="tag">${esc(r.Ramo || "—")}</span>${prodDe(r) ? ` · Productor: ${esc(prodDe(r))}` : ""}</div><h3 style="margin:2px 0 4px">Póliza ${esc(r.Poliza)} ${tdEstadoPill(c)}</h3>`;
+  // Resumen fijo: cliente, riesgo, premio, vigencia y acciones
+  const resumen = `<div class="panelBox" style="margin-bottom:12px"><b style="font-size:1.05rem">${esc(nombreDe(r))}</b>
+      <div class="muted" style="padding:2px 0 0">${riesgoDe(r).resumen}</div>
+      ${tieneMail || tieneTel ? `<div class="muted" style="padding:2px 0 0;font-size:.84rem">${[tieneTel ? "Tel. " + tieneTel : "", tieneMail].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px">${prem ? `<div class="pcPrem" style="margin:0">${money(prem)}</div>` : ""}<div style="flex:1 1 220px">${tdVigBar(c)}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div></div>`;
+  // Pestañas
+  const nCuo = cuotasDe(r).length, hist = movsHtml(r), pdf = tdPdf(r);
+  const secs = [
+    {k: "datos", lab: "Datos", html: `<div class="panelBox">${fichaSecciones(r) || '<div class="muted" style="padding:0">Sin datos.</div>'}</div>`},
+    {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
+    {k: "pagos", lab: "Pagos" + (nCuo ? " (" + nCuo + ")" : ""), html: planPagoHtml(r), oculto: !nCuo},
+    {k: "hist", lab: "Historia", html: hist, oculto: !hist}
+  ];
+  let verMas = false;
+  const tab = () => secs.some(x => x.k === polTab && !x.oculto) ? polTab : "datos";
+  const pintarTabs = () => {
+    const act = tab(), hay = secs.some(x => x.oculto);
+    $("polTabs").innerHTML = secs.map(x => { const on = x.k === act;
+      return `<button type="button" data-ptab="${x.k}" class="${x.oculto && !verMas && !on ? "hide" : ""}" style="border:1px solid var(--bd);border-bottom:${on ? "1px solid var(--card)" : "1px solid var(--bd)"};border-radius:10px 10px 0 0;padding:7px 12px;margin-bottom:-1px;font:inherit;font-size:.86rem;cursor:pointer;background:${on ? "var(--card)" : "transparent"};font-weight:${on ? 800 : 500};color:${on ? "var(--ac)" : "inherit"};position:relative;z-index:${on ? 2 : 1}">${esc(x.lab)}</button>`; }).join("") +
+      (hay ? `<button type="button" id="polMas" class="btn sm" style="margin:0 0 4px 6px;font-size:.78rem">${verMas ? "− menos" : "+ más"}</button>` : "");
+    $("drawerBody").querySelectorAll("[data-ppanel]").forEach(p => p.style.display = p.dataset.ppanel === act ? "" : "none");
+    $("polTabs").querySelectorAll("[data-ptab]").forEach(b => b.onclick = () => { polTab = b.dataset.ptab; pintarTabs(); });
+    if($("polMas")) $("polMas").onclick = () => { verMas = !verMas; pintarTabs(); };
+  };
+  $("drawerBody").innerHTML = resumen + `<div id="polTabs" style="display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end"></div>` +
+    secs.map(x => `<div data-ppanel="${x.k}" class="polPanel">${x.html}</div>`).join("");
+  pintarTabs();
   docsPoliza(c);
   $("btnEditPol").onclick = () => { cerrarPoliza(); altaAbrir("poliza", r); };
   $("btnEndPol").onclick = () => { cerrarPoliza(); altaAbrir("endoso", r); };
@@ -3974,6 +4002,9 @@ function riesgoDe(r){
   out.resumen = esc(bien || r.Domicilio || ""); return out;
 }
 function fichaPoliza(r, cols){
+  return `<tr class="det hide"><td colspan="${cols}" style="white-space:normal;background:var(--card);padding:12px 14px"><div style="margin:0 0 10px">${ctBoton(r)}</div>${fichaSecciones(r)}</td></tr>`;
+}
+function fichaSecciones(r){
   const num = v => { const n = Number(v); return v === "" || v == null || isNaN(n) ? v : n.toLocaleString("es-AR", {maximumFractionDigits: 2}); };
   const seccion = (titulo, pares) => {
     const it = pares.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "").map(([k, v]) => `<div><span class="muted">${esc(k)}</span><br><strong>${esc(v)}</strong></div>`).join("");
@@ -3985,7 +4016,7 @@ function fichaPoliza(r, cols){
     seccion("Riesgo asegurado", rd.campos.concat(r.Cobertura ? [["Cobertura", r.Cobertura]] : [])) +
     seccion("Vigencia", [["Desde", r.Inicio], ["Hasta", r.Fin]]) +
     seccion("Importes", [["Suma asegurada", num(r.Suma)], ["Prima", num(r.Prima)], ["Premio", num(r.Premio)], ["Cuotas", r.Cuotas], ["Próxima cuota", r.ProximaCuota]]);
-  return `<tr class="det hide"><td colspan="${cols}" style="white-space:normal;background:var(--card);padding:12px 14px"><div style="margin:0 0 10px">${ctBoton(r)}</div>${h}</td></tr>`;
+  return h;
 }
 function pillEstado(r){
   const e = String(r.Estado || "").trim(); if(!e) return "";
