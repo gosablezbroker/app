@@ -82,6 +82,7 @@ tr:hover td{background:var(--tint)}
 .hide{display:none !important}
 .loading{color:var(--mut);font-size:.88rem;padding:14px 2px}
 .modalOverlay{position:fixed;inset:0;background:rgba(10,20,40,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
+.modalCard.ancho{max-width:880px}
 .modalCard{background:var(--card);border-radius:14px;max-width:560px;width:100%;max-height:86vh;overflow:auto;box-shadow:var(--shadow-lg);padding:20px}
 .modalHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .modalHead h3{margin:0;font-size:1.05rem}
@@ -2859,6 +2860,7 @@ async function verSinDoc(id, msgBox){
 function openFicha(row){
   const t = String(row.Tramite);
   const auto = String(row.Tipo || "") === "Siniestro automotor";
+  document.querySelector(".modalCard").classList.add("ancho");
   $("modalTitle").textContent = "Siniestro " + t;
   $("printSub").textContent = "Siniestro " + t + " · generado el " + new Date().toLocaleString("es-AR");
   const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
@@ -2879,7 +2881,7 @@ function openFicha(row){
       <div><b>${esc(row.Nombre || "Sin nombre")}</b>${row.Patente ? " · <b>" + esc(row.Patente) + "</b>" : ""} <span class="muted">· ${esc(row.Tipo || "")}</span></div>
       <div class="muted" style="font-size:.84rem">${[row.Compania, row["Siniestro compania"] ? "Siniestro N° " + row["Siniestro compania"] : "", row.Poliza ? "Póliza " + row.Poliza : "", row["Fecha siniestro"] ? "ocurrido el " + row["Fecha siniestro"] : "", "denuncia del " + String(row.Fecha || "").split(" ")[0]].filter(Boolean).map(esc).join(" · ")}</div>
       <div class="muted" style="font-size:.84rem">${row.Celular ? "Cel. " + esc(row.Celular) : "<span style='color:var(--danger)'>Sin celular</span>"}${mail ? " · " + esc(mail) : ""}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:.88rem">Estado</b><select id="fcEstado" style="max-width:100%;flex:0 1 auto">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select>${waB("estado", "Avisar estado")}${waB("hola", "Escribirle")}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:.88rem">Estado</b><select id="fcEstado" style="width:auto;max-width:100%;flex:0 1 auto">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select>${waB("estado", "Avisar estado")}${waB("hola", "Escribirle")}</div>
     </div>`;
     S("datos", "Datos", "Datos del siniestro y del asegurado", "Lo que denunció el cliente y sus datos de contacto. Podés corregir cualquier dato.",
       `${row.Lugar ? `<p style="margin:0 0 4px;font-size:.9rem"><b>Lugar:</b> ${esc(row.Lugar)}</p>` : ""}${row.Descripcion ? `<p class="muted" style="margin:0 0 12px;font-size:.88rem;white-space:pre-wrap">${esc(row.Descripcion)}</p>` : ""}<div id="fcDatosBody"><div class="loading">Cargando…</div></div>`);
@@ -3276,7 +3278,7 @@ function openDetail(tab, headers, row){
   `).join("");
   $("modalOverlay").classList.remove("hide");
 }
-function closeDetail(){ $("modalOverlay").classList.add("hide"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
+function closeDetail(){ $("modalOverlay").classList.add("hide"); document.querySelector(".modalCard").classList.remove("ancho"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
 $("btnCerrarModal").onclick = closeDetail;
 $("modalOverlay").addEventListener("click", e => { if(e.target.id === "modalOverlay") closeDetail(); });
 $("btnDescargarPdf").onclick = () => window.print();
