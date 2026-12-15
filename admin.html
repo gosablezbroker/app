@@ -3085,10 +3085,24 @@ function openFicha(row){
     if($("fcMas")) $("fcMas").onclick = () => { verMas = !verMas; pintar(); };
     if(tabAct === "datos") cargarDatos();
     const ok = m => msg.innerHTML = `<div class="ok">${esc(m)}</div>`, err = m => msg.innerHTML = `<div class="err">${esc(m)}</div>`;
+    // Antes de cambiar un estado se pregunta si avisarle al cliente por mail.
+    const preguntarAviso = (sel, que) => new Promise(res => {
+      const prev = sel.parentNode.querySelector(".avisoPreg"); if(prev) prev.remove();
+      const box = document.createElement("div"); box.className = "avisoPreg";
+      box.style.cssText = "flex-basis:100%;width:100%;margin:8px 0 0;padding:12px 14px;border:1.5px solid var(--ac);border-radius:12px;background:var(--tint,rgba(11,107,255,.07))";
+      box.innerHTML = `<b style="display:block;margin-bottom:8px">Pasar ${esc(que)} a “${esc(sel.value)}”. ¿Le avisamos al cliente por mail?</b>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm pri" data-r="mail">✉ Sí, avisarle por mail</button><button type="button" class="btn sm" data-r="sin">Cambiar sin avisar</button><button type="button" class="btn sm" data-r="no">Cancelar</button></div>`;
+      sel.parentNode.appendChild(box); sel.disabled = true;
+      box.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { box.remove(); sel.disabled = false; res(b.dataset.r === "no" ? null : b.dataset.r); });
+    });
+    const estPrevio = String(row.Estado || "Recibido");
     $("fcEstado").onchange = async e => {
-      e.target.disabled = true;
-      try{ const r = await apiPost({action:"admin_siniestro_estado", key:KEY, tramite:t, estado:e.target.value}); if(r.ok){ row.Estado = e.target.value; tabAct = null; renderTable(); pintar(); $("fcMsg").innerHTML = `<div class="ok">Estado actualizado a “${esc(e.target.value)}”. ${r.avisado ? "Le avisamos al cliente por mail (copia a siniestros@)." : "No se le pudo avisar por mail (revisá que tenga un mail cargado)."}</div>`; } else { err(r.error || "No se pudo cambiar el estado."); e.target.disabled = false; } }
-      catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); e.target.disabled = false; }
+      const sel = e.target, nuevo = sel.value;
+      const resp = await preguntarAviso(sel, "el siniestro");
+      if(!resp){ sel.value = estPrevio; return; }
+      sel.disabled = true;
+      try{ const r = await apiPost({action:"admin_siniestro_estado", key:KEY, tramite:t, estado:nuevo, noAviso: resp === "sin"}); if(r.ok){ row.Estado = nuevo; tabAct = null; renderTable(); pintar(); $("fcMsg").innerHTML = `<div class="ok">Estado actualizado a “${esc(nuevo)}”. ${resp === "sin" ? "No se le avisó al cliente." : r.avisado ? "Le avisamos al cliente por mail (copia a siniestros@)." : "No se le pudo avisar por mail (revisá que tenga un mail cargado)."}</div>`; } else { err(r.error || "No se pudo cambiar el estado."); sel.disabled = false; } }
+      catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); sel.disabled = false; }
     };
     const bi = $("fcInsp");
     if(bi) bi.onclick = async () => {
@@ -3211,8 +3225,10 @@ function openFicha(row){
     });
     const sr = $("fcRecEst");
     if(sr) sr.onchange = async () => {
+      const resp = await preguntarAviso(sr, "el reclamo");
+      if(!resp){ sr.value = rec.Estado; return; }
       sr.disabled = true;
-      try{ const r = await apiPost({action:"admin_reclamo_estado", key:KEY, tramite:t, estado:sr.value}); if(r.ok){ rec.Estado = sr.value; renderTable(); ok("Estado del reclamo: “" + sr.value + "”. " + (r.avisado ? "Le avisamos al cliente por mail." : "No se le pudo avisar por mail.")); } else err(r.error || "No se pudo cambiar."); }
+      try{ const r = await apiPost({action:"admin_reclamo_estado", key:KEY, tramite:t, estado:sr.value, noAviso: resp === "sin"}); if(r.ok){ rec.Estado = sr.value; renderTable(); ok("Estado del reclamo: “" + sr.value + "”. " + (resp === "sin" ? "No se le avisó al cliente." : r.avisado ? "Le avisamos al cliente por mail." : "No se le pudo avisar por mail.")); } else err(r.error || "No se pudo cambiar."); }
       catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); }
       sr.disabled = false;
     };
