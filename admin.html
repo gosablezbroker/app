@@ -1943,8 +1943,8 @@ function enlacesDirectos(email, nombre){
     <div class="fw"><label>Mensaje <small class="muted">(opcional)</small></label><textarea id="elMsj" rows="2" placeholder="Ej: Entrá acá para descargar tu credencial"></textarea></div>
     <div id="elMsg"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="elSend">Enviar por mail (con copia a mí)</button><a class="btn" id="elWa" target="_blank" rel="noopener">Compartir por WhatsApp</a></div>`;
-  const base = "https://app.gosalbez.com.ar/?ir=";
-  const pinta = () => { const u = base + $("elIr").value; $("elUrl").value = u; $("elWa").href = "https://wa.me/?text=" + encodeURIComponent(($("elMsj").value.trim() ? $("elMsj").value.trim() + "\n" : "") + u); };
+  const base = "https://app.gosalbez.com.ar/ir/";
+  const pinta = () => { const u = base + $("elIr").value + "/"; $("elUrl").value = u; $("elWa").href = "https://wa.me/?text=" + encodeURIComponent(($("elMsj").value.trim() ? $("elMsj").value.trim() + "\n" : "") + u); };
   $("elIr").onchange = pinta; $("elMsj").oninput = pinta; pinta();
   $("elCopy").onclick = async () => { try{ await navigator.clipboard.writeText($("elUrl").value); $("elMsg").innerHTML = `<div class="ok">Enlace copiado.</div>`; }catch(e){ $("elUrl").select(); $("elMsg").innerHTML = `<div class="ok">Seleccionado: copialo con Ctrl+C.</div>`; } };
   $("elSend").onclick = async () => {
@@ -3005,25 +3005,27 @@ function openFicha(row){
       const hola = `Hola${nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : ""}, te escribimos de Gosalbez Broker de Seguros`;
       const ref = row.Patente ? ` del vehículo ${row.Patente}` : row["Siniestro compania"] ? ` N° ${row["Siniestro compania"]}` : "";
       const APP = "https://app.gosalbez.com.ar";
+      // Accesos directos con vista previa (logo + sección) en WhatsApp
+      const ACC = sec => `${APP}/ir/${sec}/?siniestro=${encodeURIComponent(t)}`;
       const linea = (lab, x) => x ? `\n${lab}: ${x}` : "";
       const nota = id => v(id) ? "\n\n" + v(id) : "";
       switch(k){
         case "hola": return `${hola} por tu siniestro${ref}.`;
-        case "estado": return `${hola}. Te contamos que tu siniestro${ref} ahora está en estado: *${v("fcEstado")}*.\n\nPodés seguirlo en nuestra app, en “Mis siniestros”: ${APP}`;
-        case "insp": return `${hola} por tu siniestro${ref}. Para avanzar necesitamos hacer la inspección del vehículo: entrá a nuestra app, en “Mis siniestros”, y elegí el día y el lugar que te queden mejor: ${APP}`;
+        case "estado": return `${hola}. Te contamos que tu siniestro${ref} ahora está en estado: *${v("fcEstado")}*.\n\nPodés seguirlo en nuestra app, en “Mis siniestros”: ${ACC("estado")}`;
+        case "insp": return `${hola} por tu siniestro${ref}. Para avanzar necesitamos hacer la inspección del vehículo: entrá a nuestra app, en “Mis siniestros”, y elegí el día y el lugar que te queden mejor: ${ACC("inspeccion")}`;
         case "coord": {
           const f = v("icFecha"), l = v("icLugar");
           if(!f || !l) throw new Error("Completá primero la fecha y el lugar de la inspección.");
           const fe = f.split("-").reverse().join("/");
           return `${hola}. La inspección de tu vehículo${row.Patente ? " " + row.Patente : ""} quedó coordinada:${linea("Día", fe)}${linea("Hora", v("icHora"))}${linea("Lugar", [l, v("icLoc")].filter(Boolean).join(", "))}${nota("icNota")}\n\nCualquier duda, escribinos por acá.`;
         }
-        case "ord": return `${hola} por tu siniestro${ref}. La compañía envió la orden de reparación y repuestos. *Ya podés coordinar con el taller la reparación.*\n\nLas órdenes las podés descargar desde nuestra app, en “Mis siniestros”: ${APP}${nota("odNota")}`;
+        case "ord": return `${hola} por tu siniestro${ref}. La compañía envió la orden de reparación y repuestos. *Ya podés coordinar con el taller la reparación.*\n\nLas órdenes las podés descargar desde nuestra app, en “Mis siniestros”: ${ACC("documentos")}${nota("odNota")}`;
         case "dt": if(!v("dtGn") && !v("dtGt")) throw new Error("Completá primero el nombre o el teléfono de la gestoría.");
           return `${hola} por tu siniestro${ref}. Te informamos que la compañía declaró la *destrucción total* del vehículo. Para iniciar los trámites tenés que contactarte con la gestoría:${linea("Gestoría", v("dtGn"))}${linea("Teléfono", v("dtGt"))}${linea("Mail", v("dtGm"))}${v("dtRn") || v("dtRt") ? "\n\nPara el retiro de los restos del vehículo:" + linea("Restero", v("dtRn")) + linea("Teléfono", v("dtRt")) : ""}${nota("dtNota")}\n\nCualquier duda, escribinos por acá.`;
         case "liq": if(!v("lqN") && !v("lqT")) throw new Error("Completá primero el nombre o el teléfono del liquidador.");
           return `${hola} por tu siniestro${ref}. La compañía lo derivó a un *liquidador*, que se va a contactar con vos para continuar con el trámite:${linea("Liquidador", v("lqN"))}${linea("Teléfono", v("lqT"))}${linea("Mail", v("lqM"))}${nota("lqNota")}\n\nCualquier duda, escribinos por acá.`;
-        case "rec": return `${hola} por tu siniestro${ref}. Ya está habilitado el *reclamo a la compañía del tercero*. Desde nuestra app, en “Mis siniestros”, podés cargar las fotos y la documentación que se pide: ${APP}`;
-        case "docs": return `${hola} por tu siniestro${ref}. Te cargamos documentación en nuestra app para que la descargues, en “Mis siniestros”: ${APP}`;
+        case "rec": return `${hola} por tu siniestro${ref}. Ya está habilitado el *reclamo a la compañía del tercero*. Desde nuestra app, en “Mis siniestros”, podés cargar las fotos y la documentación que se pide: ${ACC("reclamo")}`;
+        case "docs": return `${hola} por tu siniestro${ref}. Te cargamos documentación en nuestra app para que la descargues, en “Mis siniestros”: ${ACC("documentos")}`;
       }
       return hola + ".";
     };
@@ -3561,7 +3563,7 @@ async function abrirContacto(r){
   ov.classList.remove("hide");
   const waLink = () => { const n = waNum($("ctWa").value), nom = (String(aseg).split(",").pop().trim().split(/\s+/)[0] || "");
     const nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
-    const txt = pat ? `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos por mail la credencial de circulación vigente de tu vehículo ${pat}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar`
+    const txt = pat ? `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos por mail la credencial de circulación vigente de tu vehículo ${pat}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/cred/`
       : `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros por tu póliza ${r.Poliza || ""} de ${r.Compania || ""}.`;
     const a = $("ctWaBtn"); a.href = n ? `https://wa.me/${n}?text=${encodeURIComponent(txt)}` : "#"; a.style.opacity = n ? "1" : ".45"; };
   $("ctWa").oninput = waLink;
