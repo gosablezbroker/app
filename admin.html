@@ -84,6 +84,7 @@ tr:hover td{background:var(--tint)}
 .modalOverlay{position:fixed;inset:0;background:rgba(10,20,40,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
 .modalCard{background:var(--card);border-radius:14px;max-width:560px;width:100%;max-height:86vh;overflow:auto;box-shadow:var(--shadow-lg);padding:20px}
 .modalCard.ancho{max-width:880px}
+@media print{.recBox,#odRec{display:none!important}}
 .modalHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .modalHead h3{margin:0;font-size:1.05rem}
 .modalFoot{margin-top:18px;display:flex;justify-content:flex-end;gap:10px}
@@ -1357,6 +1358,7 @@ function abrirPoliza(c){
     {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: (fichaSecciones(r, ["Importes"]) ? caja(["Importes"], "") : "") + planPagoHtml(r)},
     {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
     {k: "hist", lab: "Historia", html: hist, oculto: !hist},
+    {k: "recor", lab: "🔔 Recordatorios", html: `<div id="polRec"></div>`},
     {k: "renov", lab: "Renovaciones" + (r._prev ? " (" + r._prev.length + ")" : ""), html: renovHtml(r), oculto: !r._prev && !r._renovada}
   ];
   let verMas = false;
@@ -1374,6 +1376,8 @@ function abrirPoliza(c){
     secs.map(x => `<div data-ppanel="${x.k}" class="polPanel">${x.html}</div>`).join("");
   pintarTabs();
   docsPoliza(c);
+  recBox($("polRec"), {seccion: "Póliza", ref: grClave(r), abierto: true, ejemplo: "Ej: Pedir a la compañía el endoso de cambio de vehículo",
+    detalle: [["Póliza", r.Compania + " N° " + r.Poliza], ["Asegurado", nombreDe(r)], ["Riesgo", riesgoDe(r).resumen.replace(/<[^>]+>/g, "")], ["Vigencia", (r.Inicio || "") + " al " + (r.Fin || "")], ["Mail", r.Email || ""], ["Teléfono", r.Telefono || ""]]});
   $("drawerBody").querySelectorAll("[data-rv]").forEach(tr => tr.onclick = () => { const x = datosModulo.rows[Number(tr.dataset.rv)]; if(x) abrirPoliza(Object.assign({r: x, i: Number(tr.dataset.rv)}, tdClasif(x))); });
   $("btnEditPol").onclick = () => { cerrarPoliza(); altaAbrir("poliza", r); };
   const gPrev = grupoDe(r);
@@ -1392,6 +1396,51 @@ function cerrarPoliza(){ $("drawer").classList.add("hide"); $("drawerScrim").cla
 $("drawerCerrar").onclick = cerrarPoliza; $("drawerScrim").onclick = cerrarPoliza;
 document.addEventListener("keydown", e => { if(e.key === "Escape") cerrarPoliza(); });
 
+// ---- Recordatorios con fecha (pólizas, endosos, altas y otras secciones): el día elegido llega un mail a consultas@ ----
+function recBox(cont, o){
+  if(!cont) return;
+  const hoyIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const fmtF = f => String(f || "").split("-").reverse().join("/");
+  let lista = null, abierto = !!o.abierto;
+  const pintar = (aviso) => {
+    const pend = (lista || []).filter(x => !x.enviado).length;
+    cont.innerHTML = `<details class="recBox"${abierto ? " open" : ""} style="border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin:12px 0;background:var(--card)">
+      <summary style="cursor:pointer;font-weight:800">🔔 Recordatorios${pend ? ` <span class="pill k-warn">${pend} pendiente${pend > 1 ? "s" : ""}</span>` : ""}</summary>
+      <div style="margin-top:8px"><p class="muted" style="margin:0 0 8px;padding:0;font-size:.84rem">Elegí una fecha y qué querés que te recordemos: ese día te llega un mail a consultas@gosalbez.com.ar.</p>
+      <div class="rbMsg">${aviso || ""}</div>
+      <div class="rbList">${lista === null ? '<div class="loading">Cargando…</div>' : lista.length ? `<div class="tblwrap"><table><thead><tr><th>Fecha</th><th>Recordatorio</th><th>Estado</th><th></th></tr></thead><tbody>${lista.map(x => `<tr><td style="white-space:nowrap"><b>${esc(fmtF(x.fecha))}</b></td><td style="white-space:pre-wrap">${esc(x.nota)}</td><td>${x.enviado ? `<span class="pill k-mut">Enviado ${esc(x.enviado)}</span>` : '<span class="pill k-warn">Pendiente</span>'}</td><td>${x.enviado ? "" : `<button type="button" class="btn sm" data-rbb="${esc(x.id)}">Borrar</button>`}</td></tr>`).join("")}</tbody></table></div>` : '<div class="muted" style="padding:0">No hay recordatorios.</div>'}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div class="fw" style="margin:0"><label>Fecha</label><input type="date" class="rbF" min="${hoyIso()}" style="width:auto"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;padding-bottom:4px">${[[1, "Mañana"], [7, "En 7 días"], [15, "En 15 días"], [30, "En 30 días"]].map(([d, t]) => `<button type="button" class="btn sm" data-rbd="${d}">${t}</button>`).join("")}</div></div>
+      <div class="fw"><label>¿Qué te recordamos?</label><textarea class="rbN" rows="2" style="width:100%" placeholder="${esc(o.ejemplo || "Ej: Llamar al cliente para ver si recibió la póliza")}"></textarea></div>
+      <button type="button" class="btn sm pri rbAdd">Agregar recordatorio</button> <button type="button" class="btn sm rbPr">Mandarme una prueba</button></div></details>`;
+    const q = sel => cont.querySelector(sel), m = h => { q(".rbMsg").innerHTML = h; };
+    q("details").ontoggle = e => { abierto = e.target.open; };
+    cont.querySelectorAll("[data-rbd]").forEach(b => b.onclick = () => { q(".rbF").value = new Date(Date.now() + Number(b.dataset.rbd) * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10); });
+    cont.querySelectorAll("[data-rbb]").forEach(b => b.onclick = async () => {
+      if(!confirm("¿Borrar este recordatorio?")) return; b.disabled = true;
+      try{ const r = await apiPost({action:"admin_sin_rec_guardar", key:KEY, borrar: b.dataset.rbb}); if(!r.ok) throw new Error(r.error); lista = lista.filter(x => x.id !== b.dataset.rbb); pintar(`<div class="ok">Recordatorio borrado.</div>`); }
+      catch(e){ m(`<div class="err">${esc(e.message || "No se pudo borrar.")}</div>`); b.disabled = false; }
+    });
+    q(".rbAdd").onclick = async () => {
+      const f = q(".rbF").value, n = q(".rbN").value.trim();
+      if(!f){ m(`<div class="err">Elegí la fecha del recordatorio.</div>`); return; }
+      if(!n){ m(`<div class="err">Escribí qué querés que te recordemos.</div>`); return; }
+      const b = q(".rbAdd"); b.disabled = true; b.textContent = "Guardando…";
+      try{ const r = await apiPost({action:"admin_sin_rec_guardar", key:KEY, seccion:o.seccion, tramite:o.ref, fecha:f, nota:n, detalle:o.detalle}); if(!r.ok) throw new Error(r.error);
+        lista = (lista || []).concat([{id: r.id, fecha: f, nota: n, enviado: ""}]).sort((a, c) => a.fecha < c.fecha ? -1 : 1);
+        pintar(`<div class="ok">Listo: el ${fmtF(f)} te llega el recordatorio a consultas@.</div>`); }
+      catch(e){ m(`<div class="err">${esc(e.message || "No se pudo guardar.")}</div>`); b.disabled = false; b.textContent = "Agregar recordatorio"; }
+    };
+    q(".rbPr").onclick = async () => {
+      const b = q(".rbPr"); b.disabled = true;
+      try{ const r = await apiPost({action:"admin_sin_rec_prueba", key:KEY, seccion:o.seccion, tramite:o.ref, fecha:q(".rbF").value, nota:q(".rbN").value.trim() || "Texto de ejemplo del recordatorio", detalle:o.detalle}); if(!r.ok) throw new Error(r.error); m(`<div class="ok">Prueba enviada a consultas@gosalbez.com.ar.</div>`); }
+      catch(e){ m(`<div class="err">${esc(e.message || "No se pudo enviar la prueba.")}</div>`); }
+      b.disabled = false;
+    };
+  };
+  pintar();
+  apiPost({action:"admin_sin_rec_list", key:KEY, seccion:o.seccion, tramite:o.ref}).then(r => { lista = r.ok ? (r.recordatorios || []) : []; if(cont.isConnected) pintar(); }).catch(() => { lista = []; if(cont.isConnected) pintar(); });
+}
 // ---- Grupos de clientes: cada póliza puede pertenecer a un grupo (empresas o familiares) ----
 const grClave = r => cuotaKey(r.Compania, r.Poliza) + "|" + normPat(r.Patente);
 async function cargarGrupos(){
@@ -1987,7 +2036,9 @@ function abrirAlta(t){
     <div class="fw"><label>Estado</label><select id="alEst">${alt.estados.map(e => `<option${e === x.estado ? " selected" : ""}>${esc(e)}</option>`).join("")}</select></div>
     <div class="fw"><label>Número de póliza (cuando se emite)</label><input id="alPol" type="text" value="${esc(x.poliza || "")}"></div>
     <div style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:.92rem"><input type="checkbox" id="alAv" style="width:auto;flex:none"><span onclick="document.getElementById('alAv').click()" style="cursor:pointer">Avisar al cliente por mail (con copia a consultas@)</span></div>
-    <div id="alMsg"></div><button class="btn" id="alSave" style="background:var(--ac);color:#fff">Guardar</button>`;
+    <div id="alMsg"></div><button class="btn" id="alSave" style="background:var(--ac);color:#fff">Guardar</button><div id="alRec"></div>`;
+  recBox($("alRec"), {seccion: "Alta / cotización", ref: t, ejemplo: "Ej: Llamar al cliente para ver si acepta la cotización",
+    detalle: [["Trámite", t + " · " + (x.tipo || "")], ["Cliente", (x.nombre || "") + (x.email ? " · " + x.email : "")], ["Compañía", x.compania || ""], ["Celular", x.celular || ""], ["Estado", x.estado || ""]]});
   $("modalBody").querySelectorAll("[data-aldoc]").forEach(a => a.onclick = e => { e.preventDefault(); verSinDoc(a.dataset.aldoc, $("alMsg")); });
   if($("alCopy")) $("alCopy").onclick = async () => { try{ await navigator.clipboard.writeText(link); $("alMsg").innerHTML = `<div class="ok">Link copiado.</div>`; }catch(e){ $("alMsg").innerHTML = `<div class="muted">Seleccioná el link y copialo con Ctrl+C.</div>`; } };
   if($("alMailBtn")) $("alMailBtn").onclick = async () => { const r = await apiPost({action:"admin_alta_reenviar", key:KEY, tramite:t, email:$("alMail").value.trim()}).catch(e => ({ok:false, error:String(e)})); $("alMsg").innerHTML = r.ok ? (r.mail ? `<div class="ok">Mail enviado.</div>` : `<div class="err">No se pudo enviar el mail.</div>`) : `<div class="err">${esc(r.error)}</div>`; };
@@ -2043,7 +2094,9 @@ function abrirEndoso(t){
     <div class="fw"><label>Estado</label><select id="enEst">${en.estados.map(e => `<option${e === x.estado ? " selected" : ""}>${esc(e)}</option>`).join("")}</select></div>
     <div class="fw"><label>Mensaje para el cliente (opcional)</label><textarea id="enNota" rows="3" style="width:100%;box-sizing:border-box;font:inherit" placeholder="Ej: Ya enviamos el endoso a la compañía, te avisamos cuando esté emitido.">${esc(x.nota || "")}</textarea></div>
     <div style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:.92rem"><input type="checkbox" id="enAv" checked style="width:auto;flex:none"><span onclick="document.getElementById('enAv').click()" style="cursor:pointer">Avisar al cliente por mail (con copia a consultas@)</span></div>
-    <div id="enMsg"></div><button class="btn" id="enSave" style="background:var(--ac);color:#fff">Guardar</button>`;
+    <div id="enMsg"></div><button class="btn" id="enSave" style="background:var(--ac);color:#fff">Guardar</button><div id="enRec"></div>`;
+  recBox($("enRec"), {seccion: "Endoso / baja", ref: t, ejemplo: "Ej: Reclamar a la compañía la emisión del endoso",
+    detalle: [["Gestión", t + " · " + (x.tipo || "")], ["Cliente", (x.nombre || "") + (x.email ? " · " + x.email : "")], ["Póliza", (x.poliza || "") + (x.compania ? " · " + x.compania : "")], ["Patente", x.patente || ""], ["Estado", x.estado || ""]]});
   $("modalBody").querySelectorAll("[data-endoc]").forEach(a => a.onclick = e => { e.preventDefault(); verSinDoc(a.dataset.endoc, $("enMsg")); });
   $("enSave").onclick = async () => {
     const b = $("enSave"); b.disabled = true; b.textContent = "Guardando…";
@@ -3571,7 +3624,12 @@ function openDetail(tab, headers, row){
   $("printSub").textContent = title + " · generado el " + new Date().toLocaleString("es-AR");
   $("modalBody").innerHTML = headers.map(h => `
     <div class="detailRow"><div class="lbl">${esc(h)}</div><div class="val">${esc(row[h]) || "—"}</div></div>
-  `).join("");
+  `).join("") + `<div id="odRec" style="grid-column:1/-1"></div>`;
+  const refOd = String(row["Nº de recibo"] || row["Tramite"] || row["Id"] || row[headers[0]] || "").trim();
+  if(refOd){
+    const pick = re => { const h = headers.find(k => re.test(k)); return h ? String(row[h] || "") : ""; };
+    recBox($("odRec"), {seccion: title, ref: refOd, detalle: [["Referencia", refOd], ["Nombre", pick(/nombre|cliente|asegurado/i)], ["Mail", pick(/mail/i)], ["Teléfono", pick(/celular|tel[eé]fono/i)], ["Patente", pick(/patente/i)]]});
+  }
   $("modalOverlay").classList.remove("hide");
 }
 function closeDetail(){ $("modalOverlay").classList.add("hide"); { const f = $("modalOverlay").querySelector(".modalFoot"); if(f) f.style.display = ""; } $("modalOverlay").querySelector(".modalCard").classList.remove("ancho"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
