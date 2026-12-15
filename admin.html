@@ -2864,6 +2864,7 @@ function openFicha(row){
   const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
   const RECST = ["Iniciado","Aceptado","Pagos","Finalizado"];
   let datosAbierto = false, datosCache = null;
+  const waB = (k, lab) => `<button type="button" class="btn sm" data-wa="${k}" title="Abre WhatsApp con el mensaje ya escrito: revisalo y apretá Enviar" style="background:#25D366;border-color:#25D366;color:#fff">🟢 ${lab || "WhatsApp"}</button>`;
   const card = (num, titulo, ayuda, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin-bottom:14px;background:var(--card)">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span style="flex:none;width:26px;height:26px;border-radius:50%;background:var(--ac);color:#fff;font-weight:800;font-size:.85rem;display:flex;align-items:center;justify-content:center">${num}</span><b style="font-size:1rem">${titulo}</b></div>
     <p class="muted" style="margin:0 0 10px;font-size:.85rem">${ayuda}</p>${inner}</div>`;
@@ -2872,16 +2873,16 @@ function openFicha(row){
     const hab = !!String(row["Reclamo habilitado"] || "").trim();
     const est = String(row.Estado || "Recibido"); const lst = ESTADOS.includes(est) ? ESTADOS : [est].concat(ESTADOS);
     let html = `<div id="fcMsg"></div>
-    <div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(row.Nombre || "Sin nombre")}</b> · ${esc(row.Tipo || "")}${row.Patente ? " · Patente <b>" + esc(row.Patente) + "</b>" : ""}<br><span class="muted">Denuncia del ${esc(row.Fecha || "")}${(row["Email formulario"] || row["Email sesion"]) ? " · " + esc(row["Email formulario"] || row["Email sesion"]) : ""}</span>${row["Siniestro compania"] || row.Compania ? `<br><span>${esc(row.Compania || "")}${row["Siniestro compania"] ? " · Siniestro N° <b>" + esc(row["Siniestro compania"]) + "</b>" : ""}${row.Poliza ? " · Póliza " + esc(row.Poliza) : ""}${row["Fecha siniestro"] ? " · ocurrido el " + esc(row["Fecha siniestro"]) : ""}</span>` : ""}${row.Lugar ? `<br><span class="muted">Lugar: ${esc(row.Lugar)}</span>` : ""}${row.Descripcion ? `<div class="muted" style="margin-top:4px;white-space:pre-wrap">${esc(row.Descripcion)}</div>` : ""}</div>`;
+    <div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(row.Nombre || "Sin nombre")}</b> · ${esc(row.Tipo || "")}${row.Patente ? " · Patente <b>" + esc(row.Patente) + "</b>" : ""}<br><span class="muted">Denuncia del ${esc(row.Fecha || "")}${(row["Email formulario"] || row["Email sesion"]) ? " · " + esc(row["Email formulario"] || row["Email sesion"]) : ""}</span>${row["Siniestro compania"] || row.Compania ? `<br><span>${esc(row.Compania || "")}${row["Siniestro compania"] ? " · Siniestro N° <b>" + esc(row["Siniestro compania"]) + "</b>" : ""}${row.Poliza ? " · Póliza " + esc(row.Poliza) : ""}${row["Fecha siniestro"] ? " · ocurrido el " + esc(row["Fecha siniestro"]) : ""}</span>` : ""}${row.Lugar ? `<br><span class="muted">Lugar: ${esc(row.Lugar)}</span>` : ""}${row.Descripcion ? `<div class="muted" style="margin-top:4px;white-space:pre-wrap">${esc(row.Descripcion)}</div>` : ""}<div style="margin-top:8px">${waB("hola", "Escribirle por WhatsApp")} <span class="muted" style="font-size:.8rem">${row.Celular ? "Cel. " + esc(row.Celular) : "Sin celular cargado: agregalo en “Ver / editar datos”."}</span></div></div>`;
     html += `<details id="fcDatos" style="box-sizing:border-box;border:1px solid var(--bd);border-radius:14px;padding:12px 16px;margin-bottom:14px;background:var(--card)"${datosAbierto ? " open" : ""}>
       <summary style="cursor:pointer;font-weight:800">✎ Ver / editar datos del siniestro y del asegurado</summary><div id="fcDatosBody" style="margin-top:10px"><div class="loading">Cargando…</div></div></details>`;
     html += card(1, "Estado del siniestro", "Es lo que el cliente ve en “Mis siniestros”.",
-      `<select id="fcEstado" style="max-width:100%">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select>`);
+      `<select id="fcEstado" style="max-width:100%">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select> ${waB("estado", "Avisar el estado por WhatsApp")}`);
     if(auto){
       let ins = "";
       if(insp && insp["Fecha inspeccion"]) ins += `<div class="detailRow"><div class="lbl">Propuesta del cliente</div><div class="val"><b>${esc(insp["Fecha inspeccion"])}</b> · ${esc(insp.Lugar || "")}${insp.Localidad ? ", " + esc(insp.Localidad) : ""}</div></div>`;
       else if(est === "Inspección pendiente") ins += `<p style="margin:0 0 8px;font-size:.9rem">Ya se le pidió al cliente. Está esperando que elija fecha y lugar.</p>`;
-      ins += `<button class="btn sm" id="fcInsp">${est === "Inspección pendiente" ? "Reenviar pedido de inspección" : "Pedir que la coordine el cliente"}</button>
+      ins += `<button class="btn sm" id="fcInsp">${est === "Inspección pendiente" ? "Reenviar pedido de inspección" : "Pedir que la coordine el cliente"}</button> ${waB("insp")}
         <div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px"><b style="font-size:.9rem">O coordinarla yo</b><p class="muted" style="margin:2px 0 8px;font-size:.82rem">Cargá día, hora y lugar: se guarda y el cliente recibe un mail con los datos (con copia a siniestros@).</p>
         <div class="fw"><label>Fecha *</label><input id="icFecha" type="date" value="${insp && /^\d{2}\/\d{2}\/\d{4}/.test(insp["Fecha inspeccion"] || "") ? String(insp["Fecha inspeccion"]).slice(6, 10) + "-" + String(insp["Fecha inspeccion"]).slice(3, 5) + "-" + String(insp["Fecha inspeccion"]).slice(0, 2) : ""}"></div>
         <div class="fw"><label>Hora <small class="muted">(opcional)</small></label><input id="icHora" type="time"></div>
@@ -2889,7 +2890,7 @@ function openFicha(row){
         <div class="fw"><label>Localidad *</label><input id="icLoc" type="text" value="${esc(insp ? insp.Localidad || "" : "")}"></div>
         <label style="display:flex;gap:8px;align-items:center;margin:2px 0 8px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="icAvisar" checked style="width:auto"> Avisarle al cliente por mail <small class="muted">(y el recordatorio del día anterior)</small></label>
         <div class="fw" id="icNotaW"><label>Aviso para el cliente <small class="muted">(opcional)</small></label><input id="icNota" type="text" placeholder="Ej: llevar cédula verde y DNI"></div>
-        <button class="btn sm pri" id="fcCoord">${insp && insp["Fecha inspeccion"] ? "Actualizar y avisar al cliente" : "Guardar y avisar al cliente"}</button></div>`;
+        <button class="btn sm pri" id="fcCoord">${insp && insp["Fecha inspeccion"] ? "Actualizar y avisar al cliente" : "Guardar y avisar al cliente"}</button> ${waB("coord")}</div>`;
       html += card(2, "Inspección del vehículo", "Pedile al cliente que elija fecha y lugar desde la app, o coordinala vos y avisale.", ins);
       // Órdenes de reparación y repuestos (después de la inspección)
       const ORD = ["Orden de reparación", "Orden de repuestos"], odocs = sinDocs.filter(d => String(d.tramite) === t && ORD.includes(String(d.tipo)));
@@ -2903,13 +2904,13 @@ function openFicha(row){
             <div style="margin-top:4px"><input type="file" id="odF${k}" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" style="max-width:100%"> <button class="btn sm" data-od-up="${k}">Subir</button></div></div></div>`; }).join("") +
           `<div class="fw" style="margin-top:10px"><label>Aclaración para el asegurado <small class="muted">(opcional)</small></label><textarea id="odNota" rows="2" style="width:100%" placeholder="Ej: el taller es ..., llamar antes de llevar el auto"></textarea></div>
           ${row["Ordenes enviadas"] ? `<p style="margin:0 0 8px;font-size:.88rem" class="ok">Ya se le enviaron el ${esc(String(row["Ordenes enviadas"]).split(" ")[0])}. Podés volver a enviarlas.</p>` : ""}
-          <button class="btn sm pri" id="odEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar órdenes al asegurado</button> <button class="btn sm" id="odPrueba">Mandarme una prueba</button>
+          <button class="btn sm pri" id="odEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar órdenes al asegurado</button> <button class="btn sm" id="odPrueba">Mandarme una prueba</button> ${waB("ord")}
           <p class="muted" style="margin:8px 0 0;font-size:.8rem">Le llega un mail con las órdenes adjuntas y el texto “La compañía envió la orden de reparación y repuestos. Ya podés coordinar con el taller la reparación.” (copia a siniestros@). El siniestro pasa a “Reparación pendiente”.</p>`;
       }
       html += card(3, "Órdenes de reparación y repuestos", "Cuando la compañía las envía, adjuntalas y mandáselas al asegurado para que coordine con el taller.", od);
       let rc = "";
       if(rec) rc += `<div style="margin-bottom:8px;font-size:.9rem">Reclamo iniciado el ${esc(rec.Fecha || "")}. Estado: <select id="fcRecEst">${RECST.concat(RECST.includes(rec.Estado) ? [] : [rec.Estado]).map(e => `<option${e === rec.Estado ? " selected" : ""}>${esc(e)}</option>`).join("")}</select></div>`;
-      rc += `<button class="btn sm" id="fcHab">${hab ? "Reenviar instructivo" : "Habilitar y enviar instructivo"}</button>`;
+      rc += `<button class="btn sm" id="fcHab">${hab ? "Reenviar instructivo" : "Habilitar y enviar instructivo"}</button> ${waB("rec")}`;
       const rdocs = sinDocs.filter(d => String(d.tramite) === t && String(d.tipo).startsWith("Reclamo tercero"));
       rc += `<div style="margin-top:14px"><b style="font-size:.88rem">Documentación del reclamo</b><p class="muted" style="margin:2px 0 8px;font-size:.82rem">Los mismos documentos que carga el cliente. Podés cargarlos vos por él (PDF, JPG o PNG, hasta 8 MB cada uno).</p>` +
         REC_SLOTS_ADM.map((sl, k) => { const ls = rdocs.filter(d => d.tipo === "Reclamo tercero - " + sl);
@@ -2926,7 +2927,7 @@ function openFicha(row){
           <b style="font-size:.9rem;display:block;margin-top:6px">Restero <small class="muted" style="font-weight:400">(si retiran los restos del auto)</small></b>${I("dtRn", "Nombre", row["Restero nombre"])}${I("dtRt", "Teléfono / WhatsApp", row["Restero telefono"])}
           <div class="fw"><label>Aclaración para el asegurado <small class="muted">(opcional)</small></label><textarea id="dtNota" rows="2" style="width:100%" placeholder="Ej: llevar título, cédula verde y 08 firmado"></textarea></div>
           ${row["DT declarada"] ? `<p class="ok" style="margin:0 0 8px;font-size:.88rem">Mail de destrucción total enviado el ${esc(String(row["DT declarada"]).split(" ")[0])}. Podés volver a enviarlo.</p>` : ""}
-          <button class="btn sm" id="dtGuardar">Guardar contactos</button> <button class="btn sm pri" id="dtEnviar">✉ Avisar al asegurado: destrucción total declarada</button> <button class="btn sm" id="dtPrueba">Mandarme una prueba</button>
+          <button class="btn sm" id="dtGuardar">Guardar contactos</button> <button class="btn sm pri" id="dtEnviar">✉ Avisar al asegurado: destrucción total declarada</button> <button class="btn sm" id="dtPrueba">Mandarme una prueba</button> ${waB("dt")}
           <p class="muted" style="margin:8px 0 0;font-size:.8rem">Le llega un mail (copia a siniestros@) informando que se declaró la destrucción total y que, una vez declarada, debe contactarse con la gestoría para iniciar los trámites, con los datos de la gestoría y del restero.</p>`;
       }
       html += card(4, "Destrucción total", "Cuando la compañía declara la destrucción total del vehículo.", dt);
@@ -2939,13 +2940,47 @@ function openFicha(row){
         `${I("lqN", "Nombre del liquidador", row["Liquidador nombre"], "Ej: Estudio Liquidadores SRL")}${I("lqT", "Teléfono / WhatsApp", row["Liquidador telefono"])}${I("lqM", "Mail", row["Liquidador mail"])}
         <div class="fw"><label>Aclaración para el asegurado <small class="muted">(opcional)</small></label><textarea id="lqNota" rows="2" style="width:100%" placeholder="Ej: tener a mano facturas de los objetos dañados"></textarea></div>
         ${row["Liquidador avisado"] ? `<p class="ok" style="margin:0 0 8px;font-size:.88rem">Se le avisó al asegurado el ${esc(String(row["Liquidador avisado"]).split(" ")[0])}. Podés volver a enviarlo.</p>` : ""}
-        <button class="btn sm" id="lqGuardar">Guardar contacto</button> <button class="btn sm pri" id="lqEnviar">✉ Avisar al asegurado</button> <button class="btn sm" id="lqPrueba">Mandarme una prueba</button>
+        <button class="btn sm" id="lqGuardar">Guardar contacto</button> <button class="btn sm pri" id="lqEnviar">✉ Avisar al asegurado</button> <button class="btn sm" id="lqPrueba">Mandarme una prueba</button> ${waB("liq")}
         <p class="muted" style="margin:8px 0 0;font-size:.8rem">Le llega un mail (copia a siniestros@) diciendo que el siniestro fue derivado a un liquidador que se va a contactar, con su teléfono y mail. El estado pasa a “Derivado a liquidador”.</p>`;
       html += card(2, "Derivado a liquidador", "Cuando la compañía deriva el siniestro a un liquidador: cargá su contacto y avisale al asegurado.", lq);
     }
-    html += card(auto ? 6 : 3, "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div>`);
+    html += card(auto ? 6 : 3, "Documentación para el cliente", "Archivos que el cliente descarga en “Mis siniestros” (PDF, JPG o PNG, hasta 8 MB).", `<div id="fcDocs"></div><div style="margin-top:8px">${waB("docs", "Avisarle por WhatsApp que tiene documentación")}</div>`);
     $("modalBody").innerHTML = html;
     const msg = $("fcMsg");
+    // ---- Botones de WhatsApp: abren el chat del asegurado con el mensaje escrito ----
+    const waTexto = k => {
+      const v = id => ($(id) ? $(id).value.trim() : "");
+      const nom = String(row.Nombre || "").split(",").pop().trim().split(/\s+/)[0] || "";
+      const hola = `Hola${nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : ""}, te escribimos de Gosalbez Broker de Seguros`;
+      const ref = row.Patente ? ` de tu vehículo ${row.Patente}` : row["Siniestro compania"] ? ` N° ${row["Siniestro compania"]}` : "";
+      const APP = "https://app.gosalbez.com.ar";
+      const linea = (lab, x) => x ? `\n${lab}: ${x}` : "";
+      const nota = id => v(id) ? "\n\n" + v(id) : "";
+      switch(k){
+        case "hola": return `${hola} por tu siniestro${ref}.`;
+        case "estado": return `${hola}. Te contamos que tu siniestro${ref} ahora está en estado: *${v("fcEstado")}*.\n\nPodés seguirlo en nuestra app, en “Mis siniestros”: ${APP}`;
+        case "insp": return `${hola} por tu siniestro${ref}. Para avanzar necesitamos hacer la inspección del vehículo: entrá a nuestra app, en “Mis siniestros”, y elegí el día y el lugar que te queden mejor: ${APP}`;
+        case "coord": {
+          const f = v("icFecha"), l = v("icLugar");
+          if(!f || !l) throw new Error("Completá primero la fecha y el lugar de la inspección.");
+          const fe = f.split("-").reverse().join("/");
+          return `${hola}. La inspección de tu vehículo${row.Patente ? " " + row.Patente : ""} quedó coordinada:${linea("Día", fe)}${linea("Hora", v("icHora"))}${linea("Lugar", [l, v("icLoc")].filter(Boolean).join(", "))}${nota("icNota")}\n\nCualquier duda, escribinos por acá.`;
+        }
+        case "ord": return `${hola} por tu siniestro${ref}. La compañía envió la orden de reparación y repuestos. *Ya podés coordinar con el taller la reparación.*\n\nLas órdenes las podés descargar desde nuestra app, en “Mis siniestros”: ${APP}${nota("odNota")}`;
+        case "dt": return `${hola} por tu siniestro${ref}. Te informamos que la compañía declaró la *destrucción total* del vehículo. Para iniciar los trámites tenés que contactarte con la gestoría:${linea("Gestoría", v("dtGn"))}${linea("Teléfono", v("dtGt"))}${linea("Mail", v("dtGm"))}${v("dtRn") || v("dtRt") ? "\n\nPara el retiro de los restos del vehículo:" + linea("Restero", v("dtRn")) + linea("Teléfono", v("dtRt")) : ""}${nota("dtNota")}\n\nCualquier duda, escribinos por acá.`;
+        case "liq": return `${hola} por tu siniestro${ref}. La compañía lo derivó a un *liquidador*, que se va a contactar con vos para continuar con el trámite:${linea("Liquidador", v("lqN"))}${linea("Teléfono", v("lqT"))}${linea("Mail", v("lqM"))}${nota("lqNota")}\n\nCualquier duda, escribinos por acá.`;
+        case "rec": return `${hola} por tu siniestro${ref}. Ya está habilitado el *reclamo a la compañía del tercero*. Desde nuestra app, en “Mis siniestros”, podés cargar las fotos y la documentación que se pide: ${APP}`;
+        case "docs": return `${hola} por tu siniestro${ref}. Te cargamos documentación en nuestra app para que la descargues, en “Mis siniestros”: ${APP}`;
+      }
+      return hola + ".";
+    };
+    $("modalBody").querySelectorAll("[data-wa]").forEach(b => b.onclick = () => {
+      const n = waNum(row.Celular);
+      const aviso = m => { err(m); msg.scrollIntoView({behavior:"smooth", block:"center"}); };
+      if(!n){ aviso("Este siniestro no tiene celular cargado. Agregalo en “Ver / editar datos del siniestro y del asegurado”."); return; }
+      try{ window.open(`https://wa.me/${n}?text=${encodeURIComponent(waTexto(b.dataset.wa))}`, "_blank", "noopener"); }
+      catch(e){ aviso(e.message); }
+    });
     // ---- Datos del siniestro y del asegurado (ver / editar) ----
     const datosPintar = () => {
       const box = $("fcDatosBody"), d = datosCache; if(!box || !d) return;
