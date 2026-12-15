@@ -5359,7 +5359,11 @@ async function cargarBusqueda(forzar){
     admR.forEach(r => { if(galR.length && /galicia/i.test(r.Compania || "") && r.Origen !== "Manual") return; if(usadas.has(r)) return;
       if(merR.length && /mercantil/i.test(r.Compania || "") && merNums.has(sin5(r.Poliza))) return; // ya está en el archivo de Mercantil
       push(r); });
-    (veh.ok ? (veh.rows || []) : []).forEach(r => push(Object.assign({}, r, {Ramo: "Automotores", Compania: r.Compania || "SMG"})));
+    // Credenciales (hoja Vehiculos): no se suman si esa póliza de esa patente ya está (Mercantil la trae con el "5" adelante)
+    const yaPol = new Set(rows.map(r => cuotaKey(r.Compania, "") + "|" + nPat(r.Patente) + "|" + sin5(r.Poliza)));
+    (veh.ok ? (veh.rows || []) : []).forEach(r => { const c = r.Compania || "SMG";
+      if(nPat(r.Patente) && yaPol.has(cuotaKey(c, "") + "|" + nPat(r.Patente) + "|" + sin5(r.Poliza))) return;
+      push(Object.assign({}, r, {Ramo: "Automotores", Compania: c})); });
     (otr.ok ? (otr.rows || []) : []).forEach(o => push({Compania:"SMG", Ramo: ramoCanon(o.Ramo || (otr.ramos || {})[o.CodRamo] || ""), Poliza: o.Poliza, Asegurado: o.Cliente, Inicio: o.Inicio, Fin: o.Fin}));
     busqDatos = {t: Date.now(), rows};
     return rows;
