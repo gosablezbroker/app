@@ -840,6 +840,7 @@ function show(id,fixed){
         const v=pat.value.toUpperCase().replace(/[^A-Z0-9]/g,"");
         if(v.length<6){caja("no","✏️","Falta completar la patente","Escribila completa (por ejemplo AB123CD o ABC123) y tocá “Buscar”.");return}ult=v;
         caja("busca","⏳","Buscando tu vehículo…","Un momento.");bb.disabled=true;
+        $("panel").querySelectorAll(".autoFill").forEach(e=>e.classList.remove("autoFill"));
         try{
           const j=await lookupCred(CFG.credUrl,v);
           if(!j||!j.ok)throw 0;
