@@ -3566,9 +3566,8 @@ function abrirSinDocs(tramite, box){
   if(!emb){ $("modalTitle").textContent = "Documentación — " + tramite; $("printSub").textContent = "Documentación del siniestro " + tramite; }
   const pintar = () => {
     const docs = sinDocs.filter(d => String(d.tramite) === String(tramite));
-    const avPrev = $("sdAvisar") ? $("sdAvisar").checked : true;
     box.innerHTML = `<p class="muted">El cliente ve estos archivos en “Mis siniestros” de la app (PDF, JPG o PNG, hasta 8 MB).</p>
-      <label style="display:flex;gap:8px;align-items:center;margin:0 0 10px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="sdAvisar" style="width:auto"${avPrev ? " checked" : ""}> Avisarle al cliente por mail cuando subo un archivo</label><div id="sdMsg"></div>` +
+      <p class="muted" style="margin:-4px 0 10px;font-size:.84rem">Al subir cada archivo te preguntamos si querés avisarle al cliente por mail.</p><div id="sdMsg"></div>` +
       SIN_DOC_TIPOS.map((tp, i) => {
         const lst = docs.filter(d => d.tipo === tp);
         return `<div class="detailRow"><div class="lbl">${esc(tp)}</div><div class="val">
@@ -3594,9 +3593,18 @@ function abrirSinDocs(tramite, box){
       const i = Number(b.dataset.sdUp), f = $("sdF" + i).files[0];
       if(!f){ $("sdMsg").innerHTML = `<div class="err">Elegí un archivo primero.</div>`; return; }
       if(f.size > 8*1024*1024){ $("sdMsg").innerHTML = `<div class="err">El archivo pesa más de 8 MB.</div>`; return; }
-      b.disabled = true; b.textContent = "Subiendo…";
+      // Preguntar si se le avisa al cliente por mail
+      const val = b.parentNode, prev = box.querySelector(".sdPreg"); if(prev) prev.remove();
+      const pr = document.createElement("div"); pr.className = "sdPreg";
+      pr.style.cssText = "margin:8px 0 0;padding:12px 14px;border:1.5px solid var(--ac);border-radius:12px;background:var(--tint,rgba(11,107,255,.07))";
+      pr.innerHTML = `<b style="display:block;margin-bottom:8px">Subir “${esc(f.name)}”. ¿Le avisamos al cliente por mail?</b><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm pri" data-r="si">✉ Sí, subir y avisarle</button><button type="button" class="btn sm" data-r="no">Subir sin avisar</button><button type="button" class="btn sm" data-r="x">Cancelar</button></div>`;
+      val.appendChild(pr); b.disabled = true;
+      const resp = await new Promise(res => pr.querySelectorAll("[data-r]").forEach(x => x.onclick = () => res(x.dataset.r)));
+      pr.remove();
+      if(resp === "x"){ b.disabled = false; return; }
+      b.textContent = "Subiendo…";
       try{
-        const avisar = !$("sdAvisar") || $("sdAvisar").checked;
+        const avisar = resp === "si";
         const r = await apiPost({action:"admin_siniestro_doc_subir", key:KEY, tramite, tipo:SIN_DOC_TIPOS[i], name:f.name, type:f.type, data: await fileToBase64(f), noAviso: !avisar});
         if(!r.ok) throw new Error(r.error);
         await cargarSinDocs(); pintar(); renderTable();
