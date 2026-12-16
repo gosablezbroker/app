@@ -231,6 +231,15 @@ html.authOn:not(.authed) .waFab{display:none}
 .patBox.busca{background:var(--tint,#e8efff);border:1.5px solid var(--bd);color:var(--tx)}
 .patBox .ico{flex:none;font-size:1.25rem;line-height:1.2}
 .autoFill{background:rgba(26,155,91,.08)!important;border-color:var(--wa)!important}
+.fileChips{display:flex;flex-direction:column;gap:6px;margin:8px 0 0}
+.fchip{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:6px 8px 6px 6px}
+.fchip img{width:44px;height:44px;object-fit:cover;border-radius:8px;flex:none}
+.fchip .fico{width:44px;height:44px;border-radius:8px;background:var(--tint,#e8efff);display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex:none}
+.fchip .fnom{flex:1;min-width:0;font-size:.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fchip .fnom small{display:block;color:var(--mut);font-size:.74rem}
+.fchip .fx{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:rgba(214,69,69,.1);color:#d64545;font-size:1rem;cursor:pointer}
+.fchip .fx:hover{background:rgba(214,69,69,.2)}
+.fhint{margin:2px 0 0;font-size:.78rem;color:var(--mut)}
 html.deepMode .hero,html.deepMode .secT,html.deepMode .sub,html.deepMode #opts,html.deepMode .installBar{display:none!important}
 .credFoot{display:none}
 .credHero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:20px 18px;background:linear-gradient(135deg,var(--navy2),var(--navy));color:#fff}
@@ -542,6 +551,35 @@ function backToMenu(){
   $("panel").innerHTML="";
   document.documentElement.classList.remove("deepMode");
 }
+// Archivos elegidos: se muestran con su nombre y una ✕ para sacarlos si te equivocaste (antes de enviar).
+// Si elegís más archivos después, se suman a los que ya tenías.
+(function(){
+  const esFile=el=>el&&el.tagName==="INPUT"&&el.type==="file"&&!el.closest("#altaFotos")&&el.id!=="altaXls";
+  const kb=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+  function chips(el){
+    let box=el._chips;
+    if(!box||!box.isConnected){box=document.createElement("div");box.className="fileChips";el._chips=box;
+      const ref=el.nextElementSibling&&el.nextElementSibling.tagName==="P"?el.nextElementSibling:el;ref.after(box)}
+    const fs=[...(el.files||[])];
+    (box._urls||[]).forEach(u=>URL.revokeObjectURL(u));box._urls=[];
+    box.innerHTML=fs.map((f,i)=>{const img=/^image\//.test(f.type);let u="";if(img){u=URL.createObjectURL(f);box._urls.push(u)}
+      return `<div class="fchip">${img?`<img src="${u}" alt="">`:`<span class="fico">📄</span>`}<span class="fnom">${escH(f.name)}<small>${kb(f.size)}</small></span><button type="button" class="fx" data-i="${i}" aria-label="Quitar ${escH(f.name)}" title="Quitar este archivo">✕</button></div>`}).join("")+
+      (fs.length?`<p class="fhint">${fs.length===1?"1 archivo elegido":fs.length+" archivos elegidos"}. Tocá ✕ para sacar el que no va.${el.multiple?" Podés sumar más con el botón de arriba.":""}</p>`:"");
+    box.querySelectorAll(".fx").forEach(b=>b.onclick=()=>{
+      const dt=new DataTransfer();[...el.files].forEach((f,i)=>{if(i!==+b.dataset.i)dt.items.add(f)});
+      el.files=dt.files;el._prev=[...dt.files];el._yo=true;el.dispatchEvent(new Event("change",{bubbles:true}));el._yo=false;chips(el)});
+  }
+  document.addEventListener("change",e=>{
+    const el=e.target;if(!esFile(el))return;
+    if(!el._yo&&el.multiple&&el._prev&&el._prev.length){ // sumar a los ya elegidos
+      const dt=new DataTransfer(),vistos=new Set();
+      [...el._prev,...el.files].forEach(f=>{const k=f.name+"|"+f.size;if(!vistos.has(k)){vistos.add(k);dt.items.add(f)}});
+      el.files=dt.files;
+    }
+    el._prev=[...el.files];
+    setTimeout(()=>chips(el),0);
+  },true);
+})();
 // Ventana aparte: botón ✕ para cerrar, clic afuera o tecla Esc. Se bloquea el scroll de atrás.
 new MutationObserver(()=>{
   const pn=$("panel"),p=pn.firstElementChild,abierto=!!p;
@@ -1209,7 +1247,12 @@ async function abrirAltaPublica(token){
   if(esAuto)document.querySelectorAll("#altaFotos input[type=file]").forEach(inp=>{inp.onchange=async()=>{
     const f=inp.files[0];if(!f)return;const i=+inp.dataset.f,k=ALT_FOTOS[i][0],lb=inp.closest("label"),t=lb.querySelector(".ftxt");
     t.textContent="Subiendo…";lb.style.borderColor="#9fb3d9";
-    try{const r=await altaPost("alta_foto",{token,slot:k,name:f.name,type:"image/jpeg",data:await archivoB64(f)});if(!r.ok)throw new Error(r.error);fotosOk[k]=1;t.textContent="✓ Cargada · tocá para cambiar";lb.style.borderColor="#1a9b5b";lb.style.color="#1a9b5b"}
+    try{const r=await altaPost("alta_foto",{token,slot:k,name:f.name,type:"image/jpeg",data:await archivoB64(f)});if(!r.ok)throw new Error(r.error);fotosOk[k]=1;t.textContent="✓ Cargada · tocá para cambiar";lb.style.borderColor="#1a9b5b";lb.style.color="#1a9b5b";
+      // Botón para quitar la foto si se equivocó
+      let q=lb.parentNode.querySelector(".fQuitar");if(!q){q=document.createElement("button");q.type="button";q.className="fQuitar";q.textContent="✕ Quitar foto";q.style.cssText="margin-top:6px;border:0;background:none;color:#d64545;font:inherit;font-size:.78rem;cursor:pointer";lb.after(q)}
+      q.onclick=async()=>{q.disabled=true;q.textContent="Quitando…";
+        try{const x=await altaPost("alta_foto",{token,slot:k,borrar:true});if(!x.ok)throw new Error(x.error);delete fotosOk[k];t.textContent="📷 Tocá para cargar";lb.style.borderColor="#9fb3d9";lb.style.color="#0b6bff";q.remove()}
+        catch(e){q.disabled=false;q.textContent="No se pudo quitar. Probá de nuevo"}}}
     catch(e){delete fotosOk[k];t.textContent="No se pudo subir. Probá de nuevo";lb.style.borderColor="#d64545";lb.style.color="#d64545"}
     inp.value=""}});
   $("altaOk").onclick=async()=>{
