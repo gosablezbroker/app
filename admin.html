@@ -3384,8 +3384,26 @@ function openFicha(row){
             ? `<div class="fw"><label>${esc(k)}</label><textarea data-df="${esc(k)}" rows="2" style="width:100%">${esc(v)}</textarea></div>`
             : `<div class="fw"><label>${esc(k)}</label><input type="text" data-df="${esc(k)}" value="${esc(v)}"></div>`).join("");
       }
+      const denPdf = sinDocs.find(x => String(x.tramite) === t && /Denuncia compa/i.test(String(x.tipo || "")));
+      if(!form && auto && denPdf) h += `<div style="border:1px dashed var(--ac);border-radius:12px;padding:10px 14px;margin:10px 0;background:var(--tint,rgba(11,107,255,.05))"><b>¿Faltan el conductor y los datos del tercero?</b><br><span class="muted" style="padding:0;font-size:.84rem">Los leo de la denuncia PDF de la compañía que está adjunta.</span><br><button type="button" class="btn sm pri" id="dgTer" style="margin-top:6px">📄 Leer conductor y tercero del PDF</button></div>`;
       h += `<button class="btn sm pri" id="dgGuardar">Guardar cambios</button> <span class="muted" style="font-size:.8rem">No se le avisa nada al cliente.</span>`;
       box.innerHTML = h;
+      if($("dgTer")) $("dgTer").onclick = async () => {
+        const b = $("dgTer"); b.disabled = true; b.textContent = "Leyendo el PDF…";
+        try{
+          const g = await apiPost({action:"admin_siniestro_doc_get", key:KEY, id: denPdf.id}); if(!g.ok) throw new Error(g.error);
+          await libsPdf();
+          const pdf = await window.pdfjsLib.getDocument({data: b64ToBytes(g.data)}).promise;
+          let lines = []; for(let i = 1; i <= Math.min(pdf.numPages, 8); i++){ const tc = await (await pdf.getPage(i)).getTextContent(); lines = lines.concat(ppLineasPagina(tc.items), [""]); }
+          const x = ppDenuncia(lines), te = x.tercero || {};
+          if(!Object.keys(te).length && !x.conductor) throw new Error("No encontré datos del tercero ni del conductor en el PDF. Podés cargarlos a mano.");
+          const res = [x.conductor ? "Conductor: " + x.conductor : "", te.nombre ? "Tercero: " + te.nombre + (te.doc ? " (DNI " + te.doc + ")" : "") : "", te.contacto ? "Contacto: " + te.contacto : "", te.compania ? "Compañía: " + te.compania + (te.poliza ? " · Póliza " + te.poliza : "") : "", te.patente ? "Vehículo: " + [te.marca, te.modelo].filter(Boolean).join(" ") + " " + te.patente : "", te.danos ? "Daños: " + te.danos : ""].filter(Boolean).join("\n");
+          if(!confirm("Encontré estos datos en el PDF:\n\n" + res + "\n\n¿Los guardo en el siniestro?")){ b.disabled = false; b.textContent = "📄 Leer conductor y tercero del PDF"; return; }
+          const r = await apiPost({action:"admin_siniestro_tercero", key:KEY, tramite:t, datos:{conductor: x.conductor, vehiculo: x.vehiculo, tercero: Object.assign({}, te, {vehiculo: [te.marca, te.modelo].filter(Boolean).join(" ")})}});
+          if(!r.ok) throw new Error(r.error);
+          datosCache = null; await cargarDatos(); ok("Listo: se guardaron el conductor y los datos del tercero. Podés corregirlos abajo.");
+        }catch(e){ err(e.message || "No se pudo leer el PDF."); b.disabled = false; b.textContent = "📄 Leer conductor y tercero del PDF"; }
+      };
       $("dgGuardar").onclick = async () => {
         const b = $("dgGuardar"), gestion = {}, formulario = {};
         box.querySelectorAll("[data-dg]").forEach(e => gestion[e.dataset.dg] = e.value.trim());
@@ -5059,12 +5077,59 @@ function ppLineasPagina(items){
 }
 
 // ===== Cargar denuncia de siniestro desde PDF (denuncias hechas directo en la compañía) =====
+// Datos del tercero: tabla "Conductores de vehículos de terceros" (SMG) o "Detalle del otro Vehículo" (Galicia).
+function ppTercero(lines){
+  const o = {}, limpio = v => String(v || "").replace(/\bnull\b/ig, "").replace(/\s+/g, " ").trim();
+  const tras = (sec, et) => { for(const l of sec){ const m = l.match(new RegExp("(?:^|\\s)" + et + "\\s*:?\\s*(.+?)(?:\\s{3,}|$)", "i")); if(m && limpio(m[1])) return limpio(m[1]); } return ""; };
+  const i = lines.findIndex(l => /Conductores de veh[íi]culos de terceros/i.test(l));
+  if(i >= 0){
+    const hi = lines.findIndex((l, k) => k > i && k < i + 6 && /Patente/i.test(l) && /Nombre/i.test(l));
+    if(hi > 0){
+      const H = lines[hi];
+      const cols = [["patente", /Patente/i], ["modelo", /Modelo/i], ["marca", /Marca/i], ["nombre", /Nombre y apellido/i], ["doc", /Nro\.?\s*Doc/i], ["licencia", /Licencia/i], ["venc", /Venc\.?\s*Lic/i], ["compania", /Cia\.?\s*Seguro/i], ["poliza", /Nro\.?\s*Pol/i]]
+        .map(([k, re]) => { const m = H.match(re); return m ? {k, x: m.index} : null; }).filter(Boolean).sort((a, b) => a.x - b.x);
+      let di = hi + 1; while(di < lines.length && !lines[di].trim()) di++;
+      const D = lines[di] || "", toks = [...D.matchAll(/\S+(?: \S+)*/g)];
+      toks.forEach(t => { let c = cols[0]; cols.forEach(x => { if(x.x <= t.index + 2) c = x; }); o[c.k] = limpio((o[c.k] ? o[c.k] + " " : "") + t[0]); });
+      for(let k = di + 1; k < di + 4 && k < lines.length && lines[k].trim(); k++){ const m = lines[k].match(/(?:Cel|Tel)[^:]*:\s*([\d][\d \-()]{5,})/i); if(m) o.contacto = m[1].trim(); }
+      if(o.poliza) o.poliza = o.poliza.replace(/^0+/, "");
+    }
+  }
+  const g = lines.findIndex(l => /Detalle del otro Veh/i.test(l));
+  if(g >= 0 && !o.nombre){
+    const sec = lines.slice(g, g + 40);
+    o.nombre = tras(sec, "Propietario"); o.doc = (tras(sec, "Tipo y N[º°o] de Doc") || "").replace(/^[A-Z.\s]+(?=\d)/i, "");
+    o.marca = tras(sec, "Marca"); o.modelo = tras(sec, "Modelo"); o.patente = tras(sec, "Dominio");
+    o.compania = tras(sec, "Asegurado en"); o.poliza = tras(sec, "P[óo]liza\\s*N[º°o]"); o.conductor = tras(sec, "Conductor\\s*:");
+    const tl = sec.map(l => (l.match(/Tel\s*:\s*[A-Za-z]*\s*([\d][\d \-()]{5,})/i) || [])[1]).find(Boolean); if(tl) o.contacto = tl.trim();
+    const di = sec.findIndex(l => /Detalle de los/i.test(l) && !/da[ñn]os del Veh/i.test(l));
+    if(di >= 0) o.danos = [sec[di].replace(/^.*?Detalle de los/i, ""), (sec[di + 1] || "").replace(/^\s*da[ñn]os del\s*:?/i, "")].join(" ").replace(/\s+/g, " ").trim();
+    if(/NO SE DECLARARON/i.test(o.danos || "")) o.danos = "No se declararon daños";
+  }
+  // SMG: en la descripción suele venir "DAÑOS TR: …"
+  if(!o.danos){ const m = lines.join("\n").match(/DA[ÑN]OS\s*(?:TR|TERCERO|3RO)S?\s*[:;]\s*([^\n]+)/i); if(m) o.danos = m[1].trim(); }
+  Object.keys(o).forEach(k => { o[k] = limpio(o[k]); if(!o[k]) delete o[k]; });
+  if(o.patente) o.patente = o.patente.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if(o.doc && !/\d{6}/.test(o.doc)) delete o.doc;
+  return o;
+}
+// Conductor del vehículo asegurado
+function ppConductor(lines){
+  const i = lines.findIndex(l => /^\s*Conductor\s*$/i.test(l) || /Datos del conductor del veh[íi]culo asegurado/i.test(l));
+  if(i < 0) return "";
+  const sec = lines.slice(i, i + 6).join("\n");
+  const nya = (sec.match(/Nombre y Apellido\s*:\s*(.+?)(?:\s{3,}|\n|$)/i) || [])[1];
+  if(nya) return nya.trim();
+  const n = (sec.match(/Nombre\s*:\s*(.+?)(?:\s{3,}|\n|$)/i) || [])[1] || "", a = (sec.match(/Apellido\s*:\s*(.+?)(?:\s{3,}|\n|$)/i) || [])[1] || "", d = (sec.match(/Documento\s*:\s*(\d{6,9})/i) || [])[1];
+  return [n.trim(), a.trim()].filter(Boolean).join(" ") + (d ? " - DNI " + d : "");
+}
 function ppDenuncia(lines){
   // Los datos del tercero (su compañía, su patente, su póliza) no se usan: se sacan esas secciones antes de leer.
   const TER_INI = /^\s*(Conductores de veh[íi]culos de terceros|Detalle del otro|Datos del tercero|Veh[íi]culo del tercero|Datos de terceros|Terceros?\s*(involucrados)?\s*:?\s*$)/i;
   const TER_FIN = /Bien asegurado|Datos del Asegurado|Datos del Veh[íi]culo Asegurado|Descripci[óo]n del hecho|DETALLE DEL SINIESTRO|Caracter[íi]sticas del Siniestro|Lugar del Siniestro|Datos del Denunciante|Ubicaci[óo]n de la Unidad|Relato/i;
   const TER_LIN = /Cia\.?\s*Seguro|Asegurado en\s*:|Aseguradora del tercero|Compa[ñn][íi]a del tercero|Seguro del tercero/i;
   let enTer = false;
+  const tercero = ppTercero(lines), conductor = ppConductor(lines);
   const propias = lines.filter(l => { if(TER_FIN.test(l)) enTer = false; else if(TER_INI.test(l)) enTer = true; return !enTer && !TER_LIN.test(l); });
   lines = propias;
   const b = ppLeer(lines), t = lines.join("\n").replace(/[ \t]{3,}/g, "   ");
@@ -5108,7 +5173,7 @@ function ppDenuncia(lines){
   return {compania: b.Compania, siniestro: nro.replace(/[.\s]+$/, ""), poliza: b.Poliza, patente: b.Patente, asegurado: nomOk(asegSec) || b.Asegurado, email: b.Email,
     celular: (telSec && /\d{6}/.test(telSec) ? telSec.replace(/^[A-Za-z]+\s*/, "") : tel).trim(),
     fecha: fecha + (hora ? " " + hora.replace(".", ":") : ""), lugar: [lugar, loc].filter(Boolean).join(", "), descripcion: desc, tipo: tipoH ? "hogar" : "auto",
-    ramo: b.Ramo, vehiculo: [b.Marca, b.Modelo, b.Anio].filter(Boolean).join(" ")};
+    ramo: b.Ramo, vehiculo: [b.Marca, b.Modelo, b.Anio].filter(Boolean).join(" "), tercero, conductor};
 }
 async function denPdfAbrir(){
   $("modalTitle").textContent = "Cargar denuncia desde PDF";
@@ -5142,10 +5207,19 @@ async function denPdfAbrir(){
       ${F("den_aseg", "Asegurado *", d.asegurado)}${F("den_mail", "Mail del asegurado", d.email, "para que lo vea en la app")}${F("den_cel", "Celular", d.celular)}
       ${F("den_fecha", "Fecha del siniestro", d.fecha, "dd/mm/aaaa")}${F("den_lugar", "Lugar", d.lugar)}
       <div class="fw"><label>Descripción</label><textarea id="den_desc" rows="3" style="width:100%">${esc(d.descripcion || "")}</textarea></div>
+      <div id="denAutoX"${d.tipo === "hogar" ? ' class="hide"' : ""}>${F("den_cond", "Conductor del vehículo asegurado", d.conductor)}
+      <div style="border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin:6px 0 12px;background:var(--card)"><b>Datos del tercero</b> ${d.tercero && Object.keys(d.tercero).length ? '<span class="pill k-ok">leídos del PDF</span>' : '<span class="muted" style="padding:0;font-size:.84rem">(no figuran en el PDF: completalos si los tenés)</span>'}
+        ${F("den_t_nom", "Nombre y apellido", (d.tercero || {}).nombre)}${F("den_t_doc", "DNI / CUIT", (d.tercero || {}).doc)}${F("den_t_cont", "Teléfono / contacto", (d.tercero || {}).contacto)}
+        ${F("den_t_cia", "Compañía del tercero", (d.tercero || {}).compania)}${F("den_t_pol", "N° de póliza del tercero", (d.tercero || {}).poliza)}
+        ${F("den_t_pat", "Patente del tercero", (d.tercero || {}).patente)}${F("den_t_veh", "Vehículo del tercero", [(d.tercero || {}).marca, (d.tercero || {}).modelo].filter(Boolean).join(" "))}
+        ${(d.tercero || {}).conductor && (d.tercero || {}).conductor !== (d.tercero || {}).nombre ? F("den_t_cond", "Conductor del tercero", d.tercero.conductor) : ""}${F("den_t_dan", "Daños en el vehículo del tercero", (d.tercero || {}).danos)}</div></div>
       <div id="denMsg"></div><button class="btn pri" id="denGuardar">Guardar siniestro</button></div>`;
+    $("den_tipo").onchange = () => $("denAutoX").classList.toggle("hide", $("den_tipo").value === "hogar");
     $("denGuardar").onclick = async () => {
       const v = id => ($(id).value || "").trim(), b = $("denGuardar");
       const datos = {tipo: v("den_tipo"), compania: v("den_cia"), siniestro: v("den_nro"), poliza: v("den_pol"), patente: v("den_pat"), asegurado: v("den_aseg"), email: v("den_mail"), celular: v("den_cel"), fecha: v("den_fecha"), lugar: v("den_lugar"), descripcion: v("den_desc")};
+      if(datos.tipo !== "hogar"){ datos.conductor = v("den_cond"); datos.vehiculo = d.vehiculo || "";
+        datos.tercero = {nombre: v("den_t_nom"), doc: v("den_t_doc"), contacto: v("den_t_cont"), compania: v("den_t_cia"), poliza: v("den_t_pol"), patente: v("den_t_pat"), vehiculo: v("den_t_veh"), conductor: $("den_t_cond") ? v("den_t_cond") : "", danos: v("den_t_dan")}; }
       if(!datos.compania || !datos.asegurado){ $("denMsg").innerHTML = `<div class="err">Completá la compañía y el asegurado.</div>`; return; }
       b.disabled = true; b.textContent = "Guardando…";
       try{
