@@ -5090,7 +5090,7 @@ function ppTercero(lines){
         .map(([k, re]) => { const m = H.match(re); return m ? {k, x: m.index} : null; }).filter(Boolean).sort((a, b) => a.x - b.x);
       let di = hi + 1; while(di < lines.length && !lines[di].trim()) di++;
       const D = lines[di] || "", toks = [...D.matchAll(/\S+(?: \S+)*/g)];
-      toks.forEach(t => { let c = cols[0]; cols.forEach(x => { if(x.x <= t.index + 2) c = x; }); o[c.k] = limpio((o[c.k] ? o[c.k] + " " : "") + t[0]); });
+      toks.forEach(t => { let c = cols[0]; cols.forEach(x => { if(Math.abs(x.x - t.index) < Math.abs(c.x - t.index)) c = x; }); o[c.k] = limpio((o[c.k] ? o[c.k] + " " : "") + t[0]); });
       for(let k = di + 1; k < di + 4 && k < lines.length && lines[k].trim(); k++){ const m = lines[k].match(/(?:Cel|Tel)[^:]*:\s*([\d][\d \-()]{5,})/i); if(m) o.contacto = m[1].trim(); }
       if(o.poliza) o.poliza = o.poliza.replace(/^0+/, "");
     }
