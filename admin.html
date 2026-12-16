@@ -1444,7 +1444,7 @@ function recBox(cont, o){
 // ---- Grupos de clientes: cada póliza puede pertenecer a un grupo (empresas o familiares) ----
 const grClave = r => cuotaKey(r.Compania, r.Poliza) + "|" + normPat(r.Patente);
 async function cargarGrupos(){
-  try{ const g = await apiPost({action:"admin_grupos_list", key:KEY}); datosModulo.grupos = g.ok ? {lista: g.grupos || [], asign: g.asign || {}} : {lista: [], asign: {}}; }
+  try{ const g = await apiPost({action:"admin_polgrupos_list", key:KEY}); datosModulo.grupos = g.ok ? {lista: g.grupos || [], asign: g.asign || {}} : {lista: [], asign: {}}; }
   catch(e){ datosModulo.grupos = datosModulo.grupos || {lista: [], asign: {}}; }
 }
 // La póliza nueva hereda el grupo de la que renovó
