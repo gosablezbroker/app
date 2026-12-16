@@ -744,19 +744,24 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
 
   <div id="drawerScrim" class="drawerScrim hide"></div>
   <aside id="drawer" class="drawer hide"><div class="drawerHead"><div id="drawerTit"></div><button class="btn sm" id="drawerCerrar">Cerrar</button></div><div id="drawerBody"></div></aside>
-  <div id="ctOverlay" class="modalOverlay hide">
-    <div class="modalCard" style="max-width:540px">
-      <div class="modalHead"><h3>Contacto y credencial</h3><button class="btn sm" id="ctCerrar">Cerrar</button></div>
+  <div id="ctOverlay" class="modalOverlay hide" style="z-index:80">
+    <div class="modalCard" style="max-width:560px">
+      <div class="modalHead"><h3>Enviar al cliente</h3><button class="btn sm" id="ctCerrar">Cerrar</button></div>
       <div style="padding:4px 2px 2px">
-        <div id="ctInfo" style="margin:0 0 12px;line-height:1.5"></div>
-        <div class="fw"><label>Mail del asegurado</label><input id="ctMail" type="text" inputmode="email" placeholder="nombre@ejemplo.com"></div>
-        <div class="fw"><label>WhatsApp (con código de área)</label><input id="ctWa" type="text" inputmode="tel" placeholder="11 2345-6789"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 14px"><button class="btn pri" id="ctGuardar">Guardar contacto</button><a class="btn" id="ctWaBtn" target="_blank" rel="noopener">Abrir WhatsApp</a></div>
-        <div id="ctCred" style="border-top:1px solid var(--line,#e3e8f2);padding-top:12px">
-          <b>Enviar credencial vigente</b>
-          <p class="muted" style="margin:4px 0 10px;font-size:.88rem">Le llega un mail con diseño, con la credencial original de la compañía si está cargada (si no, la nuestra en PDF, igual a la de la app), más el instructivo para bajarse la app.</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="ctEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar credencial por mail</button><button class="btn" id="ctPrueba">Mandarme una prueba</button></div>
+        <div id="ctInfo" style="margin:0 0 14px;line-height:1.5"></div>
+        <div style="border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:0 0 12px">
+          <b style="display:block;margin-bottom:8px">1 · ¿Qué le enviamos?</b>
+          <label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctTPol" style="width:auto;margin-top:3px" checked> <span><b>Póliza</b> <span class="muted" style="padding:0;font-size:.84rem">(el PDF cargado en Documentos)</span></span></label>
+          <label id="ctTCredW" style="display:flex;gap:8px;align-items:flex-start;margin:0;cursor:pointer"><input type="checkbox" id="ctTCred" style="width:auto;margin-top:3px" checked> <span><b>Credencial de circulación</b> <span class="muted" style="padding:0;font-size:.84rem">(la original de la compañía si está cargada; si no, la nuestra en PDF)</span></span></label>
         </div>
+        <div style="border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:0 0 12px">
+          <b style="display:block;margin-bottom:8px">2 · ¿A quién?</b>
+          <div class="fw"><label>Mail del asegurado</label><input id="ctMail" type="text" inputmode="email" placeholder="nombre@ejemplo.com"></div>
+          <div class="fw" style="margin-bottom:6px"><label>WhatsApp (con código de área)</label><input id="ctWa" type="text" inputmode="tel" placeholder="11 2345-6789"></div>
+          <button class="btn sm" id="ctGuardar">Guardar contacto</button> <span class="muted" style="padding:0;font-size:.8rem">Queda guardado para la próxima vez.</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="ctEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar por mail</button><a class="btn" id="ctWaBtn" target="_blank" rel="noopener">💬 Avisarle por WhatsApp</a><button class="btn" id="ctPrueba">Mandarme una prueba</button></div>
+        <p class="muted" style="margin:8px 0 0;padding:0;font-size:.8rem">El mail sale con copia a consultas@. La prueba llega solo a consultas@.</p>
         <div id="ctMsg" style="margin-top:10px"></div>
       </div>
     </div>
@@ -3983,21 +3988,24 @@ async function cargarContactos(forzar){
 }
 const waNum = t => { let d = String(t || "").replace(/\D/g, "").replace(/^0+/, ""); if(!d) return ""; if(d.startsWith("54")) return d.startsWith("549") ? d : "549" + d.slice(2); return "549" + d; };
 const CT_ROWS = [];
-function ctBoton(r, chico){ CT_ROWS.push(r); return `<button class="btn ${chico ? "sm " : ""}" data-ct="${CT_ROWS.length - 1}" title="Agregar mail y WhatsApp, y enviar la credencial vigente">✉ Contacto${r.Patente ? " y credencial" : ""}</button>`; }
+const credAplica = r => !!String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") || /autom|moto|embarc|lancha|n[áa]ut|casco|yate|velero|veh[ií]c/i.test(String(r.Ramo || ""));
+function ctBoton(r, chico){ CT_ROWS.push(r); return `<button class="btn ${chico ? "sm " : ""}" data-ct="${CT_ROWS.length - 1}" title="Mandarle al cliente la póliza${credAplica(r) ? " y/o la credencial" : ""} por mail o WhatsApp" style="background:#16a34a;border-color:#16a34a;color:#fff">📤 Enviar al cliente</button>`; }
 async function abrirContacto(r){
   const ov = $("ctOverlay"), msg = $("ctMsg"), pat = String(r.Patente || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const aseg = r.Asegurado || r.Tomador || r.Cliente || "";
-  $("ctInfo").innerHTML = `<b>${esc(aseg || "-")}</b><br><span class="muted">${[r.Compania, r.Poliza ? "Póliza " + r.Poliza : "", pat ? "Patente " + pat : "", [r.Marca, r.Modelo].filter(Boolean).join(" ")].filter(Boolean).map(esc).join(" · ")}</span>`;
-  $("ctCred").classList.toggle("hide", !pat);
+  const aseg = r.Asegurado || r.Tomador || r.Cliente || "", cred = credAplica(r);
+  $("ctInfo").innerHTML = `<b>${esc(aseg || "-")}</b><br><span class="muted">${[r.Compania, r.Poliza ? "Póliza " + r.Poliza : "", r.Ramo, pat ? "Patente " + pat : "", [r.Marca, r.Modelo].filter(Boolean).join(" ")].filter(Boolean).map(esc).join(" · ")}</span>`;
+  $("ctTCredW").classList.toggle("hide", !cred); $("ctTCred").checked = cred; $("ctTPol").checked = true;
   msg.innerHTML = `<span class="muted">Buscando el contacto guardado…</span>`;
   $("ctMail").value = String(r.Email || "").split(/[;,\s]+/)[0] || ""; $("ctWa").value = r.Celular || r.Telefono || "";
   ov.classList.remove("hide");
+  const tipos = () => [$("ctTPol").checked ? "Poliza" : "", cred && $("ctTCred").checked ? "Credencial" : ""].filter(Boolean);
+  const queTxt = () => { const t = tipos(); return t.length === 2 ? "tu póliza y la credencial de circulación" : t[0] === "Credencial" ? "la credencial de circulación vigente" : "tu póliza"; };
   const waLink = () => { const n = waNum($("ctWa").value), nom = (String(aseg).split(",").pop().trim().split(/\s+/)[0] || "");
     const nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
-    const txt = pat ? `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos por mail la credencial de circulación vigente de tu vehículo ${pat}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/cred/`
+    const txt = tipos().length ? `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos por mail ${queTxt()}${pat ? " del vehículo " + pat : r.Poliza ? " (póliza " + r.Poliza + " de " + (r.Compania || "") + ")" : ""}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/${tipos().includes("Credencial") ? "cred" : "mispol"}/`
       : `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros por tu póliza ${r.Poliza || ""} de ${r.Compania || ""}.`;
     const a = $("ctWaBtn"); a.href = n ? `https://wa.me/${n}?text=${encodeURIComponent(txt)}` : "#"; a.style.opacity = n ? "1" : ".45"; };
-  $("ctWa").oninput = waLink;
+  $("ctWa").oninput = waLink; $("ctTPol").onchange = waLink; $("ctTCred").onchange = waLink;
   $("ctWaBtn").onclick = e => { if(!waNum($("ctWa").value)){ e.preventDefault(); msg.innerHTML = `<div class="err">Escribí primero el WhatsApp.</div>`; } };
   try{ const c = (await cargarContactos())[ctClave(r)]; if(c){ if(c.Email) $("ctMail").value = c.Email; if(c.WhatsApp) $("ctWa").value = c.WhatsApp; } msg.innerHTML = ""; }
   catch(e){ msg.innerHTML = `<span class="muted">No se pudo leer el contacto guardado; podés cargarlo igual.</span>`; }
@@ -4012,13 +4020,24 @@ async function abrirContacto(r){
   const conBoton = (b, fn) => async () => { const t = b.textContent; b.disabled = true; try{ await fn(x => b.textContent = x); }catch(e){ msg.innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo conectar. Probá de nuevo.")}</div>`; } b.disabled = false; b.textContent = t; };
   $("ctGuardar").onclick = conBoton($("ctGuardar"), async av => { av("Guardando…"); await guardar(); msg.innerHTML = `<div class="ok">Contacto guardado.</div>`; });
   const enviar = prueba => async av => {
-    const mail = $("ctMail").value.trim();
+    const t = tipos(), mail = $("ctMail").value.trim();
+    if(!t.length){ msg.innerHTML = `<div class="err">Tildá qué le querés enviar.</div>`; return; }
     if(!prueba && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ msg.innerHTML = `<div class="err">Escribí un mail válido del asegurado.</div>`; return; }
-    if(!prueba && !confirm("¿Enviar la credencial vigente de " + pat + " a " + mail + "?")) return;
+    if(!prueba && !confirm(`¿Enviarle ${queTxt()} a ${mail}?`)) return;
     msg.innerHTML = "";
     if(!prueba){ av("Guardando contacto…"); await guardar(); }
-    const res = await enviarCredencialMail(pat, mail, prueba, av);
-    msg.innerHTML = `<div class="ok">${credEnviadaTxt(res)}</div>`;
+    // Solo credencial de un vehículo con patente: el mail de credencial de siempre.
+    if(t.length === 1 && t[0] === "Credencial" && pat){ const res = await enviarCredencialMail(pat, mail, prueba, av); msg.innerHTML = `<div class="ok">${credEnviadaTxt(res)}</div>`; return; }
+    let credPdf = "";
+    if(t.includes("Credencial") && pat){
+      av("Preparando la credencial…");
+      const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
+      if(dat.ok && !dat.tieneOriginal) credPdf = await credPdfB64(dat.d);
+    }
+    av("Enviando…");
+    const x = await apiPost({action:"admin_docs_enviar", key:KEY, patente: polDocKey(r), poliza: String(r.Poliza || "").trim(), email: prueba ? "consultas@gosalbez.com.ar" : mail, asegurado: aseg, compania: r.Compania || "", tipos: t, credPdf});
+    if(!x.ok) throw {msg: x.error};
+    msg.innerHTML = `<div class="ok">${prueba ? "Prueba enviada a consultas@gosalbez.com.ar" : "Enviado a " + esc(mail)}: ${esc((x.enviados || []).join(" y "))}.${x.faltan && x.faltan.length ? `<br><b>No se mandó:</b> ${esc(x.faltan.join(" y "))} (no hay PDF cargado; subilo en la pestaña Documentos).` : ""}</div>`;
   };
   $("ctEnviar").onclick = conBoton($("ctEnviar"), enviar(false));
   $("ctPrueba").onclick = conBoton($("ctPrueba"), enviar(true));
