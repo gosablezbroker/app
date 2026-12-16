@@ -1821,6 +1821,10 @@ function renderTable(){
     if(isVeh) html += `<td style="white-space:nowrap;max-width:none;overflow:visible;text-overflow:clip"><button class="btn sm pri" data-cred-gen="${idx}" title="Descargar la credencial de circulación en PDF">⬇ Credencial</button> <button class="btn sm" data-cred-gen="${idx}" data-cert="1" title="Credencial + certificado de cobertura en un solo PDF">⬇ + Certificado</button> ${ctBoton(row, true)}</td>`;
     headers.forEach(h => {
       const bloq = isUsr && h === "Estado" && String(row[h]).trim().toLowerCase() === "bloqueado";
+      if(isHub && h === "Tramite"){
+        html += `<td style="white-space:nowrap"><b>${esc(row[h])}</b>${row["Siniestro compania"] ? `<br><small class="muted" style="padding:0" title="N° de siniestro de la compañía">Cía: ${esc(row["Siniestro compania"])}</small>` : ""}</td>`;
+        return;
+      }
       if(isHub && h === "Estado"){
         html += `<td><span class="chip" style="cursor:default;white-space:nowrap">${esc(row[h] || "Recibido")}</span></td>`;
         return;
@@ -3178,7 +3182,8 @@ function openFicha(row){
     let html = `<div id="fcMsg"></div>
     <div style="margin-bottom:12px;font-size:.92rem;line-height:1.5">
       <div><b>${esc(row.Nombre || "Sin nombre")}</b>${row.Patente ? " · <b>" + esc(row.Patente) + "</b>" : ""} <span class="muted">· ${esc(row.Tipo || "")}</span></div>
-      <div class="muted" style="font-size:.84rem">${[row.Compania, row["Siniestro compania"] ? "Siniestro N° " + row["Siniestro compania"] : "", row.Poliza ? "Póliza " + row.Poliza : "", row["Fecha siniestro"] ? "ocurrido el " + row["Fecha siniestro"] : "", "denuncia del " + String(row.Fecha || "").split(" ")[0]].filter(Boolean).map(esc).join(" · ")}</div>
+      <div id="fcNroCia" style="margin:6px 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem"><b>N° de siniestro de la compañía:</b> ${row["Siniestro compania"] ? `<span style="font-size:1rem;font-weight:800;color:var(--ac)">${esc(row["Siniestro compania"])}</span> <button type="button" class="btn sm" id="fcNroEd">Cambiar</button>` : `<button type="button" class="btn sm pri" id="fcNroEd">+ Agregar</button>`}</div>
+      <div class="muted" style="font-size:.84rem">${[row.Compania, row.Poliza ? "Póliza " + row.Poliza : "", row["Fecha siniestro"] ? "ocurrido el " + row["Fecha siniestro"] : "", "denuncia del " + String(row.Fecha || "").split(" ")[0]].filter(Boolean).map(esc).join(" · ")}</div>
       <div class="muted" style="font-size:.84rem">${row.Celular ? "Cel. " + esc(row.Celular) : "<span style='color:var(--danger)'>Sin celular</span>"}${mail ? " · " + esc(mail) : ""}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:.88rem">Estado</b><select id="fcEstado" style="width:auto;max-width:100%;flex:0 1 auto">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select>${waB("estado", "Avisar estado")}${waB("hola", "Escribirle")}</div>
     </div>`;
@@ -3273,6 +3278,21 @@ function openFicha(row){
     html += secs.map(x => `<div data-panel="${x.k}" style="${x.k === tabAct ? "" : "display:none"}">${x.html}</div>`).join("");
     $("modalBody").innerHTML = html;
     const msg = $("fcMsg");
+    // ---- N° de siniestro de la compañía (agregar / cambiar desde el encabezado) ----
+    $("fcNroEd").onclick = () => {
+      const box = $("fcNroCia");
+      box.innerHTML = `<b>N° de siniestro de la compañía:</b> <input type="text" id="fcNroIn" value="${esc(row["Siniestro compania"] || "")}" placeholder="Ej: 0420261565505" style="width:auto;max-width:220px"> <button type="button" class="btn sm pri" id="fcNroOk">Guardar</button> <button type="button" class="btn sm" id="fcNroNo">Cancelar</button>`;
+      const inp = $("fcNroIn"); inp.focus(); inp.select();
+      $("fcNroNo").onclick = () => pintar();
+      const guardar = async () => {
+        const v = inp.value.trim(), b = $("fcNroOk"); b.disabled = true; b.textContent = "Guardando…";
+        try{ const r = await apiPost({action:"admin_siniestro_datos_guardar", key:KEY, tramite:t, gestion:{"Siniestro compania": v}}); if(!r.ok) throw new Error(r.error);
+          row["Siniestro compania"] = v; if(datosCache) datosCache.gestion["Siniestro compania"] = v; renderTable(); pintar(); ok(v ? `N° de siniestro de la compañía guardado: ${v}.` : "Se quitó el N° de siniestro de la compañía."); }
+        catch(e){ err(e.message || "No se pudo guardar."); b.disabled = false; b.textContent = "Guardar"; }
+      };
+      $("fcNroOk").onclick = guardar;
+      inp.onkeydown = e => { if(e.key === "Enter") guardar(); if(e.key === "Escape") pintar(); };
+    };
     // ---- Recordatorios con fecha ----
     const fmtF = f => String(f || "").split("-").reverse().join("/");
     const recPintar = () => {
