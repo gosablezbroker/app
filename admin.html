@@ -1742,8 +1742,17 @@ function selectTab(tab){
 $("btnRefrescar").onclick = () => currentTab === "Vehiculos" ? actualizarCredenciales() : loadTab(currentTab);
 $("buscador").addEventListener("input", () => { currentPage = 1; renderTable(); });
 
+// Estados de siniestro: los fijos + los que se agregan a mano desde el panel
+const SIN_EST_BASE = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Documentación pendiente (Reclamo al tercero)","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
+let SIN_EST_EXTRA = [], sinEstCargados = false;
+const sinEstados = () => SIN_EST_BASE.concat(SIN_EST_EXTRA.filter(e => !SIN_EST_BASE.includes(e)));
+async function cargarSinEstados(op){
+  try{ const r = await apiPost(Object.assign({action:"admin_sin_estados", key:KEY}, op || {})); if(r.ok){ SIN_EST_EXTRA = r.extra || []; sinEstCargados = true; } return r; }
+  catch(e){ return {ok:false, error:"No se pudo conectar."}; }
+}
 async function loadTab(tab){
   { const b = document.getElementById("btnDenPdf"); if(b) b.classList.toggle("hide", tab !== "Mis siniestros"); }
+  if(tab === "Mis siniestros" && !sinEstCargados) cargarSinEstados();
   $("listArea").innerHTML = `<div class="loading">Cargando…</div>`;
   $("conteo").textContent = "";
   try{
@@ -1831,7 +1840,7 @@ function renderTable(){
       }
       if(isSin && h === "Estado"){
         const cur = String(row[h] || (isRec ? "Iniciado" : "Recibido"));
-        const lst = isRec ? ["Iniciado","Aceptado","Pagos","Finalizado"] : ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
+        const lst = isRec ? ["Iniciado","Aceptado","Pagos","Finalizado"] : sinEstados();
         if(!lst.includes(cur)) lst.unshift(cur);
         html += `<td><select data-sin-t="${esc(row.Tramite)}">${lst.map(e => `<option${e === cur ? " selected" : ""}>${e}</option>`).join("")}</select></td>`;
         return;
@@ -3166,7 +3175,7 @@ function openFicha(row){
   $("modalOverlay").querySelector(".modalCard").classList.add("ancho");
   $("modalTitle").textContent = "Siniestro " + t;
   $("printSub").textContent = "Siniestro " + t + " · generado el " + new Date().toLocaleString("es-AR");
-  const ESTADOS = ["Recibido","Inspección pendiente","Inspección solicitada a la compañía","Inspeccionado","Reparación pendiente","Destrucción total (en trámite)","Derivado a liquidador","Finalizado"];
+  const ESTADOS = sinEstados();
   const RECST = ["Iniciado","Aceptado","Pagos","Finalizado"];
   let datosCache = null, tabAct = null, verMas = false, recCache = null;
   const waB = (k, lab) => `<button type="button" class="btn sm" data-wa="${k}" title="Abre WhatsApp con el mensaje ya escrito: revisalo y apretá Enviar" style="background:#25D366;border-color:#25D366;color:#fff">🟢 ${lab || "WhatsApp"}</button>`;
@@ -3185,7 +3194,7 @@ function openFicha(row){
       <div id="fcNroCia" style="margin:6px 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem"><b>N° de siniestro de la compañía:</b> ${row["Siniestro compania"] ? `<span style="font-size:1rem;font-weight:800;color:var(--ac)">${esc(row["Siniestro compania"])}</span> <button type="button" class="btn sm" id="fcNroEd">Cambiar</button>` : `<button type="button" class="btn sm pri" id="fcNroEd">+ Agregar</button>`}</div>
       <div class="muted" style="font-size:.84rem">${[row.Compania, row.Poliza ? "Póliza " + row.Poliza : "", row["Fecha siniestro"] ? "ocurrido el " + row["Fecha siniestro"] : "", "denuncia del " + String(row.Fecha || "").split(" ")[0]].filter(Boolean).map(esc).join(" · ")}</div>
       <div class="muted" style="font-size:.84rem">${row.Celular ? "Cel. " + esc(row.Celular) : "<span style='color:var(--danger)'>Sin celular</span>"}${mail ? " · " + esc(mail) : ""}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:.88rem">Estado</b><select id="fcEstado" style="width:auto;max-width:100%;flex:0 1 auto">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}</select>${waB("estado", "Avisar estado")}${waB("hola", "Escribirle")}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:.88rem">Estado</b><select id="fcEstado" style="width:auto;max-width:100%;flex:0 1 auto">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}<option value="__nuevo">+ Agregar otro estado…</option>${SIN_EST_EXTRA.length ? '<option value="__quitar">− Quitar un estado agregado…</option>' : ""}</select>${waB("estado", "Avisar estado")}${waB("hola", "Escribirle")}</div>
     </div>`;
     S("datos", "Datos", "Datos del siniestro y del asegurado", "Lo que denunció el cliente y sus datos de contacto. Podés corregir cualquier dato.",
       `${row.Lugar ? `<p style="margin:0 0 4px;font-size:.9rem"><b>Lugar:</b> ${esc(row.Lugar)}</p>` : ""}${row.Descripcion ? `<p class="muted" style="margin:0 0 12px;font-size:.88rem;white-space:pre-wrap">${esc(row.Descripcion)}</p>` : ""}<div id="fcDatosBody"><div class="loading">Cargando…</div></div>`);
@@ -3266,7 +3275,7 @@ function openFicha(row){
       <div class="fw"><label>¿Qué te recordamos?</label><textarea id="srNota" rows="2" style="width:100%" placeholder="Ej: Llamar a la compañía por el pago de la indemnización"></textarea></div>
       <button class="btn sm pri" id="srAdd">Agregar recordatorio</button> <button class="btn sm" id="srPrueba">Mandarme una prueba</button>`);
     // Pestaña sugerida según el estado
-    const sug = auto ? (est === "Destrucción total (en trámite)" ? "dt" : ["Inspeccionado", "Reparación pendiente"].includes(est) ? "ord" : ["Recibido", "Inspección pendiente", "Inspección solicitada a la compañía"].includes(est) ? "insp" : ["Finalizado", "Cerrado"].includes(est) ? "docs" : "datos")
+    const sug = auto ? (est === "Destrucción total (en trámite)" ? "dt" : /^Documentación pendiente/.test(est) ? "rec" : ["Inspeccionado", "Reparación pendiente"].includes(est) ? "ord" : ["Recibido", "Inspección pendiente", "Inspección solicitada a la compañía"].includes(est) ? "insp" : ["Finalizado", "Cerrado"].includes(est) ? "docs" : "datos")
       : (["Inspección pendiente", "Derivado a liquidador"].includes(est) ? "liq" : ["Finalizado", "Cerrado"].includes(est) ? "docs" : "datos");
     const sugS = secs.find(x => x.k === sug && !x.oculto) ? sug : "datos";
     if(!tabAct || !secs.some(x => x.k === tabAct)) tabAct = sugS;
@@ -3342,7 +3351,9 @@ function openFicha(row){
       const nota = id => v(id) ? "\n\n" + v(id) : "";
       switch(k){
         case "hola": return `${hola} por tu siniestro${ref}.`;
-        case "estado": return `${hola}. Te contamos que tu siniestro${ref} ahora está en estado: *${v("fcEstado")}*.\n\nPodés seguirlo en nuestra app, en “Mis siniestros”: ${ACC("estado")}`;
+        case "estado": return /^Documentación pendiente/.test(v("fcEstado"))
+          ? `${hola}. Para avanzar con el *reclamo a la compañía del tercero* de tu siniestro${ref} necesitamos que cargues la documentación pendiente (fotos, presupuesto y los documentos que se piden) en nuestra app, en “Mis siniestros”: ${ACC("reclamo")}`
+          : `${hola}. Te contamos que tu siniestro${ref} ahora está en estado: *${v("fcEstado")}*.\n\nPodés seguirlo en nuestra app, en “Mis siniestros”: ${ACC("estado")}`;
         case "insp": return `${hola} por tu siniestro${ref}. Para avanzar necesitamos hacer la inspección del vehículo: entrá a nuestra app, en “Mis siniestros”, y elegí el día y el lugar que te queden mejor: ${ACC("inspeccion")}`;
         case "coord": {
           const f = v("icFecha"), l = v("icLugar");
@@ -3446,7 +3457,36 @@ function openFicha(row){
     });
     const estPrevio = String(row.Estado || "Recibido");
     $("fcEstado").onchange = async e => {
-      const sel = e.target, nuevo = sel.value;
+      const sel = e.target;
+      if(sel.value === "__nuevo" || sel.value === "__quitar"){
+        const quitar = sel.value === "__quitar"; sel.value = estPrevio;
+        const prev = sel.parentNode.querySelector(".avisoPreg"); if(prev) prev.remove();
+        const box = document.createElement("div"); box.className = "avisoPreg";
+        box.style.cssText = "flex-basis:100%;width:100%;margin:8px 0 0;padding:12px 14px;border:1.5px solid var(--ac);border-radius:12px;background:var(--tint,rgba(11,107,255,.07))";
+        box.innerHTML = quitar
+          ? `<b style="display:block;margin-bottom:8px">Quitar un estado agregado</b><div style="display:flex;gap:8px;flex-wrap:wrap">${SIN_EST_EXTRA.map(x => `<button type="button" class="btn sm" data-q="${esc(x)}">✕ ${esc(x)}</button>`).join("")}<button type="button" class="btn sm" data-c="1">Cancelar</button></div><p class="muted" style="margin:6px 0 0;padding:0;font-size:.8rem">Los siniestros que ya están en ese estado no cambian.</p>`
+          : `<b style="display:block;margin-bottom:8px">Nuevo estado</b><div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="neNom" maxlength="60" placeholder="Ej: Esperando pago de la compañía" style="flex:1 1 240px"><button type="button" class="btn sm pri" id="neOk">Agregar</button><button type="button" class="btn sm" data-c="1">Cancelar</button></div><p class="muted" style="margin:6px 0 0;padding:0;font-size:.8rem">Queda disponible para todos los siniestros. Después lo elegís en la lista.</p>`;
+        sel.parentNode.appendChild(box);
+        box.querySelectorAll("[data-c]").forEach(b => b.onclick = () => box.remove());
+        box.querySelectorAll("[data-q]").forEach(b => b.onclick = async () => {
+          b.disabled = true; const r = await cargarSinEstados({quitar: b.dataset.q});
+          if(!r.ok){ err(r.error || "No se pudo quitar."); b.disabled = false; return; }
+          pintar(); ok(`Se quitó el estado “${b.dataset.q}” de la lista.`);
+        });
+        if($("neNom")){
+          const add = async () => {
+            const n = $("neNom").value.trim().replace(/\s+/g, " ");
+            if(n.length < 3){ err("Escribí el nombre del estado."); return; }
+            if(sinEstados().some(x => x.toLowerCase() === n.toLowerCase())){ err("Ese estado ya existe."); return; }
+            $("neOk").disabled = true; const r = await cargarSinEstados({agregar: n});
+            if(!r.ok){ err(r.error || "No se pudo agregar."); $("neOk").disabled = false; return; }
+            pintar(); ok(`Estado “${n}” agregado. Ya lo podés elegir en la lista.`);
+          };
+          $("neOk").onclick = add; $("neNom").onkeydown = ev => { if(ev.key === "Enter") add(); }; $("neNom").focus();
+        }
+        return;
+      }
+      const nuevo = sel.value;
       const resp = await preguntarAviso(sel, "el siniestro");
       if(!resp){ sel.value = estPrevio; return; }
       sel.disabled = true;
