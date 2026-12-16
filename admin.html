@@ -3194,7 +3194,7 @@ function openFicha(row){
       <div id="fcNroCia" style="margin:6px 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem"><b>N° de siniestro de la compañía:</b> ${row["Siniestro compania"] ? `<span style="font-size:1rem;font-weight:800;color:var(--ac)">${esc(row["Siniestro compania"])}</span> <button type="button" class="btn sm" id="fcNroEd">Cambiar</button>` : `<button type="button" class="btn sm pri" id="fcNroEd">+ Agregar</button>`}</div>
       <div class="muted" style="font-size:.84rem">${[row.Compania, row.Poliza ? "Póliza " + row.Poliza : "", row["Fecha siniestro"] ? "ocurrido el " + row["Fecha siniestro"] : "", "denuncia del " + String(row.Fecha || "").split(" ")[0]].filter(Boolean).map(esc).join(" · ")}</div>
       <div class="muted" style="font-size:.84rem">${row.Celular ? "Cel. " + esc(row.Celular) : "<span style='color:var(--danger)'>Sin celular</span>"}${mail ? " · " + esc(mail) : ""}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:.88rem">Estado</b><select id="fcEstado" style="width:auto;max-width:100%;flex:0 1 auto">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}<option value="__nuevo">+ Agregar otro estado…</option>${SIN_EST_EXTRA.length ? '<option value="__quitar">− Quitar un estado agregado…</option>' : ""}</select>${waB("estado", "Avisar estado")}${waB("hola", "Escribirle")}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:.88rem">Estado</b><select id="fcEstado" style="width:auto;max-width:100%;flex:0 1 auto">${lst.map(e => `<option${e === est ? " selected" : ""}>${esc(e)}</option>`).join("")}<option value="__nuevo">+ Agregar otro estado…</option>${SIN_EST_EXTRA.length ? '<option value="__quitar">− Quitar un estado agregado…</option>' : ""}</select>${waB("estado", "Avisar estado")}${waB("hola", "Escribirle")}${mail ? `<button type="button" class="btn sm" id="fcMailEst" title="Le manda al cliente un mail con el estado actual">✉ Avisar estado por mail</button>` : ""}</div><div id="fcCuenta" class="muted" style="font-size:.8rem;margin-top:4px"></div>
     </div>`;
     S("datos", "Datos", "Datos del siniestro y del asegurado", "Lo que denunció el cliente y sus datos de contacto. Podés corregir cualquier dato.",
       `${row.Lugar ? `<p style="margin:0 0 4px;font-size:.9rem"><b>Lugar:</b> ${esc(row.Lugar)}</p>` : ""}${row.Descripcion ? `<p class="muted" style="margin:0 0 12px;font-size:.88rem;white-space:pre-wrap">${esc(row.Descripcion)}</p>` : ""}<div id="fcDatosBody"><div class="loading">Cargando…</div></div>`);
@@ -3456,6 +3456,19 @@ function openFicha(row){
       box.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { box.remove(); sel.disabled = false; res(b.dataset.r === "no" ? null : b.dataset.r); });
     });
     const estPrevio = String(row.Estado || "Recibido");
+    if(row.__cuenta === undefined && (row["Email formulario"] || row["Email sesion"])){
+      row.__cuenta = null;
+      apiPost({action:"admin_siniestro_cuenta", key:KEY, tramite:t}).then(r => { if(r && r.ok){ row.__cuenta = !!r.cuenta; if($("fcCuenta")) $("fcCuenta").innerHTML = row.__cuenta ? "" : "ⓘ El cliente no tiene cuenta en la app: los avisos le llegan igual por mail, con una invitación para crear su cuenta con ese mail."; } }).catch(() => {});
+    } else if(row.__cuenta === false && $("fcCuenta")) $("fcCuenta").innerHTML = "ⓘ El cliente no tiene cuenta en la app: los avisos le llegan igual por mail, con una invitación para crear su cuenta con ese mail.";
+    if($("fcMailEst")) $("fcMailEst").onclick = async () => {
+      const b = $("fcMailEst"), m = row["Email formulario"] || row["Email sesion"];
+      if(!confirm(`¿Mandarle a ${m} un mail con el estado actual (“${estPrevio}”)? Va con copia a siniestros@.`)) return;
+      b.disabled = true; b.textContent = "Enviando…";
+      try{ const r = await apiPost({action:"admin_siniestro_avisar_mail", key:KEY, tramite:t});
+        $("fcMsg").innerHTML = r.ok ? `<div class="ok">Mail enviado a ${esc(r.mail)} con el estado “${esc(estPrevio)}”${r.cuenta ? "" : " (incluye la invitación a crear su cuenta en la app)"}.</div>` : `<div class="err">${esc(r.error || "No se pudo enviar.")}</div>`; }
+      catch(x){ err("No se pudo conectar con la planilla. Probá de nuevo."); }
+      b.disabled = false; b.textContent = "✉ Avisar estado por mail";
+    };
     $("fcEstado").onchange = async e => {
       const sel = e.target;
       if(sel.value === "__nuevo" || sel.value === "__quitar"){
@@ -5253,6 +5266,7 @@ async function denPdfAbrir(){
         ${F("den_t_cia", "Compañía del tercero", (d.tercero || {}).compania)}${F("den_t_pol", "N° de póliza del tercero", (d.tercero || {}).poliza)}
         ${F("den_t_pat", "Patente del tercero", (d.tercero || {}).patente)}${F("den_t_veh", "Vehículo del tercero", [(d.tercero || {}).marca, (d.tercero || {}).modelo].filter(Boolean).join(" "))}
         ${(d.tercero || {}).conductor && (d.tercero || {}).conductor !== (d.tercero || {}).nombre ? F("den_t_cond", "Conductor del tercero", d.tercero.conductor) : ""}${F("den_t_dan", "Daños en el vehículo del tercero", (d.tercero || {}).danos)}</div></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="den_avisar" style="width:auto;margin-top:3px"${d.email ? " checked" : ""}> <span>Avisarle al cliente por mail que registramos su siniestro (con copia a siniestros@). Si no tiene cuenta en la app, el mail lo invita a crearla con ese mail.</span></label>
       <div id="denMsg"></div><button class="btn pri" id="denGuardar">Guardar siniestro</button></div>`;
     $("den_tipo").onchange = () => $("denAutoX").classList.toggle("hide", $("den_tipo").value === "hogar");
     $("denGuardar").onclick = async () => {
@@ -5261,11 +5275,13 @@ async function denPdfAbrir(){
       if(datos.tipo !== "hogar"){ datos.conductor = v("den_cond"); datos.vehiculo = d.vehiculo || "";
         datos.tercero = {nombre: v("den_t_nom"), doc: v("den_t_doc"), contacto: v("den_t_cont"), compania: v("den_t_cia"), poliza: v("den_t_pol"), patente: v("den_t_pat"), vehiculo: v("den_t_veh"), conductor: $("den_t_cond") ? v("den_t_cond") : "", danos: v("den_t_dan")}; }
       if(!datos.compania || !datos.asegurado){ $("denMsg").innerHTML = `<div class="err">Completá la compañía y el asegurado.</div>`; return; }
+      const avisar = $("den_avisar").checked;
+      if(avisar && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(datos.email)){ $("denMsg").innerHTML = `<div class="err">Para avisarle, completá un mail válido del asegurado (o destildá el aviso).</div>`; return; }
       b.disabled = true; b.textContent = "Guardando…";
       try{
-        const r = await apiPost({action: "admin_siniestro_alta", key: KEY, datos, pdf: {name: file.name, data: bytesToB64(bytes)}});
+        const r = await apiPost({action: "admin_siniestro_alta", key: KEY, datos, avisar, pdf: {name: file.name, data: bytesToB64(bytes)}});
         if(!r.ok) throw {msg: r.error};
-        $("modalBody").innerHTML = `<div class="ok">Listo: siniestro cargado como trámite <b>${esc(r.tramite)}</b>${r.pdf ? ", con el PDF de la denuncia adjunto" : " (no se pudo adjuntar el PDF: " + esc(r.pdfError || "") + ")"}.${datos.email ? " El asegurado lo va a ver en “Mis siniestros” de la app." : ""}</div><button class="btn" id="denOtro" style="margin-top:10px">Cargar otra denuncia</button>`;
+        $("modalBody").innerHTML = `<div class="ok">Listo: siniestro cargado como trámite <b>${esc(r.tramite)}</b>${r.pdf ? ", con el PDF de la denuncia adjunto" : " (no se pudo adjuntar el PDF: " + esc(r.pdfError || "") + ")"}.${avisar ? (r.avisado ? " Le avisamos por mail a " + esc(datos.email) + "." : " <b>No se pudo enviar el mail de aviso</b>: probá desde la ficha con “✉ Avisar estado por mail”.") : ""}${datos.email ? " Si crea su cuenta en la app con ese mail, lo ve en “Mis siniestros”." : ""}</div><button class="btn" id="denOtro" style="margin-top:10px">Cargar otra denuncia</button>`;
         $("denOtro").onclick = denPdfAbrir;
         loadTab("Mis siniestros");
       }catch(e){ $("denMsg").innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo guardar.")}</div>`; b.disabled = false; b.textContent = "Guardar siniestro"; }
