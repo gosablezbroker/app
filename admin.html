@@ -5458,7 +5458,7 @@ async function ppMercantilPdf(pdf){
   const dano = val(1, 533, 470, 600), danoDet = val(1, 543, 100, 600);
   // 6- Detalle del otro vehículo (el tercero)
   const tNom = val(1, 596, 60, 420), tDoc = val(1, 612, 100, 300), tDom = [val(1, 620, 40, 280), val(1, 620, 280, 470)].filter(Boolean).join(", ");
-  const tTel = val(1, 628, 360, 500), tMarca = val(1, 632, 40, 170), tModelo = val(1, 632, 170, 380), tTipo = val(1, 632, 380, 480), tAnio = val(1, 632, 480, 600);
+  const tTel = (val(1, 628, 360, 500).match(/\+?\d[\d \-]{5,}\d/) || [""])[0], tMarca = val(1, 632, 40, 170), tModelo = val(1, 632, 170, 380), tTipo = val(1, 632, 380, 480), tAnio = val(1, 632, 480, 600);
   const tPat = val(1, 641, 40, 200).replace(/\s/g, ""), tDan = vals(1, 655, 690, 100, 420), tPolCia = val(1, 705, 60, 420);
   const tCond = val(1, 730, 60, 300), tCondDoc = val(1, 739, 60, 300);
   // 9- Descripción (página 2, a la derecha del croquis)
@@ -5551,6 +5551,7 @@ async function denPdfAbrir(){
       if(!datosModulo.rows) await cargarModulo("TODAS");
       const rows = (datosModulo.rows || []).filter(x => !x._mov);
       const r = (d.patente && rows.find(x => normPat(x.Patente) === normPat(d.patente))) || (d.poliza && rows.find(x => String(x.Poliza).split(/[-\/]/)[0].replace(/\D/g, "").replace(/^0+/, "") === String(d.poliza)));
+      if(r && d.compania === "Mercantil Andina" && /mercantil/i.test(r.Compania || "") && r.Poliza) d.poliza = String(r.Poliza);
       if(r){ if(!d.asegurado) d.asegurado = r.Asegurado || r.Tomador || ""; if(r.Compania) d.compania = r.Compania; if(!d.poliza) d.poliza = String(r.Poliza || ""); if(!d.email) d.email = String(r.Email || "").split(/[;,\s]/)[0]; if(!d.celular) d.celular = String(r.Telefono || "").replace(/^[^:]*:\s*/, ""); }
     }catch(e){}
     const F = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
