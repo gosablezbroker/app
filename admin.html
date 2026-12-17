@@ -328,6 +328,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="GAC" data-tab="CliPol">Mis pólizas (clientes)</button>
         <button class="tab" data-sec="POL" data-tab="TODAS">Todas las pólizas</button>
         <button class="tab" data-sec="POL" data-tab="Alta">+ Póliza / endoso</button>
+        <button class="tab" data-sec="POL" data-tab="Solicitudes">📝 Solicitudes</button>
         <button class="tab" data-sec="POL" data-tab="AltaPDF">Importar desde PDF</button>
         <button class="tab" data-sec="POL" data-tab="CAR:SMO">SMG</button>
         <button class="tab" data-sec="POL" data-tab="GALC">Galicia</button>
@@ -406,7 +407,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
           <button class="btn sm pri hide" id="tdEnvGr">📤 Enviar pólizas del grupo</button>
           <button class="btn sm" id="tdCsv">Descargar CSV</button>
           <button class="btn pri sm" id="tdImp">Importar</button>
-          <button class="btn pri sm" id="tdAlta">+ Póliza / endoso</button>
+          <button class="btn pri sm" id="tdAlta">+ Póliza / endoso</button> <button class="btn sm" id="tdSolic">📝 Solicitud de póliza</button>
           <button class="btn sm" id="tdRef">Actualizar</button>
           <span class="count" id="tdConteo"></span>
         </div>
@@ -441,6 +442,12 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
       <div id="viewAlta" class="hide">
         <div class="panelTitle"><h2 id="altaTitulo">Agregar póliza o endoso</h2></div>
         <div id="altaBody"></div>
+      </div>
+      <div id="viewSolic" class="hide">
+        <div class="panelTitle"><h2>Solicitudes de póliza</h2><span><button class="btn pri sm" id="solNueva">+ Nueva solicitud</button> <button class="btn sm" id="solAct">Actualizar</button></span></div>
+        <p class="muted" style="margin:0 0 10px">Lo que mandás a la compañía para emitir. Queda “Pendiente de emisión” hasta que cargás el número de póliza.</p>
+        <div class="seg" id="solFiltro" style="margin-bottom:10px"><button data-f="pend" class="on">Pendientes</button><button data-f="emit">Emitidas</button><button data-f="todas">Todas</button></div>
+        <div id="solBody"></div>
       </div>
       <div id="viewAltas" class="hide">
         <div class="panelTitle"><h2>Pólizas nuevas: altas y cotizaciones</h2><span><button class="btn pri sm" id="btnAltaNueva">+ Nueva cotización</button> <button class="btn sm" id="btnAltaRef">Actualizar</button></span></div>
@@ -1729,10 +1736,10 @@ function selectTab(tab){
   $("viewSmg").classList.toggle("hide", tab !== "SMG");
   $("viewCar").classList.toggle("hide", !isCar);
   $("viewGalc").classList.toggle("hide", tab !== "GALC");
-  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", AltaPDF:"viewAlta", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", Multicot:"viewMulticot", Vencimientos:"viewVenc", CredVenc:"viewVenc"};
-  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewMulticot","viewVenc"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
+  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", AltaPDF:"viewAlta", Solicitudes:"viewSolic", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", Multicot:"viewMulticot", Vencimientos:"viewVenc", CredVenc:"viewVenc"};
+  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewSolic","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewMulticot","viewVenc"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
   $("viewList").classList.toggle("hide", tab === "SMG" || isSmgCia || isCar || tab === "GALC" || !!nuevas[tab]);
-  if(tab === "Portales") renderPortales(); else if(tab === "Alta") renderAlta(); else if(tab === "AltaPDF"){ altaEstado = {modo: "poliza", r: null, desdePdf: true}; renderAlta(); } else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Vencimientos") renderVencimientos(); else if(tab === "CredVenc"){ ven.filtro = "credv"; renderVencimientos(); } else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
+  if(tab === "Portales") renderPortales(); else if(tab === "Solicitudes") renderSolic(); else if(tab === "Alta") renderAlta(); else if(tab === "AltaPDF"){ altaEstado = {modo: "poliza", r: null, desdePdf: true}; renderAlta(); } else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Vencimientos") renderVencimientos(); else if(tab === "CredVenc"){ ven.filtro = "credv"; renderVencimientos(); } else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
   $("polBusq").classList.add("hide");
   if(sec !== "POL") $("busqGlobal").value = "";
   aplicarBusq();
@@ -1748,7 +1755,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
@@ -4893,6 +4900,7 @@ const ALTA_MEDIOS = ["Tarjeta de crédito VISA", "Tarjeta de crédito Mastercard
 const ALTA_TIPOS = ["Endoso", "Anulación / baja", "Refacturación", "Renovación", "Modificación de datos", "Cambio de vehículo", "Aumento de suma asegurada"];
 function altaAbrir(modo, r){ altaEstado = {modo, r: r || null}; selectTab("Alta"); }
 $("tdAlta").onclick = () => altaAbrir("poliza", null);
+$("tdSolic").onclick = () => selectTab("Solicitudes");
 const aV = id => { const e = $(id); return e ? e.value.trim() : ""; };
 function altaCampo(id, label, val, o){
   o = o || {};
@@ -5019,7 +5027,7 @@ document.addEventListener("click", async ev => {
 
 function renderAlta(){
   if(!datosModulo.rows){ $("altaBody").innerHTML = `<div class="loading">Cargando…</div>`; cargarModulo("TODAS").then(() => { if(currentTab === "Alta" || currentTab === "AltaPDF") renderAlta(); }); return; }
-  const st = altaEstado || {modo: "poliza", r: null}, r = st.r || {}, ed = st.modo === "poliza" && !!st.r, end = st.modo === "endoso";
+  const st = altaEstado || {modo: "poliza", r: null}, r = st.r || st.pre || {}, ed = st.modo === "poliza" && !!st.r, end = st.modo === "endoso";
   const rows = datosModulo.rows.filter(x => !x._mov);
   const cias = [...new Set(["SMG", "Galicia Seguros", "Mercantil Andina", "Río Uruguay", "Meridional", "ATM", "Mapfre", "Zurich", ...rows.map(x => x.Compania).filter(Boolean)])];
   const prods = [...new Set(rows.map(x => prodDe(x)).filter(Boolean))].sort();
@@ -5030,7 +5038,7 @@ function renderAlta(){
   const hoy = formatDMY(new Date());
   $("altaTitulo").textContent = end ? "Agregar endoso" : ed ? "Editar póliza" : "Agregar póliza";
   const modoSel = `<div class="seg" id="altaModo"><button data-m="poliza" class="${end ? "" : "on"}">Póliza</button><button data-m="endoso" class="${end ? "on" : ""}">Endoso / baja / renovación</button></div>`;
-  let h = `<div style="padding:0 0 12px">${modoSel}</div><div id="altaMsg"></div>`;
+  let h = `<div style="padding:0 0 12px">${modoSel}</div><div id="altaMsg">${st.solId ? `<div class="ok">📝 Datos traídos de la solicitud ${esc(st.solId)}. Completá el <b>N° de póliza</b> (o subí el PDF de la póliza) y guardá: la solicitud queda como emitida.</div>` : ""}</div>`;
   if(!end) h += `<div class="panelBox" id="aPdfBox" style="border-style:dashed;border-color:var(--ac)"><h3>Cargar desde PDF</h3>
     <div class="muted" style="padding:0 0 8px">Elegí o arrastrá acá el PDF de la póliza o de la credencial (SMG, Galicia, Mercantil, Meridional, Río Uruguay y otras). Se completan los datos de abajo para que los revises; al guardar, el PDF queda adjunto a la póliza${""}.</div>
     <input type="file" id="aPdfFile" accept="application/pdf,.pdf"> <span id="aPdfMsg"></span>
@@ -5089,6 +5097,94 @@ function renderAlta(){
     if(st.pdf) altaPdfRellenar(st.pdf);
     if(st.desdePdf && !st.pdf) setTimeout(() => { try{ inp.click(); }catch(e){} }, 50);
   }
+}
+// ===== Solicitudes de póliza =====
+const SOL = {rows: null, filtro: "pend"};
+// Lee una solicitud (modelo SMG "Solicitud de Seguro Automotor"; en otras compañías completa lo que encuentra).
+function solLeerPdf(lines){
+  const t = lines.join("\n"), v = re => { const m = t.match(re); return m ? m[1].replace(/\s{2,}.*$/, "").trim() : ""; };
+  const sec = (tit, re) => { const i = t.search(tit); if(i < 0) return ""; const m = t.slice(i, i + 900).match(re); return m ? m[1].replace(/\s{2,}.*$/, "").trim() : ""; };
+  const ramoT = v(/Solicitud de Seguro\s+([A-Za-zÁÉÍÓÚÑáéíóúñ ]{3,30})/i);
+  const doc = sec(/Asegurado\s*:/i, /Nro\.?\s*Documento\s*\/?\s*CUIT\s*:\s*([\d\-.]+)/i);
+  const medio = v(/Medio de Pago\s*:\s*([^\n]+)/i).replace(/X{3,}\d*?(\d{4})\b/i, "terminada en $1");
+  const montos = (t.match(/PREMIO[^\n]*\n\s*([^\n]+)/i) || [])[1] || "", ms = montos.match(/\$\s*[\d.]+,\d{2}/g) || [];
+  const cuotasN = v(/^\s*(\d{1,2})\s+cuota\/s de/im);
+  const marca = v(/Marca\s*:\s*([^\n]+?)\s{2,}Modelo/i) || v(/Marca\s*:\s*([^\n]+)/i), modelo = v(/Modelo\s*:\s*([^\n]+?)\s{2,}/i), anio = v(/A[ñn]o\s*:\s*(\d{4})/i);
+  const prod = v(/Productor\s*:\s*([^\n]+?)\s{2,}/i);
+  return {
+    Compania: ppCompania(t) || "", Ramo: /autom/i.test(ramoT) ? "Automotores" : /moto/i.test(ramoT) ? "Motovehículos" : (ramoT ? ppRamoNombre(ramoT) || ramoT : ""),
+    NroSolicitud: v(/Nro\.?\s*Solicitud\s*:\s*(\d[\d\-\/]*)/i), Asegurado: sec(/Asegurado\s*:/i, /Nombre\s*:\s*([^\n]+?)(?:\s{2,}|$)/im),
+    Documento: doc, Email: v(/Mail Asegurado\s*:\s*(\S+@\S+)/i) || v(/Mail\s*:\s*(\S+@\S+)/i),
+    Telefono: v(/Tel[ée]fono m[óo]vil\s*:\s*(\+?\d[\d \-]{5,})/i) || v(/Tel[ée]fono\s*:\s*(\+?\d[\d \-]{5,})/i),
+    Patente: (v(/Patente\s*:\s*([A-Z0-9 ]{6,8})/i) || "").replace(/\s/g, "").toUpperCase(), Bien: [marca, modelo, anio].filter(Boolean).join(" "),
+    Desde: v(/Desde\s*:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i), Hasta: v(/Hasta\s*:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i),
+    Suma: ppNum(v(/Suma Asegurada\s*:\s*\$?\s*([\d.,]+)/i)), Premio: ms[3] ? ppNum(ms[3]) : ppNum(v(/Premio\s*:?\s*\$?\s*([\d.,]+)/i)),
+    Cuotas: cuotasN, Medio: medio, Productor: prod
+  };
+}
+async function renderSolic(){
+  const box = $("solBody");
+  $("solFiltro").querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.f === SOL.filtro); b.onclick = () => { SOL.filtro = b.dataset.f; renderSolic(); }; });
+  $("solNueva").onclick = () => solForm(null); $("solAct").onclick = () => { SOL.rows = null; renderSolic(); };
+  if(!SOL.rows){ box.innerHTML = `<div class="loading">Cargando…</div>`; try{ const r = await apiPost({action:"admin_sol_list", key:KEY}); if(!r.ok) throw new Error(r.error); SOL.rows = r.rows || []; }catch(e){ box.innerHTML = `<div class="err">No se pudieron cargar las solicitudes: ${esc(e.message || "")}</div>`; return; } }
+  const lst = SOL.rows.filter(x => SOL.filtro === "todas" ? true : SOL.filtro === "emit" ? x.Estado === "Emitida" : x.Estado === "Pendiente de emisión");
+  const pend = SOL.rows.filter(x => x.Estado === "Pendiente de emisión").length;
+  const btnT = document.querySelector('.tab[data-tab="Solicitudes"]'); if(btnT) btnT.textContent = "📝 Solicitudes" + (pend ? ` (${pend})` : "");
+  if(!lst.length){ box.innerHTML = `<p class="muted">${SOL.filtro === "pend" ? "No hay solicitudes pendientes de emisión." : "No hay solicitudes."} Tocá “+ Nueva solicitud” para cargar una.</p>`; return; }
+  const dias = f => { const d = parseDateFlexible(String(f || "").split(" ")[0]); return d ? Math.floor((Date.now() - d) / 864e5) : null; };
+  box.innerHTML = `<div class="tableWrap"><table><thead><tr><th>Fecha</th><th>Compañía</th><th>Asegurado</th><th>Riesgo</th><th>Vigencia desde</th><th>Premio</th><th>Estado</th><th></th></tr></thead><tbody>${lst.map(x => {
+    const d = dias(x.Fecha), pendiente = x.Estado === "Pendiente de emisión";
+    const estH = x.Estado === "Emitida" ? `<span class="pill k-ok">Emitida</span><div style="font-size:.8rem;margin-top:3px">Póliza <b>${esc(x.Poliza)}</b></div>` : x.Estado === "Anulada" ? `<span class="pill">Anulada</span>` : `<span class="pill" style="background:#fff4d6;color:#8a5a00">Pendiente</span>${d != null ? `<div class="muted" style="padding:0;font-size:.78rem">hace ${d} día${d === 1 ? "" : "s"}</div>` : ""}`;
+    return `<tr><td>${esc(String(x.Fecha).split(" ")[0])}</td><td>${esc(x.Compania)}${x.NroSolicitud ? `<div class="muted" style="padding:0;font-size:.78rem">Solicitud ${esc(x.NroSolicitud)}</div>` : ""}</td>
+      <td><b>${esc(x.Asegurado)}</b>${x.Documento ? `<div class="muted" style="padding:0;font-size:.78rem">${esc(x.Documento)}</div>` : ""}</td>
+      <td>${esc(x.Ramo || "")}${x.Patente ? ` · <b>${esc(x.Patente)}</b>` : ""}<div class="muted" style="padding:0;font-size:.78rem">${esc(x.Bien || "")}</div></td>
+      <td>${esc(x.Desde || "")}</td><td>${x.Premio ? esc(money(x.Premio)) : ""}</td><td>${estH}</td>
+      <td style="white-space:nowrap">${x.DocId ? `<button class="btn sm" data-sv="${esc(x.Id)}">📄 PDF</button> ` : ""}<button class="btn sm" data-se="${esc(x.Id)}">Editar</button>
+      ${pendiente ? `<div style="margin-top:6px;display:flex;gap:4px;align-items:center"><input data-snum="${esc(x.Id)}" placeholder="N° de póliza" style="width:120px;padding:4px 8px;font-size:.84rem"><button class="btn sm pri" data-sok="${esc(x.Id)}">✔ Emitida</button></div>
+        <div style="margin-top:4px"><button class="btn sm" data-salta="${esc(x.Id)}" title="Abre el formulario de póliza con estos datos para cargarla completa">Cargar póliza completa →</button> <button class="btn sm" data-sanul="${esc(x.Id)}">Anular</button></div>` : x.Estado === "Anulada" || x.Estado === "Emitida" ? ` <button class="btn sm" data-sreab="${esc(x.Id)}">Volver a pendiente</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div><div id="solMsg"></div>`;
+  const get = id => SOL.rows.find(x => x.Id === id), m = h => { $("solMsg").innerHTML = h; };
+  const estado = async (id, estado, poliza) => { const r = await apiPost({action:"admin_sol_estado", key:KEY, id, estado, poliza}); if(!r.ok) throw new Error(r.error); SOL.rows = null; await renderSolic(); };
+  box.querySelectorAll("[data-sv]").forEach(b => b.onclick = async () => { b.disabled = true; try{ const r = await apiPost({action:"admin_sol_doc", key:KEY, id:b.dataset.sv}); if(!r.ok) throw new Error(r.error); window.open(URL.createObjectURL(new Blob([b64ToBytes(r.data)], {type:"application/pdf"})), "_blank"); }catch(e){ m(`<div class="err">${esc(e.message || "No se pudo abrir.")}</div>`); } b.disabled = false; });
+  box.querySelectorAll("[data-se]").forEach(b => b.onclick = () => solForm(get(b.dataset.se)));
+  box.querySelectorAll("[data-sok]").forEach(b => b.onclick = async () => { const id = b.dataset.sok, n = box.querySelector(`[data-snum="${id}"]`).value.trim();
+    if(!n){ m(`<div class="err">Escribí el número de póliza.</div>`); return; } b.disabled = true; try{ await estado(id, "Emitida", n); $("solMsg").innerHTML = `<div class="ok">Listo: solicitud marcada como emitida con la póliza ${esc(n)}. Si querés tenerla en la cartera, usá “+ Póliza / endoso” o importala desde PDF.</div>`; }catch(e){ m(`<div class="err">${esc(e.message)}</div>`); b.disabled = false; } });
+  box.querySelectorAll("[data-sanul]").forEach(b => b.onclick = async () => { if(!confirm("¿Anular esta solicitud? (por ejemplo, si el cliente no siguió)")) return; try{ await estado(b.dataset.sanul, "Anulada"); }catch(e){ m(`<div class="err">${esc(e.message)}</div>`); } });
+  box.querySelectorAll("[data-sreab]").forEach(b => b.onclick = async () => { try{ await estado(b.dataset.sreab, "Pendiente de emisión"); }catch(e){ m(`<div class="err">${esc(e.message)}</div>`); } });
+  box.querySelectorAll("[data-salta]").forEach(b => b.onclick = () => { const x = get(b.dataset.salta), dg = String(x.Documento || "").replace(/\D/g, "");
+    altaEstado = {modo: "poliza", r: null, solId: x.Id, pre: {Compania: x.Compania, Ramo: x.Ramo, Asegurado: x.Asegurado, DNI: dg.length === 11 ? dg.slice(2, 10) : dg, CUIT: dg.length === 11 ? dg : "", Email: x.Email, Telefono: x.Telefono, Bien: x.Bien, Patente: x.Patente, Suma: x.Suma, Premio: x.Premio, Inicio: x.Desde, Fin: x.Hasta, Productor: x.Productor}};
+    selectTab("Alta"); });
+}
+function solForm(x){
+  const ed = !!x; x = x || {Ramo: "Automotores"};
+  const rows = (datosModulo.rows || []).filter(r => !r._mov);
+  const cias = [...new Set(["SMG", "Galicia Seguros", "Mercantil Andina", "Río Uruguay", "Meridional", "ATM", ...rows.map(r => r.Compania).filter(Boolean)])];
+  const F = (k, lab, ph, lista) => `<label class="aF"><span>${lab}</span><input id="sf_${k}" value="${esc(x[k] || "")}" placeholder="${esc(ph || "")}"${lista ? ` list="sfl_${k}"` : ""}>${lista ? `<datalist id="sfl_${k}">${lista.map(o => `<option value="${esc(o)}">`).join("")}</datalist>` : ""}</label>`;
+  $("modalTitle").textContent = ed ? "Editar solicitud" : "Nueva solicitud de póliza";
+  $("modalBody").innerHTML = `<div class="panelBox" style="border-style:dashed;border-color:var(--ac)"><b>PDF de la solicitud</b> <span class="muted" style="padding:0;font-size:.84rem">${ed && x.Archivo ? "(cargado: " + esc(x.Archivo) + "; subí otro para reemplazarlo)" : "(se leen los datos solos: modelo SMG y otras compañías)"}</span><br><input type="file" id="sfPdf" accept="application/pdf,.pdf" style="margin-top:6px"> <span id="sfLee"></span></div>
+    <div class="aRow">${F("Compania", "Compañía *", "", cias)}${F("Ramo", "Ramo", "", ["Automotores", "Motovehículos", "Combinado Familiar", "Integral de comercio", "Accidentes Personales", "Vida", "Caución"])}${F("NroSolicitud", "N° de solicitud")}${F("Productor", "Productor")}</div>
+    <div class="aRow">${F("Asegurado", "Asegurado *")}${F("Documento", "DNI / CUIT")}${F("Email", "Mail")}${F("Telefono", "Teléfono")}</div>
+    <div class="aRow">${F("Patente", "Patente")}${F("Bien", "Vehículo / bien asegurado")}${F("Desde", "Vigencia desde", "dd/mm/aaaa")}${F("Hasta", "Vigencia hasta", "dd/mm/aaaa")}</div>
+    <div class="aRow">${F("Suma", "Suma asegurada")}${F("Premio", "Premio")}${F("Cuotas", "Cuotas")}${F("Medio", "Medio de pago", "Ej: VISA terminada en 1234")}</div>
+    <label class="aF" style="width:100%"><span>Notas</span><input id="sf_Notas" value="${esc(x.Notas || "")}" placeholder="Ej: pendiente inspección previa"></label>
+    <div id="sfMsg" style="margin-top:8px"></div><button class="btn pri" id="sfGuardar">${ed ? "Guardar cambios" : "Guardar solicitud"}</button>`;
+  $("modalOverlay").classList.remove("hide");
+  let pdf = null;
+  $("sfPdf").onchange = async () => { const f = $("sfPdf").files[0]; if(!f) return; $("sfLee").innerHTML = `<span class="muted">Leyendo…</span>`;
+    try{ pdf = {name: f.name, data: await fileToBase64(f)};
+      await libsPdf(); const doc = await window.pdfjsLib.getDocument({data: new Uint8Array(await f.arrayBuffer())}).promise;
+      let lines = []; for(let i = 1; i <= Math.min(doc.numPages, 4); i++){ const tc = await (await doc.getPage(i)).getTextContent(); lines = lines.concat(ppLineasPagina(tc.items), [""]); }
+      const d = solLeerPdf(lines); let n = 0;
+      Object.keys(d).forEach(k => { const el = $("sf_" + k); if(el && d[k]){ el.value = d[k]; el.classList.add("autoFill"); n++; } });
+      $("sfLee").innerHTML = n ? `<span class="ok" style="display:inline-block;padding:3px 8px">Leí ${n} datos del PDF: revisalos.</span>` : `<span class="muted">No pude leer datos: completalos a mano. El PDF queda adjunto igual.</span>`;
+    }catch(e){ $("sfLee").innerHTML = `<span class="err" style="display:inline-block;padding:3px 8px">No pude leer el PDF: completá a mano (queda adjunto).</span>`; } };
+  $("sfGuardar").onclick = async () => { const b = $("sfGuardar"), sol = {Id: x.Id || ""};
+    ["Compania", "Ramo", "NroSolicitud", "Productor", "Asegurado", "Documento", "Email", "Telefono", "Patente", "Bien", "Desde", "Hasta", "Suma", "Premio", "Cuotas", "Medio", "Notas"].forEach(k => sol[k] = ($("sf_" + k).value || "").trim());
+    sol.Patente = normPat(sol.Patente);
+    if(!sol.Compania || !sol.Asegurado){ $("sfMsg").innerHTML = `<div class="err">Completá la compañía y el asegurado.</div>`; return; }
+    b.disabled = true; b.textContent = "Guardando…";
+    try{ const r = await apiPost({action:"admin_sol_guardar", key:KEY, sol, pdf}); if(!r.ok) throw new Error(r.error);
+      $("modalOverlay").classList.add("hide"); SOL.rows = null; if(currentTab !== "Solicitudes") selectTab("Solicitudes"); else renderSolic(); }
+    catch(e){ $("sfMsg").innerHTML = `<div class="err">${esc(e.message || "No se pudo guardar.")}</div>`; b.disabled = false; b.textContent = ed ? "Guardar cambios" : "Guardar solicitud"; } };
 }
 // ===== Importar póliza desde PDF: lectura de datos =====
 // Recibe las líneas de texto del PDF ya ordenadas como se ven (una por renglón, con espacios entre columnas)
@@ -5700,6 +5796,7 @@ async function altaGuardar(modo, base){
       extra = await altaPdfDespues(pdfSt, cia, pol, ($("aPdfTipo") || {}).value || pdfSt.Tipo || "Poliza");
       btn.disabled = false;
     }
+    if(modo === "poliza" && altaEstado && altaEstado.solId){ try{ await apiPost({action:"admin_sol_estado", key:KEY, id: altaEstado.solId, estado:"Emitida", poliza: pol}); extra = (extra ? extra + ". " : "") + "La solicitud quedó como emitida"; SOL.rows = null; }catch(e){} }
     busqDatos = null; datosModulo.rows = null; datosModulo.cuotas = null;
     altaEstado = null;
     selectTab("TODAS");
