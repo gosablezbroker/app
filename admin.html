@@ -5226,7 +5226,10 @@ function solForm(x){
     <div class="aRow"><label class="aF"><span>Ramo *</span><select id="sf_Ramo">${SOL_RAMOS.concat(SOL_RAMOS.includes(x.Ramo) || !x.Ramo ? [] : [x.Ramo]).map(r => `<option${r === (x.Ramo || "Automotores") ? " selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
       ${F("Compania", "Compañía *", "", cias)}${F("Productor", "Productor *", "", prods)}${F("NroSolicitud", "N° de solicitud", "si no hay, se usa el provisorio")}</div>
     <div class="aRow">${F("Desde", "Vigencia desde *", "dd/mm/aaaa")}${F("Hasta", "Vigencia hasta *", "dd/mm/aaaa")}${F("Premio", "Premio")}${F("Medio", "Medio de pago", "Ej: VISA terminada en 1234")}</div>
-    <div class="aRow">${F("Asegurado", "Asegurado *")}${F("Documento", "DNI / CUIT")}${F("Email", "Mail")}${F("Telefono", "Teléfono")}</div>
+    <div class="panelBox"><h3>Asegurado</h3>
+      <label class="aF" style="width:100%"><span>Elegir de mis clientes</span><input id="sfCli" list="sflCli" placeholder="Escribí nombre, DNI o CUIT y elegí de la lista (o completá a mano abajo)"><datalist id="sflCli"></datalist></label>
+      <div class="aRow">${F("Asegurado", "Nombre y apellido / razón social *")}${F("Documento", "DNI / CUIT")}${F("Email", "Mail")}${F("Telefono", "Teléfono")}</div>
+      <div class="aRow">${F("x_dom", "Domicilio", "Calle y número", null, det.domicilio || "")}${F("x_loc", "Localidad", "", null, det.localidad || "")}</div></div>
     <div id="sfAuto" class="panelBox"><h3>Vehículo</h3><div class="aRow">${F("Patente", "Patente", "vacío si es 0 km")}${F("v_marca", "Marca *", "", null, V.marca || "")}${F("v_modelo", "Modelo *", "", null, V.modelo || "")}${F("v_anio", "Año *", "", null, V.anio || "")}</div>
       <div class="aRow">${F("Suma", "Suma asegurada *")}${F("v_cob", "Cobertura *", "Ej: Todo riesgo con franquicia", SOL_COB_AUTO, V.cobertura || "")}${F("v_uso", "Uso", "Particular", ["Particular", "Comercial"], V.uso || "")}${F("v_chasis", "Chasis", "", null, V.chasis || "")}${F("v_motor", "Motor", "", null, V.motor || "")}</div></div>
     <div id="sfHogar" class="panelBox"><h3>Ubicación del riesgo</h3><div class="aRow">${F("h_ubic", "Domicilio del riesgo *", "Calle, número, localidad", null, det.ubicacion || "")}${F("h_tipo", "Tipo de vivienda", "Casa, departamento, PH…", null, det.vivienda || "")}</div></div>
@@ -5238,6 +5241,29 @@ function solForm(x){
     <label class="aF" style="width:100%"><span>Notas</span><input id="sf_Notas" value="${esc(x.Notas || "")}" placeholder="Ej: pendiente inspección previa"></label>
     <div id="sfMsg" style="margin-top:8px"></div><button class="btn pri" id="sfGuardar">${ed ? "Guardar cambios" : "Guardar solicitud"}</button>`;
   $("modalOverlay").classList.remove("hide");
+  // Clientes de la cartera para elegir el asegurado
+  const cliCargar = () => {
+    const mapa = new Map(), dd = v => String(v || "").replace(/\D/g, "");
+    (datosModulo.clientes || []).forEach(c => { const nom = String(c.Nombre || "").trim(); if(!nom) return;
+      const dir = String(c.Direccion || "").trim(), loc = String(c.Localidad || "").trim();
+      mapa.set(dd(c.CUIT) || dd(c.DNI) || nom.toLowerCase(), {nom, doc: dd(c.CUIT) || dd(c.DNI), email: String(c.Mails || "").split(/[;,\s]+/)[0], tel: String(c.Telefonos || "").split(/[;,\/]/)[0].trim(), dir: loc ? dir : dir.replace(/,\s*[^,]+$/, ""), loc: loc || (dir.includes(",") ? dir.split(",").pop().trim() : "")}); });
+    (datosModulo.rows || []).filter(r => !r._mov).forEach(r => { const nom = nombreDe(r); if(!nom) return; const doc = dd(r.CUIT) || dd(r.DNI), k = doc || nom.toLowerCase();
+      const c = mapa.get(k) || {nom, doc, email: "", tel: "", dir: "", loc: ""}; c.email = c.email || String(r.Email || "").split(/[;,\s]+/)[0]; c.tel = c.tel || String(r.Telefono || "").replace(/^[^:]*:\s*/, "").split("/")[0].trim(); c.dir = c.dir || String(r.Domicilio || ""); mapa.set(k, c); });
+    const lista = [...mapa.values()].sort((a, b) => a.nom.localeCompare(b.nom, "es"));
+    const etq = c => c.nom + (c.doc ? " — " + c.doc : "");
+    if(!$("sflCli")) return;
+    $("sflCli").innerHTML = lista.map(c => `<option value="${esc(etq(c))}">`).join("");
+    $("sfCli").oninput = () => { const c = lista.find(z => etq(z) === $("sfCli").value); if(!c) return;
+      const put = (id, v) => { const el = $(id); if(el && v){ el.value = v; el.classList.add("autoFill"); } };
+      put("sf_Asegurado", c.nom); put("sf_Documento", c.doc); put("sf_Email", c.email); put("sf_Telefono", c.tel); put("sf_x_dom", c.dir); put("sf_x_loc", c.loc);
+      $("sfCli").value = ""; $("sfCli").placeholder = "✔ " + c.nom + " (podés corregir los datos abajo)"; };
+  };
+  (async () => {
+    $("sfCli").placeholder = "Cargando clientes…";
+    try{ if(!datosModulo.rows) await cargarModulo("TODAS"); }catch(e){}
+    try{ if(!datosModulo.clientes){ const r = await apiPost({action:"admin_clientes_list", key:KEY}); if(r.ok) datosModulo.clientes = r.rows || r.clientes || []; } }catch(e){}
+    if($("sfCli")){ $("sfCli").placeholder = "Escribí nombre, DNI o CUIT y elegí de la lista (o completá a mano abajo)"; cliCargar(); }
+  })();
   // Coberturas
   const cobFila = (c = {}) => `<div class="aRow sfCob" style="align-items:flex-end"><label class="aF" style="flex:2 1 220px"><span>Cobertura</span><input class="sfCobN" value="${esc(c.nombre || "")}"></label><label class="aF"><span>Suma asegurada</span><input class="sfCobS" value="${esc(c.suma || "")}" placeholder="$"></label><button type="button" class="btn sm sfDel" title="Quitar">✕</button></div>`;
   const nomFila = (n = {}) => `<div class="aRow sfNom" style="align-items:flex-end"><label class="aF" style="flex:2 1 200px"><span>Nombre y apellido</span><input class="sfNomN" value="${esc(n.nombre || "")}"></label><label class="aF"><span>DNI</span><input class="sfNomD" value="${esc(n.dni || "")}"></label><label class="aF"><span>Fecha de nac.</span><input class="sfNomF" value="${esc(n.nac || "")}" placeholder="dd/mm/aaaa"></label><label class="aF" style="flex:2 1 160px"><span>Actividad</span><input class="sfNomA" value="${esc(n.actividad || "")}"></label><button type="button" class="btn sm sfDel" title="Quitar">✕</button></div>`;
@@ -5275,7 +5301,7 @@ function solForm(x){
     ["Compania", "Ramo", "NroSolicitud", "Productor", "Asegurado", "Documento", "Email", "Telefono", "Desde", "Hasta", "Premio", "Medio", "Notas"].forEach(k => sol[k] = v("sf_" + k));
     const tp = solTipo(sol.Ramo), veh = tp === "auto" || tp === "moto", falta = [];
     const D = {coberturas: veh ? [] : [...$("sfCobList").querySelectorAll(".sfCob")].map(r => ({nombre: r.querySelector(".sfCobN").value.trim(), suma: r.querySelector(".sfCobS").value.trim()})).filter(c => c.nombre),
-      beneficiario: v("sf_x_benef"), noRep: $("sf_norep").checked ? {nombre: v("sf_x_nrNom"), cuit: v("sf_x_nrCuit")} : null};
+      domicilio: v("sf_x_dom"), localidad: v("sf_x_loc"), beneficiario: v("sf_x_benef"), noRep: $("sf_norep").checked ? {nombre: v("sf_x_nrNom"), cuit: v("sf_x_nrCuit")} : null};
     if(veh){ D.vehiculo = {marca: v("sf_v_marca"), modelo: v("sf_v_modelo"), anio: v("sf_v_anio"), cobertura: v("sf_v_cob"), uso: v("sf_v_uso"), chasis: v("sf_v_chasis"), motor: v("sf_v_motor")};
       sol.Patente = normPat(v("sf_Patente")); sol.Suma = v("sf_Suma"); sol.Bien = [D.vehiculo.marca, D.vehiculo.modelo, D.vehiculo.anio].filter(Boolean).join(" ");
       if(!D.vehiculo.marca) falta.push("marca"); if(!D.vehiculo.modelo) falta.push("modelo"); if(!D.vehiculo.anio) falta.push("año"); if(!sol.Suma) falta.push("suma asegurada"); if(!D.vehiculo.cobertura) falta.push("cobertura"); }
@@ -5324,7 +5350,7 @@ function solCertHtml(x, sinNomina){
       <div style="font-size:14px;color:#5b6478;margin-top:3px">${esc(ramoT)} · ${esc(nom)} · Solicitud N° <b style="color:#0f2149">${esc(solNro(x))}</b></div>
       <div style="margin:12px 0 0;padding:10px 14px;background:#fff8e6;border-left:4px solid #f0a500;border-radius:8px;font-size:12px;line-height:1.5"><b>Solicitud en trámite de emisión.</b> Este certificado provisorio es emitido por Gosalbez Broker de Seguros sobre la solicitud presentada a ${esc(nom)}. Queda sujeto a la aceptación del riesgo y a la emisión de la póliza por parte de la compañía, en sus condiciones generales y particulares.</div>
       ${sec("Datos de la solicitud", grid([["Solicitud N°", solNro(x)], ["Compañía", nom], ["Vigencia desde", credFecha(x.Desde)], ["Vigencia hasta", credFecha(x.Hasta)], ["Productor", x.Productor], ["Ramo", ramoT]]))}
-      ${sec("Asegurado", grid([["Nombre", x.Asegurado]].concat(doc ? [doc] : []).concat(det.beneficiario ? [["Beneficiario", det.beneficiario]] : [])))}
+      ${sec("Asegurado", grid([["Nombre", x.Asegurado]].concat(doc ? [doc] : []).concat(det.domicilio || det.localidad ? [["Domicilio", [det.domicilio, det.localidad].filter(Boolean).join(", ")]] : []).concat(x.Email ? [["Mail", x.Email]] : []).concat(det.beneficiario ? [["Beneficiario", det.beneficiario]] : [])))}
       ${veh ? sec("Datos del vehículo", grid([["Marca", V.marca], ["Modelo", V.modelo], ["Año", V.anio], ["Suma asegurada", plata(x.Suma)], ["Patente", x.Patente || "0 km / en trámite"], ["Uso", V.uso || "Particular"]].concat(V.chasis || V.motor ? [["Nro. chasis", V.chasis], ["Nro. motor", V.motor]] : []))) + sec("Cobertura", `<tr><td colspan="2" style="padding:10px 12px;font-size:14px;font-weight:700">${e(V.cobertura)}</td></tr>`) : ""}
       ${tp === "hogar" ? sec("Ubicación del riesgo", grid([["Domicilio", det.ubicacion], ["Tipo de vivienda", det.vivienda]])) : ""}
       ${cobs.length ? sec("Coberturas y sumas aseguradas", cobT) : ""}
