@@ -199,6 +199,8 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
 .grp{margin-bottom:12px}.grp summary{cursor:pointer;padding:8px 2px;font-size:.95rem}
 
 .drawerScrim{position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:60}
+@keyframes avisoCerrar{0%,100%{transform:none;box-shadow:none}25%{transform:scale(1.12);box-shadow:0 0 0 4px rgba(11,107,255,.35)}60%{transform:scale(1.05)}}
+.avisoCerrar{animation:avisoCerrar .6s ease}
 .polPanel>.panelBox{border-top-left-radius:0;margin-top:0}
 .drawer{position:fixed;top:4vh;left:50%;transform:translateX(-50%);width:min(920px,96vw);max-height:92vh;background:var(--bg);z-index:61;overflow:auto;padding:20px 24px;border-radius:16px;box-shadow:0 24px 60px -12px rgba(10,20,40,.45)}
 @media (max-width:600px){.drawer{top:0;width:100vw;max-height:100vh;height:100vh;border-radius:0;padding:16px}}
@@ -1421,7 +1423,7 @@ function abrirPoliza(c){
   $("drawer").classList.remove("hide"); $("drawerScrim").classList.remove("hide");
 }
 function cerrarPoliza(){ $("drawer").classList.add("hide"); $("drawerScrim").classList.add("hide"); }
-$("drawerCerrar").onclick = cerrarPoliza; $("drawerScrim").onclick = cerrarPoliza;
+$("drawerCerrar").onclick = cerrarPoliza; // tocar afuera de la póliza ya no la cierra
 document.addEventListener("keydown", e => { if(e.key === "Escape") cerrarPoliza(); });
 
 // ---- Recordatorios con fecha (pólizas, endosos, altas y otras secciones): el día elegido llega un mail a consultas@ ----
@@ -3898,9 +3900,17 @@ function openDetail(tab, headers, row){
   }
   $("modalOverlay").classList.remove("hide");
 }
-function closeDetail(){ $("modalOverlay").classList.add("hide"); { const f = $("modalOverlay").querySelector(".modalFoot"); if(f) f.style.display = ""; } $("modalOverlay").querySelector(".modalCard").classList.remove("ancho"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
+// Si hay datos escritos sin guardar, pregunta antes de cerrar (para no perder lo cargado).
+function modalConDatos(){
+  const b = $("modalBody"); if(!b || b.dataset.sucio !== "1") return false;
+  return [...b.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea")].some(i => i.offsetParent && (i.type === "file" ? i.files.length : String(i.value || "").trim()));
+}
+function closeDetail(){ if(modalConDatos() && !confirm("Tenés datos cargados que todavía no guardaste. ¿Cerrar igual y perderlos?")) return; $("modalBody").dataset.sucio = ""; $("modalOverlay").classList.add("hide"); { const f = $("modalOverlay").querySelector(".modalFoot"); if(f) f.style.display = ""; } $("modalOverlay").querySelector(".modalCard").classList.remove("ancho"); if(currentTab === "Estudios" && est.cargado) pintarEstudios(); }
 $("btnCerrarModal").onclick = closeDetail;
-$("modalOverlay").addEventListener("click", e => { if(e.target.id === "modalOverlay") closeDetail(); });
+// Tocar afuera NO cierra la ventana (se cerraba por error y se perdían los datos): solo avisa dónde está Cerrar.
+$("modalOverlay").addEventListener("click", e => { if(e.target.id !== "modalOverlay") return; const c = $("btnCerrarModal"); if(c){ c.classList.remove("avisoCerrar"); void c.offsetWidth; c.classList.add("avisoCerrar"); } });
+$("modalBody").addEventListener("input", () => { $("modalBody").dataset.sucio = "1"; });
+new MutationObserver(() => { $("modalBody").dataset.sucio = ""; }).observe($("modalBody"), {childList: true});
 $("btnDescargarPdf").onclick = () => window.print();
 
 // ---- Vehículos: alta / actualización ----

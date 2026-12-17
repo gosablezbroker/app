@@ -587,11 +587,16 @@ new MutationObserver(()=>{
   if(!p||!p.classList.contains("panel"))return;
   if(!p.querySelector(":scope>.pnX")){
     const x=document.createElement("button");x.type="button";x.className="pnX";x.setAttribute("aria-label","Cerrar");x.title="Cerrar";x.textContent="✕";
-    x.onclick=backToMenu;p.insertBefore(x,p.firstChild);pn.scrollTop=0;
+    x.onclick=()=>pnCerrar();p.insertBefore(x,p.firstChild);pn.scrollTop=0;
   }
 }).observe($("panel"),{childList:true});
-$("panel").addEventListener("click",e=>{if(e.target===$("panel"))backToMenu()});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("panel").firstElementChild&&!document.querySelector(".authGate:not(.hide)")?.offsetParent)backToMenu()});
+// Tocar afuera ya no cierra (se perdían los datos del formulario). Con datos escritos, Esc y ✕ preguntan antes.
+let pnSucio=false;
+$("panel").addEventListener("input",()=>{pnSucio=true});
+new MutationObserver(()=>{pnSucio=false}).observe($("panel"),{childList:true});
+const pnConDatos=()=>pnSucio&&[...$("panel").querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea")].some(i=>i.offsetParent&&(i.type==="file"?i.files.length:String(i.value||"").trim()));
+const pnCerrar=()=>{if(pnConDatos()&&!confirm("Tenés datos cargados que todavía no enviaste. ¿Salir igual y perderlos?"))return;backToMenu()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("panel").firstElementChild&&!document.querySelector(".authGate:not(.hide)")?.offsetParent)pnCerrar()});
 // Botón "Volver" arriba de cada pantalla: vuelve al paso anterior (o al menú principal).
 new MutationObserver(()=>{
   const p=$("panel").firstElementChild;
