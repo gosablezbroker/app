@@ -1370,6 +1370,7 @@ function abrirPoliza(c){
       <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px">${prem ? `<div class="pcPrem" style="margin:0">${money(prem)}</div>` : ""}<div style="flex:1 1 220px">${tdVigBar(c)}</div></div>
       <div id="polEnv" style="margin-top:10px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div>
+      ${credAplica(r) && String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.88rem"><b>🪪 Credencial</b><button class="btn sm" id="credCia" title="El PDF de la credencial que mandó la compañía (pestaña Documentos)">⬇ De la compañía</button><button class="btn sm" id="credBroker" title="Nuestra credencial, con la vigencia de esta póliza">⬇ Gosalbez Broker</button><span id="credMsg" class="muted" style="padding:0;font-size:.8rem"></span></div>` : ""}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:.88rem"><b>👥 Grupo</b><select id="polGr" style="width:auto;max-width:260px"><option value="">Sin grupo</option>${((datosModulo.grupos || {}).lista || []).map(g => `<option${g.Grupo === grupoDe(r) ? " selected" : ""}>${esc(g.Grupo)}</option>`).join("")}<option value="__nuevo">+ Crear grupo nuevo…</option></select><span id="polGrMsg" class="muted" style="padding:0"></span></div></div>`;
   // Pestañas
   const nCuo = cuotasDe(r).length, hist = movsHtml(r), pdf = tdPdf(r);
@@ -1404,6 +1405,8 @@ function abrirPoliza(c){
     detalle: [["Póliza", r.Compania + " N° " + r.Poliza], ["Asegurado", nombreDe(r)], ["Riesgo", riesgoDe(r).resumen.replace(/<[^>]+>/g, "")], ["Vigencia", (r.Inicio || "") + " al " + (r.Fin || "")], ["Mail", r.Email || ""], ["Teléfono", r.Telefono || ""]]});
   $("drawerBody").querySelectorAll("[data-rv]").forEach(tr => tr.onclick = () => { const x = datosModulo.rows[Number(tr.dataset.rv)]; if(x) abrirPoliza(Object.assign({r: x, i: Number(tr.dataset.rv)}, tdClasif(x))); });
   $("btnEditPol").onclick = () => { cerrarPoliza(); altaAbrir("poliza", r); };
+  if($("credCia")) $("credCia").onclick = () => credPolizaCia(r, $("credCia"));
+  if($("credBroker")) $("credBroker").onclick = () => credPolizaBroker(r, $("credBroker"));
   const gPrev = grupoDe(r);
   $("polGr").onchange = async e => {
     let v = e.target.value;
@@ -4302,6 +4305,44 @@ async function credDescargar(r, btn, conCert){
     descargarBlob(await pdfDePiezas(piezas), (conCert ? "Credencial y certificado " : "Credencial ") + limpiaNombre(r.Patente || "vehiculo") + ".pdf");
   }catch(err){ alert(err.message || "No se pudo generar el PDF."); }
   finally{ if(btn){ btn.disabled = false; btn.textContent = old; } }
+}
+// Credencial de una póliza de autos: datos del vehículo + póliza, compañía y vigencia de ESA póliza.
+async function credDatosPoliza(r){
+  const pat = String(r.Patente || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
+  const d = Object.assign({}, dat.ok && dat.d ? dat.d : {});
+  [["Patente", pat], ["Compania", r.Compania], ["Poliza", String(r.Poliza || "").trim()], ["Inicio", r.Inicio], ["Fin", r.Fin]].forEach(([k, v]) => { if(v) d[k] = v; });
+  [["Asegurado", r.Asegurado || r.Tomador || r.Cliente], ["Marca", r.Marca], ["Modelo", r.Modelo], ["Anio", r.Anio], ["Motor", r.Motor], ["Chasis", r.Chasis], ["Cobertura", r.Cobertura], ["Ramo", r.Ramo], ["Suma", r.Suma]].forEach(([k, v]) => { if(!d[k] && v) d[k] = v; });
+  if(!d.Inicio || !d.Fin) throw new Error("La póliza no tiene la vigencia cargada: no se puede armar la credencial.");
+  return d;
+}
+async function credPolizaBroker(r, btn){
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Generando…";
+  try{
+    const d = await credDatosPoliza(r), fin = parseDateFlexible(d.Fin), hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    if(fin && fin < hoy && !confirm("Esta póliza figura vencida (" + d.Fin + "). ¿Descargar igual la credencial?")) throw new Error("");
+    descargarBlob(await pdfDePiezas([{html:credHtml(d), mm:150}]), "Credencial Gosalbez " + limpiaNombre(d.Patente) + " - " + limpiaNombre(d.Poliza) + ".pdf");
+  }catch(e){ if(e.message) alert(e.message); }
+  btn.disabled = false; btn.textContent = old;
+}
+async function credPolizaCia(r, btn){
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Buscando…";
+  try{
+    const x = await apiPost({action:"admin_doc_list", key:KEY, patente: polDocKey(r)}), pol = String(r.Poliza || "").trim();
+    const docs = (x.ok ? x.docs || [] : []).filter(d => d.tipo === "Credencial");
+    const d = docs.find(z => String(z.poliza || "").trim() === pol);
+    if(!d){
+      const otra = docs[0];
+      if(otra && confirm(`No hay credencial de la compañía cargada para la póliza ${pol}.\n\nHay una de la póliza ${otra.poliza || "(sin número)"} para esta patente. Ojo: puede tener otra vigencia.\n\n¿Descargar esa igual?`)){ btn.textContent = old; await descargarDoc(otra.id, btn); return; }
+      if(!otra) alert(`No hay credencial de la compañía cargada para esta póliza. Subila en la pestaña Documentos, o descargá la de Gosalbez Broker.`);
+      return;
+    }
+    btn.textContent = "Revisando vigencia…";
+    const v = await pdfVigenciaOk(d.id, r.Inicio, r.Fin);
+    if(v.estado !== "ok" && !confirm(`⚠ Revisá la credencial de la compañía: ${v.txt.replace(/&[^;]+;/g, "")}.\n\nVigencia de la póliza: ${r.Inicio || "?"} al ${r.Fin || "?"}.\n\n¿Descargarla igual?`)) return;
+    btn.textContent = old; await descargarDoc(d.id, btn);
+  }catch(e){ alert("No se pudo buscar la credencial. Probá de nuevo."); }
+  finally{ btn.disabled = false; btn.textContent = old; }
 }
 // Listas para elegir asegurados y compañías que ya están en el sistema (o escribir uno nuevo).
 const ASEG_INFO = {};
