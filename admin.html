@@ -321,9 +321,6 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="IMP" data-tab="Importar">Importar</button>
         <button class="tab" data-sec="SIN" data-tab="Mis siniestros">Gestión de siniestros</button>
         <button class="tab" data-sec="SIN" data-tab="InspPend">Inspecciones pendientes</button>
-        <button class="tab" data-sec="SIN" data-tab="Estudios">Estudios de Abogados Gestores</button>
-        <button class="tab" data-sec="SIN" data-tab="Automotor">Denuncias automotor</button>
-        <button class="tab" data-sec="SIN" data-tab="Hogar-Comercio">Denuncias hogar / comercio</button>
         <button class="tab" data-sec="ALT" data-tab="Altas">Altas y cotizaciones</button>
         <button class="tab" data-sec="END" data-tab="Endosos">Endosos / bajas</button>
         <button class="tab" data-sec="CON" data-tab="Otras consultas">Otras consultas</button>
@@ -1788,14 +1785,49 @@ async function loadTab(tab){
   }
 }
 
+// Filtros de Gestión de siniestros
+const hubF = {tipo:"", estado:"", cia:"", rec:""};
+const hubCia = r => String(r.Compania || "").trim();
+function hubFiltrar(rows){
+  return rows.filter(r => {
+    const auto = String(r.Tipo || "") === "Siniestro automotor", rc = hubRec[String(r.Tramite)];
+    if(hubF.tipo === "auto" && !auto) return false;
+    if(hubF.tipo === "hogar" && auto) return false;
+    if(hubF.estado && String(r.Estado || "Recibido") !== hubF.estado) return false;
+    if(hubF.cia && hubCia(r).toLowerCase() !== hubF.cia.toLowerCase()) return false;
+    if(hubF.rec === "con" && !rc) return false;
+    if(hubF.rec === "der" && !(rc && rc["Estudio derivado"])) return false;
+    if(hubF.rec === "sinder" && !(rc && !rc["Estudio derivado"])) return false;
+    return true;
+  });
+}
+function hubBarra(n){
+  const ests = [...new Set(sinEstados().concat(currentRows.map(r => String(r.Estado || "Recibido"))))];
+  const cias = [...new Set(currentRows.map(hubCia).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  const o = (v, t, sel) => `<option value="${esc(v)}"${sel === v ? " selected" : ""}>${esc(t)}</option>`;
+  const activo = hubF.tipo || hubF.estado || hubF.cia || hubF.rec;
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
+    <select id="hfTipo" style="width:auto">${o("", "Autos y hogar / comercio", hubF.tipo)}${o("auto", "🚗 Solo autos", hubF.tipo)}${o("hogar", "🏠 Solo hogar / comercio", hubF.tipo)}</select>
+    <select id="hfEst" style="width:auto;max-width:260px">${o("", "Todos los estados", hubF.estado)}${ests.map(e => o(e, e, hubF.estado)).join("")}</select>
+    <select id="hfCia" style="width:auto;max-width:200px">${o("", "Todas las compañías", hubF.cia)}${cias.map(c => o(c, c, hubF.cia)).join("")}</select>
+    <select id="hfRec" style="width:auto">${o("", "Reclamo a tercero: todos", hubF.rec)}${o("con", "Con reclamo a tercero", hubF.rec)}${o("sinder", "Reclamo sin derivar a estudio", hubF.rec)}${o("der", "Derivados a estudio", hubF.rec)}</select>
+    ${activo ? `<button type="button" class="btn sm" id="hfLimpiar">✕ Quitar filtros</button>` : ""}
+  </div>`;
+}
+function hubBind(){
+  const on = (id, k) => { const el = $(id); if(el) el.onchange = () => { hubF[k] = el.value; currentPage = 1; renderTable(); }; };
+  on("hfTipo", "tipo"); on("hfEst", "estado"); on("hfCia", "cia"); on("hfRec", "rec");
+  if($("hfLimpiar")) $("hfLimpiar").onclick = () => { Object.keys(hubF).forEach(k => hubF[k] = ""); currentPage = 1; renderTable(); };
+}
 function renderTable(){
   const q = $("buscador").value.trim().toLowerCase();
   const isUsr = currentTab === "Usuarios";
   const allHeaders = currentHeaders.filter(h => h !== "_row" && !(isUsr && h === "UID"));
   const headers = columnasCompactas(currentTab, allHeaders);
-  const filtered = !q ? currentRows : currentRows.filter(row =>
+  let filtered = !q ? currentRows : currentRows.filter(row =>
     allHeaders.some(h => String(row[h]==null?"":row[h]).toLowerCase().includes(q))
   );
+  if(currentTab === "Mis siniestros") filtered = hubFiltrar(filtered);
 
   if(!headers.length){
     $("conteo").textContent = "";
@@ -1804,7 +1836,8 @@ function renderTable(){
   }
   if(!filtered.length){
     $("conteo").textContent = "0 resultados";
-    $("listArea").innerHTML = `<div class="muted">No hay registros${q ? " que coincidan con la búsqueda" : " todavía"}.</div>`;
+    $("listArea").innerHTML = (currentTab === "Mis siniestros" ? hubBarra() : "") + `<div class="muted">No hay registros${q || (currentTab === "Mis siniestros" && Object.values(hubF).some(Boolean)) ? " que coincidan con la búsqueda o los filtros" : " todavía"}.</div>`;
+    if(currentTab === "Mis siniestros") hubBind();
     return;
   }
 
@@ -1882,10 +1915,11 @@ function renderTable(){
     html = `<p class="muted" style="padding:0 0 8px">${currentRows.length} usuarios registrados, ${bloqueados} bloqueados. Un usuario bloqueado no puede ver credenciales ni enviar denuncias.</p><div id="usrMsg"></div>` + html;
   }
   else if(isVeh) html = `<p class="muted" style="padding:0 0 8px">Tocá una fila para cargarla en el formulario de abajo y editarla. En los vehículos de SMG, el botón <strong>Importar póliza y credencial</strong> trae los PDF directo de Swiss Medical.</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px"><strong style="font-size:.9rem">Descargar:</strong><select id="dlCuando"><option value="todas">Todas</option><option value="hoy">Cargadas hoy</option><option value="7">Cargadas en los últimos 7 días</option><option value="30">Cargadas en los últimos 30 días</option></select><button class="btn pri" data-dl-lote="Credencial">Credenciales (ZIP)</button><button class="btn" data-dl-lote="todo">Credenciales y pólizas (ZIP)</button><span id="dlMsg" class="muted" style="font-size:.85rem"></span></div><div id="smgMsg"></div>` + html;
-  else if(isHub) html = `<p class="muted" style="padding:0 0 8px">Tocá <strong>Gestionar</strong> (o la fila) para manejar todo el siniestro desde un solo lugar: cambiar el estado, pedir la inspección, habilitar el reclamo a tercero y subir documentación.</p><div id="sinMsg"></div>` + html;
+  else if(isHub) html = `<p class="muted" style="padding:0 0 8px">Tocá <strong>Gestionar</strong> (o la fila) para manejar todo el siniestro desde un solo lugar: cambiar el estado, pedir la inspección, habilitar el reclamo a tercero y subir documentación.</p><div id="sinMsg"></div>` + hubBarra() + html;
   else if(isSin) html = `<p class="muted" style="padding:0 0 8px">Cambiá el <strong>Estado</strong>: el cliente lo ve en “Mis siniestros” de la app. Con “Documentos” ves lo que cargó el cliente para el reclamo.</p><div id="sinMsg"></div>` + html;
   else html = `<p class="muted" style="padding:0 0 8px">Tocá una fila para ver el detalle completo y descargarlo en PDF.</p>` + html;
   $("listArea").innerHTML = html;
+  if(isHub) hubBind();
   if(isVeh) actualizarSmgBulkInfo();
 
   if(totalPages > 1){
@@ -3137,6 +3171,73 @@ function pintarEstudios(msg){
   });
 }
 
+// Pestaña "⚖ Estudio" dentro de cada siniestro de autos: elegir / crear estudio y derivar el reclamo.
+async function estFicha(box, t, repintar, msgIn){
+  if(!box) return;
+  if(!est.cargadoLista){
+    try{ const e = await apiPost({action:"admin_estudios_list", key:KEY}); est.estudios = e.ok ? (e.rows || []) : []; est.cargadoLista = true; }
+    catch(x){ box.innerHTML = `<div class="err">No se pudo cargar la lista de estudios. Probá de nuevo.</div>`; return; }
+  }
+  const rec = hubRec[t], d = estDocsDe(t), der = rec && rec["Estudio derivado"];
+  const ed = est.editId ? est.estudios.find(x => String(x.Id) === est.editId) : null;
+  const docs = `<div style="font-size:.86rem;line-height:1.7">Documentación del asegurado: ${d.asegurado ? "<b>✔ " + d.asegurado + " archivos</b>" : '<span style="color:var(--danger)">✘ falta</span>'}<br>${d.chk.map(k => `${esc(k.nombre)}: ${k.ok ? "<b>✔</b>" : '<span style="color:var(--danger)">✘ falta</span>'}`).join("<br>")}</div>`;
+  const hayDocs = d.asegurado > 0 || d.chk.some(k => k.ok);
+  const lista = est.estudios.map(x => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--bd);font-size:.86rem"><b style="flex:1 1 160px">${esc(x.Estudio)}</b><span class="muted" style="padding:0;flex:2 1 220px">${[x.Responsable, x.Email, x.Telefono].filter(Boolean).map(esc).join(" · ")}</span><button type="button" class="btn sm" data-efe="${esc(x.Id)}">Editar</button><button type="button" class="btn sm" data-efq="${esc(x.Id)}">Quitar</button></div>`).join("");
+  box.innerHTML = `<div id="efMsg">${msgIn || ""}</div>
+    ${!rec ? `<p class="err" style="margin:0 0 10px">Primero hay que iniciar el reclamo a tercero (pestaña “Reclamo tercero”): el asegurado carga ahí su documentación.</p>` : ""}
+    ${der ? `<p class="ok" style="margin:0 0 10px">Derivado a <b>${esc(der)}</b>${rec.Derivado ? " el " + esc(String(rec.Derivado).slice(0, 10).split("-").reverse().join("/")) : ""}. Podés volver a derivarlo (por ejemplo, si se cargó documentación nueva).</p>` : ""}
+    ${docs}
+    ${d.completo ? "" : '<p class="muted" style="margin:6px 0 0;padding:0;font-size:.8rem">Documentación incompleta: se envía lo que está cargado y el mail avisa qué falta.</p>'}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
+      <select id="efSel" style="width:auto;max-width:280px"><option value="">Elegí el estudio…</option>${est.estudios.map(x => `<option value="${esc(x.Id)}"${der && x.Estudio === der ? " selected" : ""}>${esc(x.Estudio)}</option>`).join("")}<option value="__nuevo">+ Agregar estudio nuevo…</option></select>
+      <button type="button" class="btn sm pri" id="efDer"${rec && hayDocs ? "" : " disabled"}>${der ? "Derivar de nuevo" : "Derivar a estudio"}</button>
+    </div>
+    ${rec && !hayDocs ? '<p class="muted" style="margin:6px 0 0;padding:0;font-size:.8rem">Cargá al menos un documento para poder derivar.</p>' : ""}
+    <div id="efForm" class="${ed ? "" : "hide"}" style="border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-top:12px">
+      <b>${ed ? "Editar estudio" : "Nuevo estudio"}</b>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px">
+        <input id="efN" placeholder="Nombre del estudio *" value="${esc(ed ? ed.Estudio : "")}"><input id="efR" placeholder="Responsable" value="${esc(ed ? ed.Responsable : "")}"><input id="efM" type="email" placeholder="Mail *" value="${esc(ed ? ed.Email : "")}"><input id="efT" placeholder="Teléfono" value="${esc(ed ? ed.Telefono : "")}">
+      </div>
+      <div style="margin-top:8px"><button type="button" class="btn sm pri" id="efSave">${ed ? "Guardar cambios" : "Agregar estudio"}</button> <button type="button" class="btn sm" id="efCancel">Cancelar</button></div>
+    </div>
+    <details style="margin-top:14px"><summary style="cursor:pointer;font-size:.86rem;font-weight:700">Estudios cargados (${est.estudios.length})</summary><div style="margin-top:6px">${lista || '<p class="muted" style="padding:0">Todavía no cargaste ningún estudio.</p>'}</div></details>`;
+  const m = h => { $("efMsg").innerHTML = h; };
+  const re = h => estFicha(box, t, repintar, h);
+  $("efSel").onchange = () => { if($("efSel").value === "__nuevo"){ $("efSel").value = ""; est.editId = null; $("efForm").classList.remove("hide"); $("efN").focus(); } };
+  $("efCancel").onclick = () => { est.editId = null; re(); };
+  $("efSave").onclick = async () => {
+    const b = $("efSave"); b.disabled = true;
+    try{ const r = await apiPost({action:"admin_estudio_guardar", key:KEY, id:est.editId || "", estudio:$("efN").value, responsable:$("efR").value, email:$("efM").value, telefono:$("efT").value});
+      if(r.ok){ est.estudios = r.rows || []; est.editId = null; await re(`<div class="ok">Estudio guardado.</div>`);
+        return; }
+      m(`<div class="err">${esc(r.error || "No se pudo guardar.")}</div>`); }
+    catch(e){ m(`<div class="err">No se pudo conectar con la planilla. Probá de nuevo.</div>`); }
+    b.disabled = false;
+  };
+  box.querySelectorAll("[data-efe]").forEach(b => b.onclick = () => { est.editId = b.dataset.efe; re(); });
+  box.querySelectorAll("[data-efq]").forEach(b => b.onclick = async () => {
+    if(!confirm("¿Quitar este estudio de la lista? Los siniestros ya derivados no cambian.")) return;
+    const r = await apiPost({action:"admin_estudio_borrar", key:KEY, id:b.dataset.efq}).catch(() => ({ok:false}));
+    if(r.ok){ est.estudios = r.rows || []; re(`<div class="ok">Estudio quitado.</div>`); } else m(`<div class="err">${esc(r.error || "No se pudo quitar.")}</div>`);
+  });
+  $("efDer").onclick = async () => {
+    const id = $("efSel").value, b = $("efDer");
+    if(!id){ m(`<div class="err">Elegí a qué estudio derivar el reclamo.</div>`); return; }
+    const e = est.estudios.find(x => String(x.Id) === id), dd = estDocsDe(t);
+    const faltan = (dd.asegurado ? [] : ["documentación del asegurado"]).concat(dd.chk.filter(k => !k.ok).map(k => k.nombre.toLowerCase()));
+    if(!confirm(`¿Derivar el siniestro ${t} a ${e ? e.Estudio : "el estudio"} (${e ? e.Email : ""})? Se envía por mail un aviso con toda la documentación cargada.` + (faltan.length ? `\n\nOjo: todavía falta ${faltan.join(", ")}. El mail va a avisar que está pendiente.` : ""))) return;
+    b.disabled = true; b.textContent = "Enviando…";
+    try{
+      const r = await apiPost({action:"admin_reclamo_derivar", key:KEY, tramite:t, estudioId:id});
+      if(r.ok){ hubRec[t] = Object.assign(hubRec[t] || {Tramite:t}, {"Estudio derivado": r.estudio, Derivado: new Date().toISOString()});
+        const fila = est.rec && est.rec.find(x => String(x.Tramite) === t); if(fila){ fila["Estudio derivado"] = r.estudio; fila.Derivado = new Date().toISOString(); }
+        repintar(); const msgBox = $("fcMsg"); if(msgBox) msgBox.innerHTML = `<div class="ok">Reclamo derivado a ${esc(r.estudio)} (${esc(r.enviadoA)})${r.mails > 1 ? " en " + r.mails + " mails" : ""}. Te llegó copia.</div>`; return; }
+      m(`<div class="err">${esc(r.error || "No se pudo derivar.")}</div>`);
+    }catch(err){ m(`<div class="err">No se pudo conectar con la planilla. Probá de nuevo (revisá antes si el mail ya salió).</div>`); }
+    b.disabled = false; b.textContent = der ? "Derivar de nuevo" : "Derivar a estudio";
+  };
+}
+
 // ---- Gestión de siniestros: tabla compacta + ficha con todo en un solo lugar ----
 let hubRec = {}, hubInsp = {};
 async function cargarHub(){
@@ -3257,6 +3358,7 @@ function openFicha(row){
       }
       S("dt", "Destrucción total", "Destrucción total", "Cuando la compañía declara la destrucción total del vehículo.", dt, !hayDt);
       S("rec", "Reclamo tercero", "Reclamo a la compañía del tercero", hab ? "Habilitado: el cliente ya puede cargar la documentación desde la app." : "Al habilitarlo, el cliente recibe un mail con el instructivo para cargar fotos y documentos.", rc);
+      S("estudio", "⚖ Estudio" + (rec && rec["Estudio derivado"] ? " ✓" : ""), "Derivación a estudio de abogados", "Se le manda al estudio un mail con toda la documentación cargada (la del asegurado, la denuncia, el certificado de cobertura y la carta de franquicia). Vos recibís copia.", `<div id="fcEst"><div class="loading">Cargando…</div></div>`, !rec);
     }
     if(!auto){
       const I = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
@@ -3444,11 +3546,11 @@ function openFicha(row){
       $("modalBody").querySelectorAll("[data-panel]").forEach(p => p.style.display = p.dataset.panel === k ? "" : "none");
       $("modalBody").querySelectorAll("[data-tab]").forEach(b => { const on = b.dataset.tab === k;
         Object.assign(b.style, {background: on ? "var(--card)" : "transparent", fontWeight: on ? 800 : 500, color: on ? "var(--ac)" : "inherit", borderBottom: on ? "1px solid var(--card)" : "1px solid var(--bd)", zIndex: on ? 2 : 1}); });
-      if(k === "datos") cargarDatos();
+      if(k === "datos") cargarDatos(); if(k === "estudio") estFicha($("fcEst"), t, () => pintar());
     };
     $("modalBody").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => mostrarTab(b.dataset.tab));
     if($("fcMas")) $("fcMas").onclick = () => { verMas = !verMas; pintar(); };
-    if(tabAct === "datos") cargarDatos();
+    if(tabAct === "datos") cargarDatos(); if(tabAct === "estudio") estFicha($("fcEst"), t, () => pintar());
     const ok = m => msg.innerHTML = `<div class="ok">${esc(m)}</div>`, err = m => msg.innerHTML = `<div class="err">${esc(m)}</div>`;
     // Antes de cambiar un estado se pregunta si avisarle al cliente por mail.
     const preguntarAviso = (sel, que) => new Promise(res => {
