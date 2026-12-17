@@ -2199,7 +2199,8 @@ async function renderInspPend(){
     hubInsp = {}; insp.forEach(x => hubInsp[String(x.Tramite)] = x);
     hubRec = {}; rec.forEach(x => hubRec[String(x.Tramite)] = x);
     const SOL = "Inspección solicitada a la compañía";
-    const pend = sin.filter(r => String(r.Estado || "") === "Inspección pendiente"), solic = sin.filter(r => String(r.Estado || "") === SOL);
+    const esAutoS = r => String(r.Tipo || "") === "Siniestro automotor";
+    const pend = sin.filter(r => esAutoS(r) && String(r.Estado || "") === "Inspección pendiente"), solic = sin.filter(r => esAutoS(r) && String(r.Estado || "") === SOL);
     const coord = [], esper = [];
     pend.forEach(r => { const i = hubInsp[String(r.Tramite)]; (i && i["Fecha inspeccion"] ? coord : esper).push(r); });
     const fi = r => { const d = uaFecha((hubInsp[String(r.Tramite)] || {})["Fecha inspeccion"]); return d ? d.getTime() : 9e15; };

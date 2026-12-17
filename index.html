@@ -1318,14 +1318,16 @@ async function detalleSiniestro(i,recargar,solo){
   docs.filter(d=>!usados.has(d.id)).forEach(d=>bts+=btnDoc(d.tipo,d));
   const card=(t,body)=>`<div style="background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-top:12px"><h3 style="margin:0 0 8px">${t}</h3>${body}</div>`;
   let insp="";
-  if(it.estado==="Inspección pendiente"){
+  if(!esAuto && it.estado==="Inspección pendiente"){
+    insp=card("Visita del liquidador",`<p style="margin:0;font-size:.92rem;line-height:1.5">La compañía va a designar un <b>estudio liquidador</b> (o un técnico) para evaluar los daños. Se van a contactar con vos para coordinar la visita. Te avisamos por mail con sus datos apenas los tengamos.</p>`);
+  }else if(esAuto && it.estado==="Inspección pendiente"){
     insp=card("Inspección del vehículo",`<p style="color:var(--mut);font-size:.9rem;margin:0 0 10px">${it.inspeccion?`Elegiste el <b>${escH(it.inspeccion.fecha)}</b> en ${escH(it.inspeccion.lugar)}, ${escH(it.inspeccion.localidad)}. Si querés cambiarlo, enviá otra fecha.`:"Tu vehículo tiene la inspección pendiente. Indicanos cuándo y dónde podés hacerla."}</p>
       <div class="fw"><label>Fecha *</label><input id="inFecha" type="date" min="${minInsp()}"><small style="color:var(--mut)">La inspección se pide con <b>48 horas de anticipación</b>: podés elegir desde el ${minInspTxt()}.</small></div>
       <div class="fw"><label>Lugar (dirección) *</label><input id="inLugar" type="text" placeholder="Calle y altura"></div>
       <div class="fw"><label>Localidad *</label><input id="inLoc" type="text"></div>
       <p id="inMsg" style="display:none;font-size:.9rem"></p>
       <div class="btns"><button type="button" class="btn wa" id="inSend">Enviar fecha y lugar</button></div>`);
-  }else if(it.inspeccion){
+  }else if(esAuto && it.inspeccion){
     insp=card("Inspección del vehículo",`<p style="margin:0">Fecha elegida: <b>${escH(it.inspeccion.fecha)}</b><br>${escH(it.inspeccion.lugar)}, ${escH(it.inspeccion.localidad)}</p>`);
   }
   let rec="";
