@@ -1302,7 +1302,7 @@ async function docsPoliza(c){
   const box = $("drawerDocs"); let docs = [];
   try{ const res = await apiPost({action:"admin_doc_list", key:KEY, patente:key}); docs = res.ok ? (res.docs || []) : []; }catch(e){}
   if($("drawerDocs") !== box) return;
-  const tipos = DOC_TIPOS.filter(([t]) => esAuto || t === "Poliza");
+  const tipos = DOC_TIPOS.filter(([t]) => t === "Poliza" || (t === "Credencial" && esAuto) || (t === "Mercosur" && mercosurAplica(r)));
   box.innerHTML = `<h3>Documentos (PDF de la póliza)</h3><div id="drawerDocMsg"></div>` + tipos.map(([tipo, label]) => {
     const d = docs.find(x => x.tipo === tipo && String(x.poliza || "").trim() === pol);
     return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--bd)"><b style="flex:0 0 90px">${label}</b>
@@ -1370,7 +1370,7 @@ function abrirPoliza(c){
       <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px">${prem ? `<div class="pcPrem" style="margin:0">${money(prem)}</div>` : ""}<div style="flex:1 1 220px">${tdVigBar(c)}</div></div>
       <div id="polEnv" style="margin-top:10px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div>
-      ${credAplica(r) && String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.88rem"><b>🪪 Credencial</b><button class="btn sm" id="credCia" title="El PDF de la credencial que mandó la compañía (pestaña Documentos)">⬇ De la compañía</button><button class="btn sm" id="credBroker" title="Nuestra credencial, con la vigencia de esta póliza">⬇ Gosalbez Broker</button><span id="credMsg" class="muted" style="padding:0;font-size:.8rem"></span></div>` : ""}
+      ${credAplica(r) && String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.88rem"><b>🪪 Credencial</b><button class="btn sm" id="credCia" title="El PDF de la credencial que mandó la compañía (pestaña Documentos)">⬇ De la compañía</button><button class="btn sm" id="credBroker" title="Nuestra credencial, con la vigencia de esta póliza">⬇ Gosalbez Broker</button>${mercosurAplica(r) ? `<button class="btn sm" id="credMerc" title="El certificado Mercosur que mandó la compañía (pestaña Documentos)">⬇ Certificado Mercosur</button>` : ""}<span id="credMsg" class="muted" style="padding:0;font-size:.8rem"></span></div>` : ""}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:.88rem"><b>👥 Grupo</b><select id="polGr" style="width:auto;max-width:260px"><option value="">Sin grupo</option>${((datosModulo.grupos || {}).lista || []).map(g => `<option${g.Grupo === grupoDe(r) ? " selected" : ""}>${esc(g.Grupo)}</option>`).join("")}<option value="__nuevo">+ Crear grupo nuevo…</option></select><span id="polGrMsg" class="muted" style="padding:0"></span></div></div>`;
   // Pestañas
   const nCuo = cuotasDe(r).length, hist = movsHtml(r), pdf = tdPdf(r);
@@ -1407,6 +1407,7 @@ function abrirPoliza(c){
   $("btnEditPol").onclick = () => { cerrarPoliza(); altaAbrir("poliza", r); };
   if($("credCia")) $("credCia").onclick = () => credPolizaCia(r, $("credCia"));
   if($("credBroker")) $("credBroker").onclick = () => credPolizaBroker(r, $("credBroker"));
+  if($("credMerc")) $("credMerc").onclick = () => credPolizaCia(r, $("credMerc"), "Mercosur");
   const gPrev = grupoDe(r);
   $("polGr").onchange = async e => {
     let v = e.target.value;
@@ -3910,7 +3911,9 @@ function fillVehFormFromRow(row){
 }
 
 // ---- Vehículos: PDF originales (credencial y póliza) ----
-const DOC_TIPOS = [["Credencial","Credencial"],["Poliza","Póliza"]];
+const DOC_TIPOS = [["Credencial","Credencial"],["Poliza","Póliza"],["Mercosur","Certificado Mercosur"]];
+// El certificado Mercosur va solo en autos y motos (vehículos con patente, no embarcaciones)
+const mercosurAplica = r => !!normPat(r.Patente) && !/embarc|lancha|n[áa]ut|casco|yate|velero/i.test(String(r.Ramo || ""));
 const MAX_DOC_MB = 8;
 let vehDocs = [];
 const normPat = v => String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -4209,7 +4212,7 @@ async function abrirContacto(r){
   // Documentos de la póliza
   const pintarDocs = () => {
     const credDoc = docs.some(d => d.tipo === "Credencial");
-    $("ctDocs").innerHTML = (docs.length ? docs.map(d => `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" data-ctd="${esc(d.id)}" style="width:auto" checked> <span style="flex:1"><b>${esc(d.tipo === "Poliza" ? "Póliza" : d.tipo)}</b> <span class="muted" style="padding:0;font-size:.82rem">${esc(d.archivo || "")}</span></span><a href="#" data-ctv="${esc(d.id)}" style="font-size:.82rem">Ver</a></label><div data-ctvig="${esc(d.id)}" style="margin:-2px 0 8px 26px;font-size:.78rem" class="muted">Revisando la vigencia…</div>`).join("")
+    $("ctDocs").innerHTML = (docs.length ? docs.map(d => `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" data-ctd="${esc(d.id)}" style="width:auto" checked> <span style="flex:1"><b>${esc(d.tipo === "Poliza" ? "Póliza" : d.tipo === "Mercosur" ? "Certificado Mercosur" : d.tipo)}</b> <span class="muted" style="padding:0;font-size:.82rem">${esc(d.archivo || "")}</span></span><a href="#" data-ctv="${esc(d.id)}" style="font-size:.82rem">Ver</a></label><div data-ctvig="${esc(d.id)}" style="margin:-2px 0 8px 26px;font-size:.78rem" class="muted">Revisando la vigencia…</div>`).join("")
       : `<p class="muted" style="margin:0 0 6px;padding:0;font-size:.86rem">Esta póliza no tiene documentos cargados en la pestaña Documentos. Podés adjuntar archivos acá abajo.</p>`) +
       (cred ? `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctCredImg" style="width:auto" checked> <span><b>🪪 Mostrar nuestra credencial en el mail</b> <span class="muted" style="padding:0;font-size:.82rem">(aparece arriba de todo, como imagen)</span></span></label>` : "") +
       (cred && !credDoc ? `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctCredGen" style="width:auto" checked> <span><b>Credencial de circulación</b> <span class="muted" style="padding:0;font-size:.82rem">(no está la original: va la nuestra en PDF)</span></span></label>` : "");
@@ -4256,7 +4259,7 @@ async function abrirContacto(r){
     if(ds.length){ av("Revisando vigencias…"); for(const d of ds) d._vig = d._vig || await pdfVigenciaOk(d.id, r.Inicio, r.Fin); }
     const malos = ds.filter(d => d._vig && d._vig.estado !== "ok");
     if(malos.length && !confirm(`⚠ ATENCIÓN: revisá la vigencia antes de enviar.\n\n${malos.map(d => "• " + (d.tipo === "Poliza" ? "Póliza" : d.tipo) + ": " + d._vig.txt.replace(/&[^;]+;/g, "")).join("\n")}\n\nVigencia de la póliza: ${r.Inicio || "?"} al ${r.Fin || "?"}.\n\n¿Enviar igual?`)) return;
-    const lista = (conImg ? ["Nuestra credencial en el cuerpo del mail"] : []).concat(ds.map(d => d.tipo === "Poliza" ? "Póliza" : d.tipo)).concat(gen ? ["Credencial (nuestra, en PDF)"] : []).concat(extras.map(f => f.name));
+    const lista = (conImg ? ["Nuestra credencial en el cuerpo del mail"] : []).concat(ds.map(d => d.tipo === "Poliza" ? "Póliza" : d.tipo === "Mercosur" ? "Certificado Mercosur" : d.tipo)).concat(gen ? ["Credencial (nuestra, en PDF)"] : []).concat(extras.map(f => f.name));
     if(!prueba && !confirm(`¿Enviarle a ${mail}?\n\n• ${lista.join("\n• ")}`)) return;
     msg.innerHTML = "";
     if(!prueba){ av("Guardando contacto…"); await guardar(); }
@@ -4325,21 +4328,22 @@ async function credPolizaBroker(r, btn){
   }catch(e){ if(e.message) alert(e.message); }
   btn.disabled = false; btn.textContent = old;
 }
-async function credPolizaCia(r, btn){
+async function credPolizaCia(r, btn, tipo){
+  tipo = tipo || "Credencial"; const nom = tipo === "Mercosur" ? "certificado Mercosur" : "credencial de la compañía";
   const old = btn.textContent; btn.disabled = true; btn.textContent = "Buscando…";
   try{
     const x = await apiPost({action:"admin_doc_list", key:KEY, patente: polDocKey(r)}), pol = String(r.Poliza || "").trim();
-    const docs = (x.ok ? x.docs || [] : []).filter(d => d.tipo === "Credencial");
+    const docs = (x.ok ? x.docs || [] : []).filter(d => d.tipo === tipo);
     const d = docs.find(z => String(z.poliza || "").trim() === pol);
     if(!d){
       const otra = docs[0];
-      if(otra && confirm(`No hay credencial de la compañía cargada para la póliza ${pol}.\n\nHay una de la póliza ${otra.poliza || "(sin número)"} para esta patente. Ojo: puede tener otra vigencia.\n\n¿Descargar esa igual?`)){ btn.textContent = old; await descargarDoc(otra.id, btn); return; }
-      if(!otra) alert(`No hay credencial de la compañía cargada para esta póliza. Subila en la pestaña Documentos, o descargá la de Gosalbez Broker.`);
+      if(otra && confirm(`No hay ${nom} cargado/a para la póliza ${pol}.\n\nHay uno/a de la póliza ${otra.poliza || "(sin número)"} para esta patente. Ojo: puede tener otra vigencia.\n\n¿Descargar esa igual?`)){ btn.textContent = old; await descargarDoc(otra.id, btn); return; }
+      if(!otra) alert(tipo === "Mercosur" ? "No hay certificado Mercosur cargado para esta póliza. Subilo en la pestaña Documentos." : "No hay credencial de la compañía cargada para esta póliza. Subila en la pestaña Documentos, o descargá la de Gosalbez Broker.");
       return;
     }
     btn.textContent = "Revisando vigencia…";
     const v = await pdfVigenciaOk(d.id, r.Inicio, r.Fin);
-    if(v.estado !== "ok" && !confirm(`⚠ Revisá la credencial de la compañía: ${v.txt.replace(/&[^;]+;/g, "")}.\n\nVigencia de la póliza: ${r.Inicio || "?"} al ${r.Fin || "?"}.\n\n¿Descargarla igual?`)) return;
+    if(v.estado !== "ok" && !confirm(`⚠ Revisá el/la ${nom}: ${v.txt.replace(/&[^;]+;/g, "")}.\n\nVigencia de la póliza: ${r.Inicio || "?"} al ${r.Fin || "?"}.\n\n¿Descargarla igual?`)) return;
     btn.textContent = old; await descargarDoc(d.id, btn);
   }catch(e){ alert("No se pudo buscar la credencial. Probá de nuevo."); }
   finally{ btn.disabled = false; btn.textContent = old; }

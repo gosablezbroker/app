@@ -700,7 +700,7 @@ function show(id,fixed){
           </div>
           <p style="color:var(--mut);font-size:.72rem;line-height:1.4;margin-top:12px;text-align:justify">La posesión de este comprobante obligatorio será prueba suficiente de la vigencia del seguro obligatorio de automotores por el artículo 68 de la Ley N° 24.449. Conforme el artículo 2 de la Disposición N° 70/2009 de la AGENCIA NACIONAL DE SEGURIDAD VIAL, la falta de portación del recibo de pago de la prima del seguro obligatorio por parte del conductor del vehículo, no podrá ser aducida por la autoridad de constatación para determinar el incumplimiento de los requisitos para la circulación.</p>
           <p class="credFoot">Emitida por Gosalbez Broker de Seguros el ${new Date().toLocaleDateString("es-AR")} · WhatsApp 11 2747-4286 · consultas@gosalbez.com.ar</p>
-          <div class="btns"><button type="button" class="btn wa" id="credPrint">Imprimir / Guardar PDF</button>${(d.docs||[]).map(x=>`<button type="button" class="btn" data-doc="${x.id}" data-pat="${d.patente}">${x.tipo==="Poliza"?"Descargar póliza original (PDF)":"Descargar credencial original (PDF)"}</button>`).join("")}</div>
+          <div class="btns"><button type="button" class="btn wa" id="credPrint">Imprimir / Guardar PDF</button>${(d.docs||[]).map(x=>`<button type="button" class="btn" data-doc="${x.id}" data-pat="${d.patente}">${x.tipo==="Poliza"?"Descargar póliza original (PDF)":x.tipo==="Mercosur"?"Descargar certificado Mercosur (PDF)":"Descargar credencial original (PDF)"}</button>`).join("")}</div>
           <div id="docErr" style="display:none;color:#d64545;font-size:.85rem;margin-top:8px"></div>`;
           res.style.display="";
           $("credPrint").onclick=()=>window.print();
@@ -1037,7 +1037,7 @@ async function cargarMisPolizas(box){
       return `<div style="background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b>${escH(it.compania)} · ${escH(it.poliza)}</b><span style="font-size:.8rem;font-weight:700;color:#fff;background:${est[1]};border-radius:99px;padding:3px 10px">${est[0]}</span></div>
         <div style="color:var(--mut);font-size:.9rem;margin-top:6px">${escH(it.ramo)}${it.bien?"<br>"+escH(it.bien):""}<br>Vigencia: ${escH(it.inicio||"-")} al ${escH(it.fin||"-")}</div>${deTag(it)}
-        ${it.docs.length?`<div class="btns" style="margin-top:10px">${it.docs.map(d=>`<button type="button" class="btn" data-pdoc="${escH(d.id)}" data-pk="${escH(it.dockey)}">${d.tipo==="Poliza"?"Descargar póliza (PDF)":"Descargar credencial (PDF)"}</button>`).join("")}</div>`:""}</div>`}).join("")+'<p id="docErr" style="display:none;color:#d64545;font-size:.9rem"></p>';
+        ${it.docs.length?`<div class="btns" style="margin-top:10px">${it.docs.map(d=>`<button type="button" class="btn" data-pdoc="${escH(d.id)}" data-pk="${escH(it.dockey)}">${d.tipo==="Poliza"?"Descargar póliza (PDF)":d.tipo==="Mercosur"?"Descargar certificado Mercosur (PDF)":"Descargar credencial (PDF)"}</button>`).join("")}</div>`:""}</div>`}).join("")+'<p id="docErr" style="display:none;color:#d64545;font-size:.9rem"></p>';
     box.querySelectorAll("[data-pdoc]").forEach(b=>{b.dataset.doc=b.dataset.pdoc;b.dataset.pat=b.dataset.pk;b.onclick=()=>descargarDoc(CFG.sheetsUrl,b)});
   }catch(e){
     box.innerHTML='<p style="color:#d64545">No pudimos cargar tus pólizas. Probá de nuevo en unos minutos.</p>';
