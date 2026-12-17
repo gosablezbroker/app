@@ -5284,7 +5284,7 @@ function solForm(x){
       sol.Bien = D.nomina.length + " persona" + (D.nomina.length === 1 ? "" : "s"); if(!D.nomina.length) falta.push("nómina (al menos una persona)"); }
     if(!veh && !D.coberturas.length) falta.push("al menos una cobertura");
     if(D.noRep && !D.noRep.nombre) falta.push("a favor de quién es la cláusula de no repetición");
-    [["Compania", "compañía"], ["Productor", "productor"], ["Desde", "vigencia desde"], ["Hasta", "vigencia hasta"], ["Asegurado", "asegurado"]].forEach(([k, t]) => { if(!sol[k]) falta.unshift(t); });
+    falta.unshift(...[["Compania", "compañía"], ["Productor", "productor"], ["Desde", "vigencia desde"], ["Hasta", "vigencia hasta"], ["Asegurado", "asegurado"]].filter(([k]) => !sol[k]).map(([, t]) => t));
     if(falta.length){ $("sfMsg").innerHTML = `<div class="err">Falta completar: ${esc(falta.join(", "))}.</div>`; return; }
     sol.Detalle = JSON.stringify(D);
     b.disabled = true; b.textContent = "Guardando…";
