@@ -5248,7 +5248,7 @@ function solForm(x){
       const dir = String(c.Direccion || "").trim(), loc = String(c.Localidad || "").trim();
       mapa.set(dd(c.CUIT) || dd(c.DNI) || nom.toLowerCase(), {nom, doc: dd(c.CUIT) || dd(c.DNI), email: String(c.Mails || "").split(/[;,\s]+/)[0], tel: String(c.Telefonos || "").split(/[;,\/]/)[0].trim(), dir: loc ? dir : dir.replace(/,\s*[^,]+$/, ""), loc: loc || (dir.includes(",") ? dir.split(",").pop().trim() : "")}); });
     (datosModulo.rows || []).filter(r => !r._mov).forEach(r => { const nom = nombreDe(r); if(!nom) return; const doc = dd(r.CUIT) || dd(r.DNI), k = doc || nom.toLowerCase();
-      const c = mapa.get(k) || {nom, doc, email: "", tel: "", dir: "", loc: ""}; c.email = c.email || String(r.Email || "").split(/[;,\s]+/)[0]; c.tel = c.tel || String(r.Telefono || "").replace(/^[^:]*:\s*/, "").split("/")[0].trim(); c.dir = c.dir || String(r.Domicilio || ""); mapa.set(k, c); });
+      const c = mapa.get(k) || {nom, doc, email: "", tel: "", dir: "", loc: ""}; c.email = c.email || String(r.Email || "").split(/[;,\s]+/)[0]; c.tel = c.tel || String(r.Telefono || "").replace(/^[^:]*:\s*/, "").split("/")[0].trim(); if(!c.dir && r.Domicilio){ const dm = String(r.Domicilio).trim(); if(dm.includes(",") && !c.loc){ c.loc = dm.split(",").pop().trim(); c.dir = dm.replace(/,\s*[^,]+$/, ""); } else c.dir = dm; } mapa.set(k, c); });
     const lista = [...mapa.values()].sort((a, b) => a.nom.localeCompare(b.nom, "es"));
     const etq = c => c.nom + (c.doc ? " — " + c.doc : "");
     if(!$("sflCli")) return;
