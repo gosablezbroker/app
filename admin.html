@@ -4065,6 +4065,16 @@ function certHtml(r){
     <div style="margin-top:14px;padding:12px 26px;background:#0f2149;color:#fff;font-size:12px;text-align:center;line-height:1.5">Emitido por <b>Gosalbez Broker de Seguros</b> el ${new Date().toLocaleDateString("es-AR")}<br>WhatsApp 11 2747-4286 · consultas@gosalbez.com.ar · www.gosalbez.com.ar</div></div>`;
 }
 // Genera un PDF A4 con una página por pieza: [{html, mm}]
+// Imagen JPEG (base64) de nuestra credencial, para mostrarla dentro del mail.
+async function credImgB64(d){
+  if(!window.html2canvas) throw new Error("No cargó el generador de imágenes. Recargá la página (Ctrl+F5).");
+  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:6px;width:560px"; host.innerHTML = credHtml(d); document.body.appendChild(host);
+  try{
+    await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
+    const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
+    return cv.toDataURL("image/jpeg", 0.9).split(",")[1];
+  } finally { host.remove(); }
+}
 async function pdfDePiezas(piezas){
   if(!window.html2canvas || !window.jspdf) throw new Error("No cargó el generador de PDF. Recargá la página (Ctrl+F5).");
   const pdf = new window.jspdf.jsPDF({unit:"mm", format:"a4"});
@@ -4151,6 +4161,7 @@ async function abrirContacto(r){
     const credDoc = docs.some(d => d.tipo === "Credencial");
     $("ctDocs").innerHTML = (docs.length ? docs.map(d => `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" data-ctd="${esc(d.id)}" style="width:auto" checked> <span style="flex:1"><b>${esc(d.tipo === "Poliza" ? "Póliza" : d.tipo)}</b> <span class="muted" style="padding:0;font-size:.82rem">${esc(d.archivo || "")}</span></span><a href="#" data-ctv="${esc(d.id)}" style="font-size:.82rem">Ver</a></label>`).join("")
       : `<p class="muted" style="margin:0 0 6px;padding:0;font-size:.86rem">Esta póliza no tiene documentos cargados en la pestaña Documentos. Podés adjuntar archivos acá abajo.</p>`) +
+      (cred ? `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctCredImg" style="width:auto" checked> <span><b>🪪 Mostrar nuestra credencial en el mail</b> <span class="muted" style="padding:0;font-size:.82rem">(aparece arriba de todo, como imagen)</span></span></label>` : "") +
       (cred && !credDoc ? `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctCredGen" style="width:auto" checked> <span><b>Credencial de circulación</b> <span class="muted" style="padding:0;font-size:.82rem">(no está la original: va la nuestra en PDF)</span></span></label>` : "");
     $("ctDocs").querySelectorAll("[data-ctv]").forEach(a => a.onclick = e => { e.preventDefault(); verDoc(a.dataset.ctv, "ctMsg"); });
     $("ctDocs").querySelectorAll("input").forEach(x => x.onchange = waLink);
@@ -4186,26 +4197,28 @@ async function abrirContacto(r){
   $("ctGuardar").onclick = conBoton($("ctGuardar"), async av => { av("Guardando…"); await guardar(); msg.innerHTML = `<div class="ok">Contacto guardado.</div>`; });
   $("ctRecSolo").onclick = conBoton($("ctRecSolo"), async av => { av("Guardando…"); const f = await guardarRec(); $("ctRecOn").checked = false; $("ctRecBox").classList.add("hide"); msg.innerHTML = `<div class="ok">🔔 Recordatorio guardado: el ${esc(f)} te llega un mail a consultas@. Lo ves en la pestaña Recordatorios de la póliza.</div>`; });
   const enviar = prueba => async av => {
-    const ds = elegidos(), gen = $("ctCredGen") && $("ctCredGen").checked, mail = $("ctMail").value.trim();
-    if(!ds.length && !gen && !extras.length){ msg.innerHTML = `<div class="err">Tildá o adjuntá al menos un documento.</div>`; return; }
+    const ds = elegidos(), gen = $("ctCredGen") && $("ctCredGen").checked, conImg = $("ctCredImg") && $("ctCredImg").checked, mail = $("ctMail").value.trim();
+    if(!ds.length && !gen && !extras.length && !conImg){ msg.innerHTML = `<div class="err">Tildá o adjuntá al menos un documento.</div>`; return; }
     if(!prueba && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ msg.innerHTML = `<div class="err">Escribí un mail válido del asegurado.</div>`; return; }
-    const lista = ds.map(d => d.tipo === "Poliza" ? "Póliza" : d.tipo).concat(gen ? ["Credencial (nuestra)"] : []).concat(extras.map(f => f.name));
+    const lista = (conImg ? ["Nuestra credencial en el cuerpo del mail"] : []).concat(ds.map(d => d.tipo === "Poliza" ? "Póliza" : d.tipo)).concat(gen ? ["Credencial (nuestra, en PDF)"] : []).concat(extras.map(f => f.name));
     if(!prueba && !confirm(`¿Enviarle a ${mail}?\n\n• ${lista.join("\n• ")}`)) return;
     msg.innerHTML = "";
     if(!prueba){ av("Guardando contacto…"); await guardar(); }
-    let credPdf = "";
-    if(gen){ av("Armando la credencial…"); const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
-      if(!dat.ok) throw {msg: dat.error || "No se pudo armar la credencial."}; credPdf = await credPdfB64(dat.d); }
+    let credPdf = "", credImg = "";
+    if(gen || conImg){ av("Armando la credencial…"); const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
+      if(!dat.ok) throw {msg: dat.error || "No se pudo armar la credencial."};
+      if(gen) credPdf = await credPdfB64(dat.d);
+      if(conImg) credImg = await credImgB64(dat.d); }
     av("Preparando archivos…");
     const ex = []; for(const f of extras) ex.push({name: f.name, type: f.type || "application/octet-stream", data: await fileToBase64(f)});
     av("Enviando…");
-    const x = await apiPost({action:"admin_poliza_enviar", key:KEY, prueba, email: mail, asegurado: aseg, compania: r.Compania || "", poliza: pol, patente: pat || key, clave: grClave(r), docIds: ds.map(d => d.id), credPdf, extras: ex, nota: $("ctNota").value.trim()});
+    const x = await apiPost({action:"admin_poliza_enviar", key:KEY, prueba, email: mail, asegurado: aseg, compania: r.Compania || "", poliza: pol, patente: pat || key, clave: grClave(r), docIds: ds.map(d => d.id), credPdf, credImg, extras: ex, nota: $("ctNota").value.trim()});
     if(!x.ok) throw {msg: x.error};
     let recTxt = "";
     if(!prueba && $("ctRecOn").checked){ try{ const f = await guardarRec(); recTxt = `<br>🔔 Recordatorio guardado para el ${esc(f)}.`; $("ctRecOn").checked = false; $("ctRecBox").classList.add("hide"); }catch(e){ recTxt = `<br><span style="color:var(--danger)">El recordatorio no se pudo guardar: ${esc(e.msg || "")}</span>`; } }
-    if(prueba){ msg.innerHTML = `<div class="ok">Prueba enviada a consultas@gosalbez.com.ar con: ${esc(x.archivos.join(", "))}.</div>`; return; }
+    if(prueba){ msg.innerHTML = `<div class="ok">Prueba enviada a consultas@gosalbez.com.ar${credImg ? " con nuestra credencial en el mail" : ""}${x.archivos.length ? (credImg ? " y " : " con: ") + esc(x.archivos.join(", ")) : ""}.</div>`; return; }
     const k = grClave(r); ENVIOS[k] = [{fecha: x.fecha, email: x.email, archivos: x.archivos.join(" | ")}].concat(ENVIOS[k] || []);
-    $("ctEnvios").innerHTML = enviosHtml(ENVIOS[k]); msg.innerHTML = `<div class="ok" style="background:#e8f7ee;border-color:#16a34a;color:#15803d"><b>✔ Documentación enviada</b> a ${esc(x.email)}: ${esc(x.archivos.join(", "))}. Quedó registrada en la póliza.${recTxt}</div>`;
+    $("ctEnvios").innerHTML = enviosHtml(ENVIOS[k]); msg.innerHTML = `<div class="ok" style="background:#e8f7ee;border-color:#16a34a;color:#15803d"><b>✔ Documentación enviada</b> a ${esc(x.email)}: ${esc((credImg ? ["credencial en el mail"] : []).concat(x.archivos).join(", "))}. Quedó registrada en la póliza.${recTxt}</div>`;
     if($("polEnv")) $("polEnv").innerHTML = enviosHtml(ENVIOS[k], 5);
     extras = []; pintarExtras();
   };
