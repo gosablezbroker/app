@@ -4119,6 +4119,26 @@ const waNum = t => { let d = String(t || "").replace(/\D/g, "").replace(/^0+/, "
 const CT_ROWS = [];
 const credAplica = r => !!String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") || /autom|moto|embarc|lancha|n[áa]ut|casco|yate|velero|veh[ií]c/i.test(String(r.Ramo || ""));
 function ctBoton(r, chico){ CT_ROWS.push(r); return `<button class="btn ${chico ? "sm " : ""}" data-ct="${CT_ROWS.length - 1}" title="Mandarle al cliente la póliza${credAplica(r) ? " y/o la credencial" : ""} por mail o WhatsApp" style="background:#16a34a;border-color:#16a34a;color:#fff">📤 Enviar al cliente</button>`; }
+// Revisa que un PDF (póliza o credencial) tenga la misma vigencia que la póliza: busca la fecha de inicio y la de fin en el texto.
+const VIG_CACHE = {};
+async function pdfVigenciaOk(id, ini, fin){
+  const k = id + "|" + ini + "|" + fin; if(VIG_CACHE[k]) return VIG_CACHE[k];
+  const di = parseDateFlexible(ini), df = parseDateFlexible(fin);
+  if(!di || !df) return VIG_CACHE[k] = {estado: "sin", txt: "la póliza no tiene la vigencia cargada"};
+  try{
+    const got = await apiPost({action:"admin_doc_get", key:KEY, id}); if(!got.ok) throw 0;
+    await libsPdf(); const pdf = await window.pdfjsLib.getDocument({data: b64ToBytes(got.data)}).promise;
+    let txt = ""; for(let i = 1; i <= Math.min(pdf.numPages, 6); i++){ txt += " " + (await (await pdf.getPage(i)).getTextContent()).items.map(x => x.str).join(" "); }
+    txt = txt.replace(/\s+/g, " ");
+    if(txt.trim().length < 20) return VIG_CACHE[k] = {estado: "sin", txt: "el PDF es una imagen: no se puede leer, revisalo a mano"};
+    // Todas las fechas del texto, normalizadas a número AAAAMMDD
+    const fechas = new Set();
+    txt.replace(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4}|\d{2})(?!\d)/g, (m, d, mo, y) => { y = y.length === 2 ? "20" + y : y; fechas.add(Number(y) * 10000 + Number(mo) * 100 + Number(d)); return m; });
+    const n = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    const okI = fechas.has(n(di)), okF = fechas.has(n(df));
+    return VIG_CACHE[k] = okI && okF ? {estado: "ok", txt: "vigencia coincide"} : {estado: "mal", txt: `no encontré ${!okI && !okF ? "la vigencia" : !okI ? "la fecha de inicio" : "la fecha de fin"} (${esc(ini)} al ${esc(fin)}) en este PDF`};
+  }catch(e){ return VIG_CACHE[k] = {estado: "sin", txt: "no se pudo leer el PDF, revisalo a mano"}; }
+}
 // Envíos registrados por póliza (para el aviso verde)
 const ENVIOS = {};
 async function enviosDe(r, forzar){
@@ -4159,11 +4179,14 @@ async function abrirContacto(r){
   // Documentos de la póliza
   const pintarDocs = () => {
     const credDoc = docs.some(d => d.tipo === "Credencial");
-    $("ctDocs").innerHTML = (docs.length ? docs.map(d => `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" data-ctd="${esc(d.id)}" style="width:auto" checked> <span style="flex:1"><b>${esc(d.tipo === "Poliza" ? "Póliza" : d.tipo)}</b> <span class="muted" style="padding:0;font-size:.82rem">${esc(d.archivo || "")}</span></span><a href="#" data-ctv="${esc(d.id)}" style="font-size:.82rem">Ver</a></label>`).join("")
+    $("ctDocs").innerHTML = (docs.length ? docs.map(d => `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" data-ctd="${esc(d.id)}" style="width:auto" checked> <span style="flex:1"><b>${esc(d.tipo === "Poliza" ? "Póliza" : d.tipo)}</b> <span class="muted" style="padding:0;font-size:.82rem">${esc(d.archivo || "")}</span></span><a href="#" data-ctv="${esc(d.id)}" style="font-size:.82rem">Ver</a></label><div data-ctvig="${esc(d.id)}" style="margin:-2px 0 8px 26px;font-size:.78rem" class="muted">Revisando la vigencia…</div>`).join("")
       : `<p class="muted" style="margin:0 0 6px;padding:0;font-size:.86rem">Esta póliza no tiene documentos cargados en la pestaña Documentos. Podés adjuntar archivos acá abajo.</p>`) +
       (cred ? `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctCredImg" style="width:auto" checked> <span><b>🪪 Mostrar nuestra credencial en el mail</b> <span class="muted" style="padding:0;font-size:.82rem">(aparece arriba de todo, como imagen)</span></span></label>` : "") +
       (cred && !credDoc ? `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctCredGen" style="width:auto" checked> <span><b>Credencial de circulación</b> <span class="muted" style="padding:0;font-size:.82rem">(no está la original: va la nuestra en PDF)</span></span></label>` : "");
     $("ctDocs").querySelectorAll("[data-ctv]").forEach(a => a.onclick = e => { e.preventDefault(); verDoc(a.dataset.ctv, "ctMsg"); });
+    docs.forEach(d => pdfVigenciaOk(d.id, r.Inicio, r.Fin).then(v => { d._vig = v; const el = $("ctDocs").querySelector(`[data-ctvig="${d.id}"]`); if(!el) return;
+      el.className = ""; el.style.color = v.estado === "ok" ? "#15803d" : v.estado === "mal" ? "#c2410c" : "#8a6d00"; el.style.fontWeight = v.estado === "ok" ? "600" : "700";
+      el.innerHTML = (v.estado === "ok" ? "✔ " : "⚠ ") + (v.estado === "ok" ? `Vigencia coincide con la póliza (${esc(r.Inicio)} al ${esc(r.Fin)})` : v.txt.charAt(0).toUpperCase() + v.txt.slice(1)); }));
     $("ctDocs").querySelectorAll("input").forEach(x => x.onchange = waLink);
     waLink();
   };
@@ -4200,6 +4223,9 @@ async function abrirContacto(r){
     const ds = elegidos(), gen = $("ctCredGen") && $("ctCredGen").checked, conImg = $("ctCredImg") && $("ctCredImg").checked, mail = $("ctMail").value.trim();
     if(!ds.length && !gen && !extras.length && !conImg){ msg.innerHTML = `<div class="err">Tildá o adjuntá al menos un documento.</div>`; return; }
     if(!prueba && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ msg.innerHTML = `<div class="err">Escribí un mail válido del asegurado.</div>`; return; }
+    if(ds.length){ av("Revisando vigencias…"); for(const d of ds) d._vig = d._vig || await pdfVigenciaOk(d.id, r.Inicio, r.Fin); }
+    const malos = ds.filter(d => d._vig && d._vig.estado !== "ok");
+    if(malos.length && !confirm(`⚠ ATENCIÓN: revisá la vigencia antes de enviar.\n\n${malos.map(d => "• " + (d.tipo === "Poliza" ? "Póliza" : d.tipo) + ": " + d._vig.txt.replace(/&[^;]+;/g, "")).join("\n")}\n\nVigencia de la póliza: ${r.Inicio || "?"} al ${r.Fin || "?"}.\n\n¿Enviar igual?`)) return;
     const lista = (conImg ? ["Nuestra credencial en el cuerpo del mail"] : []).concat(ds.map(d => d.tipo === "Poliza" ? "Póliza" : d.tipo)).concat(gen ? ["Credencial (nuestra, en PDF)"] : []).concat(extras.map(f => f.name));
     if(!prueba && !confirm(`¿Enviarle a ${mail}?\n\n• ${lista.join("\n• ")}`)) return;
     msg.innerHTML = "";
