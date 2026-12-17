@@ -742,14 +742,17 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
   <div id="drawerScrim" class="drawerScrim hide"></div>
   <aside id="drawer" class="drawer hide"><div class="drawerHead"><div id="drawerTit"></div><button class="btn sm" id="drawerCerrar">Cerrar</button></div><div id="drawerBody"></div></aside>
   <div id="ctOverlay" class="modalOverlay hide" style="z-index:80">
-    <div class="modalCard" style="max-width:560px">
+    <div class="modalCard" style="max-width:600px">
       <div class="modalHead"><h3>Enviar al cliente</h3><button class="btn sm" id="ctCerrar">Cerrar</button></div>
       <div style="padding:4px 2px 2px">
-        <div id="ctInfo" style="margin:0 0 14px;line-height:1.5"></div>
+        <div id="ctInfo" style="margin:0 0 10px;line-height:1.5"></div>
+        <div id="ctEnvios"></div>
         <div style="border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:0 0 12px">
           <b style="display:block;margin-bottom:8px">1 · ¿Qué le enviamos?</b>
-          <label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctTPol" style="width:auto;margin-top:3px" checked> <span><b>Póliza</b> <span class="muted" style="padding:0;font-size:.84rem">(el PDF cargado en Documentos)</span></span></label>
-          <label id="ctTCredW" style="display:flex;gap:8px;align-items:flex-start;margin:0;cursor:pointer"><input type="checkbox" id="ctTCred" style="width:auto;margin-top:3px" checked> <span><b>Credencial de circulación</b> <span class="muted" style="padding:0;font-size:.84rem">(la original de la compañía si está cargada; si no, la nuestra en PDF)</span></span></label>
+          <div id="ctDocs"><div class="loading">Buscando los documentos de la póliza…</div></div>
+          <div style="margin-top:10px"><label class="btn sm" style="cursor:pointer">📎 Adjuntar otros archivos<input type="file" id="ctExtra" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" style="display:none"></label> <span class="muted" style="padding:0;font-size:.8rem">PDF, JPG o PNG (hasta 8 MB cada uno)</span></div>
+          <div id="ctExtraList" style="margin-top:6px"></div>
+          <div class="fw" style="margin:10px 0 0"><label>Mensaje para el cliente <small class="muted">(opcional, va en el mail)</small></label><textarea id="ctNota" rows="2" style="width:100%" placeholder="Ej: Te enviamos la renovación de tu póliza. Cualquier duda, escribinos."></textarea></div>
         </div>
         <div style="border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:0 0 12px">
           <b style="display:block;margin-bottom:8px">2 · ¿A quién?</b>
@@ -757,8 +760,18 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
           <div class="fw" style="margin-bottom:6px"><label>WhatsApp (con código de área)</label><input id="ctWa" type="text" inputmode="tel" placeholder="11 2345-6789"></div>
           <button class="btn sm" id="ctGuardar">Guardar contacto</button> <span class="muted" style="padding:0;font-size:.8rem">Queda guardado para la próxima vez.</span>
         </div>
+        <div style="border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:0 0 12px">
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0"><input type="checkbox" id="ctRecOn" style="width:auto"> <b>3 · 🔔 Agregar recordatorio de vencimiento</b> <small class="muted">(opcional)</small></label>
+          <div id="ctRecBox" class="hide" style="margin-top:8px">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="fw" style="margin:0"><label>Fecha</label><input type="date" id="ctRecF" style="width:auto"></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;padding-bottom:4px" id="ctRecQ"></div></div>
+            <div class="fw" style="margin:8px 0 6px"><label>¿Qué te recordamos?</label><textarea id="ctRecN" rows="2" style="width:100%"></textarea></div>
+            <p class="muted" style="margin:0 0 6px;padding:0;font-size:.8rem">Ese día te llega un mail a consultas@. Se guarda al enviar, o con el botón:</p>
+            <button type="button" class="btn sm" id="ctRecSolo">🔔 Guardar solo el recordatorio</button>
+          </div>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="ctEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar por mail</button><a class="btn" id="ctWaBtn" target="_blank" rel="noopener">💬 Avisarle por WhatsApp</a><button class="btn" id="ctPrueba">Mandarme una prueba</button></div>
-        <p class="muted" style="margin:8px 0 0;padding:0;font-size:.8rem">El mail sale con copia a consultas@. La prueba llega solo a consultas@.</p>
+        <p class="muted" style="margin:8px 0 0;padding:0;font-size:.8rem">El mail sale con copia a consultas@ y queda registrado como enviado. La prueba llega solo a consultas@ y no se registra.</p>
         <div id="ctMsg" style="margin-top:10px"></div>
       </div>
     </div>
@@ -1348,6 +1361,7 @@ function abrirPoliza(c){
       <div class="muted" style="padding:2px 0 0">${riesgoDe(r).resumen}</div>
       ${tieneMail || tieneTel ? `<div class="muted" style="padding:2px 0 0;font-size:.84rem">${[tieneTel ? "Tel. " + tieneTel : "", tieneMail].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
       <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px">${prem ? `<div class="pcPrem" style="margin:0">${money(prem)}</div>` : ""}<div style="flex:1 1 220px">${tdVigBar(c)}</div></div>
+      <div id="polEnv" style="margin-top:10px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:.88rem"><b>👥 Grupo</b><select id="polGr" style="width:auto;max-width:260px"><option value="">Sin grupo</option>${((datosModulo.grupos || {}).lista || []).map(g => `<option${g.Grupo === grupoDe(r) ? " selected" : ""}>${esc(g.Grupo)}</option>`).join("")}<option value="__nuevo">+ Crear grupo nuevo…</option></select><span id="polGrMsg" class="muted" style="padding:0"></span></div></div>`;
   // Pestañas
@@ -1378,6 +1392,7 @@ function abrirPoliza(c){
     secs.map(x => `<div data-ppanel="${x.k}" class="polPanel">${x.html}</div>`).join("");
   pintarTabs();
   docsPoliza(c);
+  enviosDe(r).then(l => { if($("polEnv")) $("polEnv").innerHTML = enviosHtml(l, 5).replace("margin:0 0 12px", "margin:0"); });
   recBox($("polRec"), {seccion: "Póliza", ref: grClave(r), abierto: true, ejemplo: "Ej: Pedir a la compañía el endoso de cambio de vehículo",
     detalle: [["Póliza", r.Compania + " N° " + r.Poliza], ["Asegurado", nombreDe(r)], ["Riesgo", riesgoDe(r).resumen.replace(/<[^>]+>/g, "")], ["Vigencia", (r.Inicio || "") + " al " + (r.Fin || "")], ["Mail", r.Email || ""], ["Teléfono", r.Telefono || ""]]});
   $("drawerBody").querySelectorAll("[data-rv]").forEach(tr => tr.onclick = () => { const x = datosModulo.rows[Number(tr.dataset.rv)]; if(x) abrirPoliza(Object.assign({r: x, i: Number(tr.dataset.rv)}, tdClasif(x))); });
@@ -4094,26 +4109,72 @@ const waNum = t => { let d = String(t || "").replace(/\D/g, "").replace(/^0+/, "
 const CT_ROWS = [];
 const credAplica = r => !!String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") || /autom|moto|embarc|lancha|n[áa]ut|casco|yate|velero|veh[ií]c/i.test(String(r.Ramo || ""));
 function ctBoton(r, chico){ CT_ROWS.push(r); return `<button class="btn ${chico ? "sm " : ""}" data-ct="${CT_ROWS.length - 1}" title="Mandarle al cliente la póliza${credAplica(r) ? " y/o la credencial" : ""} por mail o WhatsApp" style="background:#16a34a;border-color:#16a34a;color:#fff">📤 Enviar al cliente</button>`; }
+// Envíos registrados por póliza (para el aviso verde)
+const ENVIOS = {};
+async function enviosDe(r, forzar){
+  const k = grClave(r);
+  if(!ENVIOS[k] || forzar){ try{ const x = await apiPost({action:"admin_poliza_envios", key:KEY, clave:k}); ENVIOS[k] = x.ok ? (x.envios || []) : []; }catch(e){ ENVIOS[k] = []; } }
+  return ENVIOS[k];
+}
+function enviosHtml(lista, max){
+  if(!lista || !lista.length) return "";
+  const u = lista[0];
+  return `<div style="margin:0 0 12px;padding:10px 14px;border-radius:10px;background:#e8f7ee;border-left:4px solid #16a34a;font-size:.88rem;line-height:1.5"><b style="color:#15803d">✔ Documentación enviada el ${esc(u.fecha)}</b> a ${esc(u.email)}<br><span class="muted" style="padding:0;font-size:.8rem">${esc(u.archivos.split(" | ").join(", "))}</span>${lista.length > 1 ? `<details style="margin-top:4px"><summary style="cursor:pointer;font-size:.8rem">Envíos anteriores (${lista.length - 1})</summary>${lista.slice(1, max || 20).map(x => `<div style="font-size:.8rem;margin-top:3px">${esc(x.fecha)} · ${esc(x.email)} · <span class="muted" style="padding:0">${esc(x.archivos.split(" | ").join(", "))}</span></div>`).join("")}</details>` : ""}</div>`;
+}
 async function abrirContacto(r){
   const ov = $("ctOverlay"), msg = $("ctMsg"), pat = String(r.Patente || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const aseg = r.Asegurado || r.Tomador || r.Cliente || "", cred = credAplica(r);
+  const aseg = r.Asegurado || r.Tomador || r.Cliente || "", cred = credAplica(r) && !!pat, pol = String(r.Poliza || "").trim(), key = polDocKey(r);
+  let docs = [], extras = [];
   $("ctInfo").innerHTML = `<b>${esc(aseg || "-")}</b><br><span class="muted">${[r.Compania, r.Poliza ? "Póliza " + r.Poliza : "", r.Ramo, pat ? "Patente " + pat : "", [r.Marca, r.Modelo].filter(Boolean).join(" ")].filter(Boolean).map(esc).join(" · ")}</span>`;
-  $("ctTCredW").classList.toggle("hide", !cred); $("ctTCred").checked = cred; $("ctTPol").checked = true;
-  msg.innerHTML = `<span class="muted">Buscando el contacto guardado…</span>`;
+  $("ctEnvios").innerHTML = ""; msg.innerHTML = ""; $("ctNota").value = ""; $("ctExtraList").innerHTML = "";
   $("ctMail").value = String(r.Email || "").split(/[;,\s]+/)[0] || ""; $("ctWa").value = r.Celular || r.Telefono || "";
+  // Recordatorio de vencimiento
+  const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const fin = parseDateFlexible(r.Fin);
+  $("ctRecOn").checked = false; $("ctRecBox").classList.add("hide");
+  $("ctRecF").value = fin ? iso(fin) : ""; $("ctRecF").min = iso(new Date());
+  $("ctRecN").value = `Vence la póliza ${pol} de ${r.Compania || ""} (${aseg})${r.Fin ? " el " + r.Fin : ""}: revisar la renovación.`;
+  $("ctRecQ").innerHTML = fin ? [[0, "Al vencimiento"], [7, "7 días antes"], [15, "15 días antes"], [30, "30 días antes"]].map(([d, t]) => `<button type="button" class="btn sm" data-crq="${d}">${t}</button>`).join("") : "";
+  $("ctRecQ").querySelectorAll("[data-crq]").forEach(b => b.onclick = () => { const d = new Date(fin.getTime() - Number(b.dataset.crq) * 864e5); $("ctRecF").value = iso(d < new Date() ? new Date() : d); });
+  $("ctRecOn").onchange = () => $("ctRecBox").classList.toggle("hide", !$("ctRecOn").checked);
+  const guardarRec = async () => {
+    const f = $("ctRecF").value, n = $("ctRecN").value.trim();
+    if(!f || !n) throw {msg: "Completá la fecha y el texto del recordatorio."};
+    const x = await apiPost({action:"admin_sin_rec_guardar", key:KEY, seccion:"Póliza", tramite:grClave(r), fecha:f, nota:n,
+      detalle:[["Póliza", (r.Compania || "") + " N° " + pol], ["Asegurado", aseg], ["Vigencia", (r.Inicio || "") + " al " + (r.Fin || "")], ["Mail", $("ctMail").value.trim()], ["Teléfono", $("ctWa").value.trim()]]});
+    if(!x.ok) throw {msg: x.error || "No se pudo guardar el recordatorio."};
+    return f.split("-").reverse().join("/");
+  };
   ov.classList.remove("hide");
-  const tipos = () => [$("ctTPol").checked ? "Poliza" : "", cred && $("ctTCred").checked ? "Credencial" : ""].filter(Boolean);
-  const queTxt = () => { const t = tipos(); return t.length === 2 ? "tu póliza y la credencial de circulación" : t[0] === "Credencial" ? "la credencial de circulación vigente" : "tu póliza"; };
+  // Documentos de la póliza
+  const pintarDocs = () => {
+    const credDoc = docs.some(d => d.tipo === "Credencial");
+    $("ctDocs").innerHTML = (docs.length ? docs.map(d => `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" data-ctd="${esc(d.id)}" style="width:auto" checked> <span style="flex:1"><b>${esc(d.tipo === "Poliza" ? "Póliza" : d.tipo)}</b> <span class="muted" style="padding:0;font-size:.82rem">${esc(d.archivo || "")}</span></span><a href="#" data-ctv="${esc(d.id)}" style="font-size:.82rem">Ver</a></label>`).join("")
+      : `<p class="muted" style="margin:0 0 6px;padding:0;font-size:.86rem">Esta póliza no tiene documentos cargados en la pestaña Documentos. Podés adjuntar archivos acá abajo.</p>`) +
+      (cred && !credDoc ? `<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="ctCredGen" style="width:auto" checked> <span><b>Credencial de circulación</b> <span class="muted" style="padding:0;font-size:.82rem">(no está la original: va la nuestra en PDF)</span></span></label>` : "");
+    $("ctDocs").querySelectorAll("[data-ctv]").forEach(a => a.onclick = e => { e.preventDefault(); verDoc(a.dataset.ctv, "ctMsg"); });
+    $("ctDocs").querySelectorAll("input").forEach(x => x.onchange = waLink);
+    waLink();
+  };
+  const elegidos = () => [...$("ctDocs").querySelectorAll("[data-ctd]:checked")].map(x => docs.find(d => d.id === x.dataset.ctd)).filter(Boolean);
+  const queTxt = () => { const n = elegidos().map(d => d.tipo === "Poliza" ? "la póliza" : d.tipo === "Credencial" ? "la credencial" : "documentación").concat($("ctCredGen") && $("ctCredGen").checked ? ["la credencial"] : []).concat(extras.length ? ["documentación"] : []);
+    const u = [...new Set(n)]; return u.length ? u.join(" y ").replace(/ y (?=.* y )/g, ", ") : "la documentación"; };
   const waLink = () => { const n = waNum($("ctWa").value), nom = (String(aseg).split(",").pop().trim().split(/\s+/)[0] || "");
     const nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
-    const txt = tipos().length ? `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos por mail ${queTxt()}${pat ? " del vehículo " + pat : r.Poliza ? " (póliza " + r.Poliza + " de " + (r.Compania || "") + ")" : ""}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/${tipos().includes("Credencial") ? "cred" : "mispol"}/`
-      : `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros por tu póliza ${r.Poliza || ""} de ${r.Compania || ""}.`;
+    const txt = `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos por mail ${queTxt()} de tu seguro${pat ? " del vehículo " + pat : pol ? " (póliza " + pol + " de " + (r.Compania || "") + ")" : ""}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/mispol/`;
     const a = $("ctWaBtn"); a.href = n ? `https://wa.me/${n}?text=${encodeURIComponent(txt)}` : "#"; a.style.opacity = n ? "1" : ".45"; };
-  $("ctWa").oninput = waLink; $("ctTPol").onchange = waLink; $("ctTCred").onchange = waLink;
+  $("ctWa").oninput = waLink;
   $("ctWaBtn").onclick = e => { if(!waNum($("ctWa").value)){ e.preventDefault(); msg.innerHTML = `<div class="err">Escribí primero el WhatsApp.</div>`; } };
-  try{ const c = (await cargarContactos())[ctClave(r)]; if(c){ if(c.Email) $("ctMail").value = c.Email; if(c.WhatsApp) $("ctWa").value = c.WhatsApp; } msg.innerHTML = ""; }
-  catch(e){ msg.innerHTML = `<span class="muted">No se pudo leer el contacto guardado; podés cargarlo igual.</span>`; }
-  waLink();
+  const pintarExtras = () => { $("ctExtraList").innerHTML = extras.map((f, k) => `<span class="chip" style="cursor:default;display:inline-flex;gap:6px;align-items:center;margin:0 6px 6px 0">📎 ${esc(f.name)} <button type="button" data-cxq="${k}" style="border:0;background:none;cursor:pointer;font-weight:800" title="Quitar">✕</button></span>`).join("");
+    $("ctExtraList").querySelectorAll("[data-cxq]").forEach(b => b.onclick = () => { extras.splice(Number(b.dataset.cxq), 1); pintarExtras(); waLink(); }); };
+  $("ctExtra").onchange = () => { const fs = [...$("ctExtra").files]; const grandes = fs.filter(f => f.size > MAX_DOC_MB * 1024 * 1024);
+    extras = extras.concat(fs.filter(f => f.size <= MAX_DOC_MB * 1024 * 1024)); $("ctExtra").value = ""; pintarExtras(); waLink();
+    msg.innerHTML = grandes.length ? `<div class="err">No se agregó ${grandes.map(f => esc(f.name)).join(", ")}: pesa más de ${MAX_DOC_MB} MB.</div>` : ""; };
+  enviosDe(r).then(l => { if(!ov.classList.contains("hide")) $("ctEnvios").innerHTML = enviosHtml(l); });
+  try{ const c = (await cargarContactos())[ctClave(r)]; if(c){ if(c.Email) $("ctMail").value = c.Email; if(c.WhatsApp) $("ctWa").value = c.WhatsApp; } }catch(e){}
+  try{ const x = await apiPost({action:"admin_doc_list", key:KEY, patente:key}); docs = (x.ok ? x.docs || [] : []).filter(d => String(d.poliza || "").trim() === pol); }catch(e){ docs = []; }
+  docs.sort((a, b) => (a.tipo === "Poliza" ? 0 : 1) - (b.tipo === "Poliza" ? 0 : 1));
+  pintarDocs();
   const guardar = async () => {
     const res = await apiPost({action:"admin_contacto_guardar", key:KEY, patente:pat, poliza:r.Poliza || "", compania:r.Compania || "", asegurado:aseg, email:$("ctMail").value.trim(), whatsapp:$("ctWa").value.trim()});
     if(!res.ok) throw {msg: res.error};
@@ -4123,25 +4184,30 @@ async function abrirContacto(r){
   };
   const conBoton = (b, fn) => async () => { const t = b.textContent; b.disabled = true; try{ await fn(x => b.textContent = x); }catch(e){ msg.innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo conectar. Probá de nuevo.")}</div>`; } b.disabled = false; b.textContent = t; };
   $("ctGuardar").onclick = conBoton($("ctGuardar"), async av => { av("Guardando…"); await guardar(); msg.innerHTML = `<div class="ok">Contacto guardado.</div>`; });
+  $("ctRecSolo").onclick = conBoton($("ctRecSolo"), async av => { av("Guardando…"); const f = await guardarRec(); $("ctRecOn").checked = false; $("ctRecBox").classList.add("hide"); msg.innerHTML = `<div class="ok">🔔 Recordatorio guardado: el ${esc(f)} te llega un mail a consultas@. Lo ves en la pestaña Recordatorios de la póliza.</div>`; });
   const enviar = prueba => async av => {
-    const t = tipos(), mail = $("ctMail").value.trim();
-    if(!t.length){ msg.innerHTML = `<div class="err">Tildá qué le querés enviar.</div>`; return; }
+    const ds = elegidos(), gen = $("ctCredGen") && $("ctCredGen").checked, mail = $("ctMail").value.trim();
+    if(!ds.length && !gen && !extras.length){ msg.innerHTML = `<div class="err">Tildá o adjuntá al menos un documento.</div>`; return; }
     if(!prueba && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ msg.innerHTML = `<div class="err">Escribí un mail válido del asegurado.</div>`; return; }
-    if(!prueba && !confirm(`¿Enviarle ${queTxt()} a ${mail}?`)) return;
+    const lista = ds.map(d => d.tipo === "Poliza" ? "Póliza" : d.tipo).concat(gen ? ["Credencial (nuestra)"] : []).concat(extras.map(f => f.name));
+    if(!prueba && !confirm(`¿Enviarle a ${mail}?\n\n• ${lista.join("\n• ")}`)) return;
     msg.innerHTML = "";
     if(!prueba){ av("Guardando contacto…"); await guardar(); }
-    // Solo credencial de un vehículo con patente: el mail de credencial de siempre.
-    if(t.length === 1 && t[0] === "Credencial" && pat){ const res = await enviarCredencialMail(pat, mail, prueba, av); msg.innerHTML = `<div class="ok">${credEnviadaTxt(res)}</div>`; return; }
     let credPdf = "";
-    if(t.includes("Credencial") && pat){
-      av("Preparando la credencial…");
-      const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
-      if(dat.ok && !dat.tieneOriginal) credPdf = await credPdfB64(dat.d);
-    }
+    if(gen){ av("Armando la credencial…"); const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
+      if(!dat.ok) throw {msg: dat.error || "No se pudo armar la credencial."}; credPdf = await credPdfB64(dat.d); }
+    av("Preparando archivos…");
+    const ex = []; for(const f of extras) ex.push({name: f.name, type: f.type || "application/octet-stream", data: await fileToBase64(f)});
     av("Enviando…");
-    const x = await apiPost({action:"admin_docs_enviar", key:KEY, patente: polDocKey(r), poliza: String(r.Poliza || "").trim(), email: prueba ? "consultas@gosalbez.com.ar" : mail, asegurado: aseg, compania: r.Compania || "", tipos: t, credPdf});
+    const x = await apiPost({action:"admin_poliza_enviar", key:KEY, prueba, email: mail, asegurado: aseg, compania: r.Compania || "", poliza: pol, patente: pat || key, clave: grClave(r), docIds: ds.map(d => d.id), credPdf, extras: ex, nota: $("ctNota").value.trim()});
     if(!x.ok) throw {msg: x.error};
-    msg.innerHTML = `<div class="ok">${prueba ? "Prueba enviada a consultas@gosalbez.com.ar" : "Enviado a " + esc(mail)}: ${esc((x.enviados || []).join(" y "))}.${x.faltan && x.faltan.length ? `<br><b>No se mandó:</b> ${esc(x.faltan.join(" y "))} (no hay PDF cargado; subilo en la pestaña Documentos).` : ""}</div>`;
+    let recTxt = "";
+    if(!prueba && $("ctRecOn").checked){ try{ const f = await guardarRec(); recTxt = `<br>🔔 Recordatorio guardado para el ${esc(f)}.`; $("ctRecOn").checked = false; $("ctRecBox").classList.add("hide"); }catch(e){ recTxt = `<br><span style="color:var(--danger)">El recordatorio no se pudo guardar: ${esc(e.msg || "")}</span>`; } }
+    if(prueba){ msg.innerHTML = `<div class="ok">Prueba enviada a consultas@gosalbez.com.ar con: ${esc(x.archivos.join(", "))}.</div>`; return; }
+    const k = grClave(r); ENVIOS[k] = [{fecha: x.fecha, email: x.email, archivos: x.archivos.join(" | ")}].concat(ENVIOS[k] || []);
+    $("ctEnvios").innerHTML = enviosHtml(ENVIOS[k]); msg.innerHTML = `<div class="ok" style="background:#e8f7ee;border-color:#16a34a;color:#15803d"><b>✔ Documentación enviada</b> a ${esc(x.email)}: ${esc(x.archivos.join(", "))}. Quedó registrada en la póliza.${recTxt}</div>`;
+    if($("polEnv")) $("polEnv").innerHTML = enviosHtml(ENVIOS[k], 5);
+    extras = []; pintarExtras();
   };
   $("ctEnviar").onclick = conBoton($("ctEnviar"), enviar(false));
   $("ctPrueba").onclick = conBoton($("ctPrueba"), enviar(true));
