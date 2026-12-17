@@ -4206,9 +4206,13 @@ async function abrirContacto(r){
     if(!prueba){ av("Guardando contacto…"); await guardar(); }
     let credPdf = "", credImg = "";
     if(gen || conImg){ av("Armando la credencial…"); const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
-      if(!dat.ok) throw {msg: dat.error || "No se pudo armar la credencial."};
-      if(gen) credPdf = await credPdfB64(dat.d);
-      if(conImg) credImg = await credImgB64(dat.d); }
+      // La credencial lleva SIEMPRE la póliza y la vigencia de esta póliza (la misma que el frente de póliza que se envía).
+      const base = dat.ok && dat.d ? dat.d : {}, d = Object.assign({}, base);
+      [["Patente", pat], ["Compania", r.Compania], ["Poliza", pol], ["Inicio", r.Inicio], ["Fin", r.Fin]].forEach(([k, v]) => { if(v) d[k] = v; });
+      [["Asegurado", aseg], ["Marca", r.Marca], ["Modelo", r.Modelo], ["Anio", r.Anio], ["Motor", r.Motor], ["Chasis", r.Chasis], ["Cobertura", r.Cobertura], ["Ramo", r.Ramo], ["Suma", r.Suma]].forEach(([k, v]) => { if(!d[k] && v) d[k] = v; });
+      if(!d.Inicio || !d.Fin) throw {msg: "La póliza no tiene la vigencia cargada: no se puede armar la credencial."};
+      if(gen) credPdf = await credPdfB64(d);
+      if(conImg) credImg = await credImgB64(d); }
     av("Preparando archivos…");
     const ex = []; for(const f of extras) ex.push({name: f.name, type: f.type || "application/octet-stream", data: await fileToBase64(f)});
     av("Enviando…");
