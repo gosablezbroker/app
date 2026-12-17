@@ -3537,7 +3537,7 @@ function openFicha(row){
           await libsPdf();
           const pdf = await window.pdfjsLib.getDocument({data: b64ToBytes(g.data)}).promise;
           let lines = []; for(let i = 1; i <= Math.min(pdf.numPages, 8); i++){ const tc = await (await pdf.getPage(i)).getTextContent(); lines = lines.concat(ppLineasPagina(tc.items), [""]); }
-          const x = ppDenuncia(lines), te = x.tercero || {};
+          const x = (await ppMercantilPdf(pdf).catch(() => null)) || ppDenuncia(lines), te = x.tercero || {};
           if(!Object.keys(te).length && !x.conductor) throw new Error("No encontré datos del tercero ni del conductor en el PDF. Podés cargarlos a mano.");
           const res = [x.conductor ? "Conductor: " + x.conductor : "", te.nombre ? "Tercero: " + te.nombre + (te.doc ? " (DNI " + te.doc + ")" : "") : "", te.contacto ? "Contacto: " + te.contacto : "", te.compania ? "Compañía: " + te.compania + (te.poliza ? " · Póliza " + te.poliza : "") : "", te.patente ? "Vehículo: " + [te.marca, te.modelo].filter(Boolean).join(" ") + " " + te.patente : "", te.danos ? "Daños: " + te.danos : ""].filter(Boolean).join("\n");
           if(!confirm("Encontré estos datos en el PDF:\n\n" + res + "\n\n¿Los guardo en el siniestro?")){ b.disabled = false; b.textContent = "📄 Leer conductor y tercero del PDF"; return; }
@@ -5428,6 +5428,53 @@ function ppConductor(lines){
   const n = (sec.match(/Nombre\s*:\s*(.+?)(?:\s{3,}|\n|$)/i) || [])[1] || "", a = (sec.match(/Apellido\s*:\s*(.+?)(?:\s{3,}|\n|$)/i) || [])[1] || "", d = (sec.match(/Documento\s*:\s*(\d{6,9})/i) || [])[1];
   return [n.trim(), a.trim()].filter(Boolean).join(" ") + (d ? " - DNI " + d : "");
 }
+// ---- Mercantil Andina: "Predenuncia de Siniestro (automotores)". Las etiquetas vienen en la imagen de fondo
+// y en el texto solo están los valores, así que se leen por su posición en la hoja (en puntos, desde arriba).
+async function ppMercantilPdf(pdf){
+  const pags = [];
+  for(let i = 1; i <= Math.min(pdf.numPages, 3); i++){
+    const pg = await pdf.getPage(i), H = pg.getViewport({scale:1}).height, tc = await pg.getTextContent();
+    pags.push(tc.items.filter(x => x.str && x.str.trim()).map(x => ({x: x.transform[4], b: H - x.transform[5], s: x.str})));
+  }
+  if(!pags.length) return null;
+  let meta = ""; try{ const m = await pdf.getMetadata(); meta = String((m.info || {}).Subject || "") + " " + String((m.info || {}).Title || ""); }catch(e){}
+  const pol = pags[0].find(it => /^\s*\d{1,2}\/\d{4,8}\/\d\s*$/.test(it.s) && it.b < 140), tra = pags[0].find(it => /^\s*\d-\d{4}-\d{3}-\d{4}\s*$/.test(it.s) && it.b < 140);
+  if(!(pol && tra) && !/mercantil/i.test(meta)) return null;
+  // Calibra: el N° de póliza está a 83 pt del borde superior (renglón de referencia del formulario)
+  const off = pol ? 83 - pol.b : 0, T = 5;
+  const val = (p, y, x0, x1) => { const its = (pags[p - 1] || []).filter(it => Math.abs(it.b + off - y) <= T && it.x >= x0 && it.x < x1).sort((a, b) => a.x - b.x);
+    return its.map(it => it.s.trim()).join(" ").replace(/\s+/g, " ").trim(); };
+  const vals = (p, y0, y1, x0, x1) => { const its = (pags[p - 1] || []).filter(it => it.b + off >= y0 && it.b + off <= y1 && it.x >= x0 && it.x < x1).sort((a, b) => (a.b - b.b) || (a.x - b.x));
+    return its.map(it => it.s.trim()).join(" ").replace(/\s+/g, " ").trim(); };
+  const dig = v => /\d{6,}/.test(v) ? v : "";
+  const poliza = pol ? (pol.s.trim().split("/")[1] || "").replace(/^0+/, "") : "";
+  const fecha = val(1, 146, 40, 200), hora = val(1, 146, 200, 320);
+  const calle = val(1, 209, 40, 300), loc = val(1, 200, 40, 300), prov = val(1, 200, 300, 480);
+  // 3- Conductor del vehículo asegurado / 4- Datos del asegurado
+  const cond = val(1, 299, 60, 470), condTel = val(1, 335, 360, 500), relacion = val(1, 371, 380, 600), esAseg = val(1, 371, 60, 300);
+  const aseg = val(1, 416, 60, 470), asegDoc = val(1, 425, 150, 300), asegTel = val(1, 443, 360, 500);
+  // 5- Vehículo asegurado
+  const marca = val(1, 497, 40, 170), modelo = val(1, 497, 170, 380), anio = val(1, 497, 480, 600), patente = val(1, 506, 40, 200).replace(/\s/g, "");
+  const dano = val(1, 533, 470, 600), danoDet = val(1, 543, 100, 600);
+  // 6- Detalle del otro vehículo (el tercero)
+  const tNom = val(1, 596, 60, 420), tDoc = val(1, 612, 100, 300), tDom = [val(1, 620, 40, 280), val(1, 620, 280, 470)].filter(Boolean).join(", ");
+  const tTel = val(1, 628, 360, 500), tMarca = val(1, 632, 40, 170), tModelo = val(1, 632, 170, 380), tTipo = val(1, 632, 380, 480), tAnio = val(1, 632, 480, 600);
+  const tPat = val(1, 641, 40, 200).replace(/\s/g, ""), tDan = vals(1, 655, 690, 100, 420), tPolCia = val(1, 705, 60, 420);
+  const tCond = val(1, 730, 60, 300), tCondDoc = val(1, 739, 60, 300);
+  // 9- Descripción (página 2, a la derecha del croquis)
+  const desc = vals(2, 455, 560, 200, 600);
+  const tercero = {};
+  if(tNom) tercero.nombre = tNom; if(tDoc) tercero.doc = tDoc; if(tTel || tDom) tercero.contacto = [tTel, tDom].filter(Boolean).join(" · ");
+  if(tPolCia){ if(/\d{4,}/.test(tPolCia) && !/[a-z]{4,}/i.test(tPolCia)) tercero.poliza = tPolCia; else tercero.compania = tPolCia.replace(/\b\w/g, c => c.toUpperCase()); }
+  if(tPat) tercero.patente = tPat; if(tMarca) tercero.marca = tMarca; if(tModelo || tTipo) tercero.modelo = [tModelo, tTipo ? "(" + tTipo.toLowerCase() + ")" : "", tAnio].filter(Boolean).join(" ");
+  if(tCond) tercero.conductor = tCond; if(tDan) tercero.danos = tDan;
+  const propio = /^s[ií]/i.test(esAseg) || /mismo/i.test(relacion) || (cond && aseg && cond.replace(/[^A-Z]/gi, "").toUpperCase() === aseg.replace(/[^A-Z]/gi, "").toUpperCase());
+  const titulo = v => v.toLowerCase().replace(/(^|[\s,])([a-záéíóúñ])/g, (m, a, b) => a + b.toUpperCase());
+  return {compania: "Mercantil Andina", siniestro: tra ? tra.s.trim() : "", poliza, patente, asegurado: aseg || cond,
+    celular: dig(asegTel).length >= dig(condTel).length ? dig(asegTel) || dig(condTel) : dig(condTel),
+    fecha: fecha + (hora ? " " + hora : ""), lugar: [calle, titulo(loc), titulo(prov)].filter(Boolean).join(", "), descripcion: desc, tipo: "auto",
+    vehiculo: [marca, modelo, anio].filter(Boolean).join(" "), conductor: propio ? "" : cond, tercero, _danos: [dano, danoDet].filter(Boolean).join(" · "), _doc: asegDoc};
+}
 function ppDenuncia(lines){
   // Los datos del tercero (su compañía, su patente, su póliza) no se usan: se sacan esas secciones antes de leer.
   const TER_INI = /^\s*(Conductores de veh[íi]culos de terceros|Detalle del otro|Datos del tercero|Veh[íi]culo del tercero|Datos de terceros|Terceros?\s*(involucrados)?\s*:?\s*$)/i;
@@ -5495,7 +5542,8 @@ async function denPdfAbrir(){
       const pdf = await window.pdfjsLib.getDocument({data: bytes.slice()}).promise;
       let lines = [];
       for(let i = 1; i <= Math.min(pdf.numPages, 8); i++){ const tc = await (await pdf.getPage(i)).getTextContent(); lines = lines.concat(ppLineasPagina(tc.items), [""]); }
-      d = Object.assign(d, ppDenuncia(lines));
+      const merc = await ppMercantilPdf(pdf).catch(() => null);
+      d = Object.assign(d, merc || ppDenuncia(lines));
       $("denLeyendo").innerHTML = lines.join("").trim() ? `<span class="ok" style="display:inline-block;padding:4px 8px">Leí el PDF: revisá los datos.</span>` : `<span class="err" style="display:inline-block;padding:4px 8px">No pude leer texto (parece escaneado): completá los datos a mano.</span>`;
     }catch(e){ $("denLeyendo").innerHTML = `<span class="err" style="display:inline-block;padding:4px 8px">No pude leer el PDF: completá los datos a mano.</span>`; if(!bytes) bytes = new Uint8Array(await file.arrayBuffer()); }
     // Si la patente o la póliza están en la cartera, completa asegurado, mail y celular que falten.
