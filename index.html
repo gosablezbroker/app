@@ -1279,7 +1279,7 @@ async function abrirAltaPublica(token){
 function minInsp(){const d=new Date(Date.now()+48*3600*1000);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function minInspTxt(){const p=minInsp().split("-");return p[2]+"/"+p[1]+"/"+p[0]}
 const escH=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const EST_COL={"Recibido":"#0b6bff","Inspección pendiente":"#c77700","Inspección solicitada a la compañía":"#c77700","Inspeccionado":"#0b6bff","Reparación pendiente":"#c77700","Documentación pendiente (Reclamo al tercero)":"#c77700","Destrucción total (en trámite)":"#c0392b","Derivado a liquidador":"#c77700","Finalizado":"#1a9b5b","En gestión":"#c77700","Cerrado":"#1a9b5b","Iniciado":"#0b6bff","Aceptado":"#0b6bff","Pagos":"#c77700","Sin iniciar":"#667"};
+const EST_COL={"Recibido":"#0b6bff","Inspección pendiente":"#c77700","Inspección solicitada a la compañía":"#c77700","Inspeccionado":"#0b6bff","Reparación pendiente":"#c77700","Documentación pendiente (Reclamo al tercero)":"#c77700","Destrucción total (en trámite)":"#c0392b","Derivado a liquidador":"#c77700","Visita del liquidador coordinada":"#0b6bff","Finalizado":"#1a9b5b","En gestión":"#c77700","Cerrado":"#1a9b5b","Iniciado":"#0b6bff","Aceptado":"#0b6bff","Pagos":"#c77700","Sin iniciar":"#667"};
 const badge=e=>`<span style="font-size:.8rem;font-weight:700;color:#fff;background:${EST_COL[e]||"#667"};border-radius:99px;padding:3px 10px;white-space:nowrap">${escH(e)}</span>`;
 let MIS=[];
 async function misFetch(action,extra){
@@ -1318,9 +1318,10 @@ async function detalleSiniestro(i,recargar,solo){
   docs.filter(d=>!usados.has(d.id)).forEach(d=>bts+=btnDoc(d.tipo,d));
   const card=(t,body)=>`<div style="background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-top:12px"><h3 style="margin:0 0 8px">${t}</h3>${body}</div>`;
   let insp="";
-  if(!esAuto && it.estado==="Inspección pendiente"){
-    insp=card("Visita del liquidador",`<p style="margin:0;font-size:.92rem;line-height:1.5">La compañía va a designar un <b>estudio liquidador</b> (o un técnico) para evaluar los daños. Se van a contactar con vos para coordinar la visita. Te avisamos por mail con sus datos apenas los tengamos.</p>`);
-  }else if(esAuto && it.estado==="Inspección pendiente"){
+  if(!esAuto){
+    const lq=it.liquidador;
+    if(lq) insp=card("Liquidador",`${lq.visita?`<p style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#e8f7ee;font-size:.95rem">📅 <b>Visita coordinada:</b> ${escH(lq.visita)}</p>`:""}<p style="margin:0;font-size:.92rem;line-height:1.6">${lq.nombre?`<b>${escH(lq.nombre)}</b><br>`:""}${lq.telefono?`Teléfono: <a href="tel:${escH(String(lq.telefono).replace(/[^\d+]/g,""))}">${escH(lq.telefono)}</a><br>`:""}${lq.mail?`Mail: <a href="mailto:${escH(lq.mail)}">${escH(lq.mail)}</a>`:""}</p>`);
+  }else if(it.estado==="Inspección pendiente"){
     insp=card("Inspección del vehículo",`<p style="color:var(--mut);font-size:.9rem;margin:0 0 10px">${it.inspeccion?`Elegiste el <b>${escH(it.inspeccion.fecha)}</b> en ${escH(it.inspeccion.lugar)}, ${escH(it.inspeccion.localidad)}. Si querés cambiarlo, enviá otra fecha.`:"Tu vehículo tiene la inspección pendiente. Indicanos cuándo y dónde podés hacerla."}</p>
       <div class="fw"><label>Fecha *</label><input id="inFecha" type="date" min="${minInsp()}"><small style="color:var(--mut)">La inspección se pide con <b>48 horas de anticipación</b>: podés elegir desde el ${minInspTxt()}.</small></div>
       <div class="fw"><label>Lugar (dirección) *</label><input id="inLugar" type="text" placeholder="Calle y altura"></div>
