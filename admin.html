@@ -4192,7 +4192,7 @@ async function waConCredencial(r, url, texto, msgEl, conFoto, num){
   let copiada = false; try{ await copia; copiada = true; }catch(e){}
   if(w) w.location = url; else window.open(url, "_blank");
   if(!msgEl) return;
-  if(copiada) msgEl.innerHTML = `<div class="ok"><b>✔ Foto de la credencial copiada.</b> En el chat de WhatsApp que se abrió tocá <b>Ctrl+V</b> (pegar) y Enviar: va la foto con el mensaje.${num ? "" : " (No hay celular cargado: elegí el contacto en WhatsApp.)"}</div>`;
+  if(copiada) msgEl.innerHTML = `<div class="ok" style="font-size:1rem;line-height:1.5;border-width:2px"><b>✔ La foto de la credencial ya está copiada.</b><br>👉 En el chat de WhatsApp que se abrió hacé clic en el cuadro de texto y tocá <b style="font-size:1.1rem">Ctrl + V</b>: aparece la foto con el mensaje abajo. Después tocá <b>Enviar</b>.${num ? "" : "<br>(No hay celular cargado: elegí el contacto en WhatsApp.)"}</div>`;
   else { descargarBlob(await pngP, "Credencial " + pat + ".png"); msgEl.innerHTML = `<div class="ok">No se pudo copiar la foto: se descargó como imagen. En WhatsApp tocá el clip 📎 y adjuntala.</div>`; }
 }
 // Foto de la credencial por WhatsApp: en el celu abre "Compartir"; en la compu la copia y abre el chat para pegarla (Ctrl+V).
@@ -4203,7 +4203,7 @@ async function credFotoWhatsApp(r, btn){
   const telPol = (String([r.Celular, r.Telefono].filter(Boolean).join(" / ")).match(/\d[\d\s\-]{6,}\d/g) || []).map(x => x.replace(/\D/g, "")).find(x => x.length >= 8 && !/^(32614693|64247950)$/.test(x.slice(-8))) || "";
   const num = waNum((c && c.WhatsApp) || telPol);
   const nom = (String(r.Asegurado || r.Tomador || "").split(",").pop().trim().split(/\s+/)[0] || ""), nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
-  const texto = `¡Hola! Te escribimos de Gosalbez Broker de Seguros. Te enviamos la credencial de circulación vigente del vehículo ${pat} (póliza ${String(r.Poliza || "").trim()} de ${r.Compania || ""}). También la tenés siempre en nuestra app: https://app.gosalbez.com.ar/ir/cred/`;
+  const texto = `¡Hola! Te escribimos de Gosalbez Broker de Seguros. Te enviamos la credencial de circulación vigente del vehículo ${pat} (póliza ${String(r.Poliza || "").trim()} de ${r.Compania || ""}). También la tenés siempre en la app de Gosalbez.`;
   const url = num ? waLinkDe(num, texto) : `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
   btn.disabled = true; btn.textContent = "Armando la foto…";
   const pngP = credDatosPoliza(r).then(credPngBlob);
@@ -4379,7 +4379,7 @@ async function abrirContacto(r){
   const waTexto = quien => { const nom = String(quien || "").trim() && !/titular/i.test(quien) ? String(quien).trim().split(/\s+/)[0] : (String(aseg).split(",").pop().trim().split(/\s+/)[0] || "");
     const nomT = nom && !/^(hij|espos|mujer|marido|padre|madre|herman)/i.test(nom) ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
     const que = `${queTxt()} de tu seguro${pat ? " del vehículo " + pat : pol ? " (póliza " + pol + " de " + (r.Compania || "") + ")" : ""}`;
-    return `¡Hola! Te escribimos de Gosalbez Broker de Seguros. ${ctMails().length ? "Te enviamos por mail " + que : "Te compartimos " + que}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/mispol/`; };
+    return `¡Hola! Te escribimos de Gosalbez Broker de Seguros. ${ctMails().length ? "Te enviamos por mail " + que : "Te compartimos " + que}.${cred && $("ctWaFoto").checked ? " Te mandamos acá la foto de la credencial. También la tenés siempre a mano en la app de Gosalbez." : " También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/mispol/"}`; };
   const waLink = () => { const c = ctSel().find(x => waNum(x.whatsapp)), n = c ? waNum(c.whatsapp) : "";
     const a = $("ctWaBtn"); a.href = n ? `https://wa.me/${n}?text=${encodeURIComponent(waTexto(c.nombre))}` : "#"; a.style.opacity = n ? "1" : ".45";
     a.textContent = n && ctSel().filter(x => waNum(x.whatsapp)).length > 1 ? "💬 WhatsApp al primero" : "💬 Avisarle por WhatsApp"; };
