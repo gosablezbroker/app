@@ -1385,7 +1385,9 @@ function renovHtml(r){
 }
 function abrirPoliza(c){
   const r = c.r, prem = num(r.Premio);
-  const tieneMail = String(r.Email || "").trim(), tieneTel = String(r.Telefono || "").trim();
+  // Nunca mostramos nuestros propios datos como contacto del cliente
+  const tieneMail = String(r.Email || "").split(/[;,\s\/]+/).filter(x => x.includes("@") && !/gosalbez/i.test(x)).join(", "),
+    tieneTel = (String([r.Telefono, r.Celular].filter(Boolean).join(" / ")).match(/\d[\d\s\-]{6,}\d/g) || []).filter(x => !/^(32614693|64247950)$/.test(x.replace(/\D/g, "").slice(-8)) && !/^(\d)\1+$/.test(x.replace(/\D/g, "").slice(-8))).join(" / ");
   $("drawerTit").innerHTML = `<div class="muted" style="padding:0">${esc(r.Compania)} · <span class="tag">${esc(r.Ramo || "—")}</span>${prodDe(r) ? ` · Productor: ${esc(prodDe(r))}` : ""}</div><h3 style="margin:2px 0 4px">Póliza ${esc(r.Poliza)} ${tdEstadoPill(c)}</h3>`;
   // Resumen fijo: cliente, riesgo, premio, vigencia y acciones
   const resumen = `<div class="panelBox" style="margin-bottom:12px"><b style="font-size:1.05rem">${esc(nombreDe(r))}</b>
@@ -4342,7 +4344,12 @@ async function abrirContacto(r){
     msg.innerHTML = grandes.length ? `<div class="err">No se agregó ${grandes.map(f => esc(f.name)).join(", ")}: pesa más de ${MAX_DOC_MB} MB.</div>` : ""; };
   enviosDe(r).then(l => { if(!ov.classList.contains("hide")) $("ctEnvios").innerHTML = enviosHtml(l); });
   pintarCts();
-  try{ const c = (await cargarContactos())[ctClave(r)]; if(c && c.Lista && c.Lista.length){ cts = c.Lista.map(x => ({nombre: x.nombre || "", email: x.email || "", whatsapp: x.whatsapp || "", sel: true})); pintarCts(); waLink(); } }catch(e){}
+  try{ const c = (await cargarContactos())[ctClave(r)]; if(c && c.Lista && c.Lista.length){
+    // Lo guardado va primero; se suman los datos de la póliza que no estén repetidos (y nunca los nuestros).
+    const u8 = t => String(t || "").replace(/\D/g, "").slice(-8), guard = c.Lista.map(x => ({nombre: x.nombre || "", email: x.email || "", whatsapp: x.whatsapp || "", sel: true})).filter(x => !esNuestroMail(x.email) && !esNuestroTel(x.whatsapp));
+    const extra = cts.filter(x => (x.email && !guard.some(g => g.email.toLowerCase() === x.email.toLowerCase())) || (x.whatsapp && !guard.some(g => g.whatsapp && u8(g.whatsapp) === u8(x.whatsapp))))
+      .map(x => ({...x, email: guard.some(g => g.email.toLowerCase() === x.email.toLowerCase()) ? "" : x.email, whatsapp: guard.some(g => g.whatsapp && u8(g.whatsapp) === u8(x.whatsapp)) ? "" : x.whatsapp}));
+    cts = guard.concat(extra); if(!cts.length) cts = [{nombre: "", email: "", whatsapp: "", sel: true}]; pintarCts(); waLink(); } }catch(e){}
   try{ const x = await apiPost({action:"admin_doc_list", key:KEY, patente:key}); docs = (x.ok ? x.docs || [] : []).filter(d => String(d.poliza || "").trim() === pol); }catch(e){ docs = []; }
   docs.sort((a, b) => (a.tipo === "Poliza" ? 0 : 1) - (b.tipo === "Poliza" ? 0 : 1));
   pintarDocs();
