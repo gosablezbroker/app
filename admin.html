@@ -946,6 +946,27 @@ const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaci
 document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC_PRIMERA[b.dataset.sec]); });
 
 // ---- Buscador central: pólizas, siniestros, clientes y usuarios de la app ----
+// Al tocar una póliza del buscador: abre "Todas las pólizas" y la ficha de esa póliza.
+async function gqEsperarTodas(){
+  selectTab("TODAS");
+  for(let i = 0; i < 80; i++){ if(currentTab === "TODAS" && datosModulo && (datosModulo.rows || []).length) return true; await new Promise(r => setTimeout(r, 250)); }
+  return false;
+}
+async function gqVerLista(q){
+  await gqEsperarTodas();
+  const b = $("tdBuscar"); if(b){ b.value = q; b.dispatchEvent(new Event("input")); b.scrollIntoView({block:"center"}); }
+}
+async function gqAbrirPoliza(r, q){
+  if(!(await gqEsperarTodas())){ gqVerLista(q); return; }
+  const N = v => String(v || "").trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const rows = datosModulo.rows || [];
+  const mismaPol = x => N(x.Poliza) === N(r.Poliza);
+  let i = rows.findIndex(x => mismaPol(x) && N(x.Compania) === N(r.Compania) && (!r.Patente || N(x.Patente) === N(r.Patente)));
+  if(i < 0) i = rows.findIndex(x => mismaPol(x) && (!r.Patente || N(x.Patente) === N(r.Patente)));
+  if(i < 0) i = rows.findIndex(mismaPol);
+  if(i < 0){ gqVerLista(q); return; }
+  const x = rows[i]; abrirPoliza(Object.assign({r: x, i}, tdClasif(x)));
+}
 { const G = {sin:null, cli:null, usu:null, pending:null}; let seq = 0, items = [], idx = -1;
   const box = $("gres"), inp = $("gq");
   const cargar = () => G.pending || (G.pending = (async () => {
@@ -964,8 +985,9 @@ document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC
     try{ const [p] = await Promise.all([cargarBusqueda(false), (G.sin && G.usu && G.cli) ? 0 : cargar()]); pol = p || []; }catch(e){}
     if(mi !== seq) return;
     items = []; let h = "";
-    const P = pol.filter(r => hit(q, BUSQ_CAMPOS.map(k => r[k]))).slice(0, 6);
-    if(P.length) h += "<h4>Pólizas</h4>" + P.map(r => row("#f76b15", "P", `${r.Poliza || "—"} · ${r.Asegurado || r.Tomador || r.Cliente || ""}`, [r.Compania, r.Ramo, r.Patente || r.Bien].filter(Boolean).join(" · "), () => { selectTab("TODAS"); $("busqGlobal").value = inp.value.trim(); buscarGlobal(); })).join("");
+    const vistos = new Set(), PT = pol.filter(r => hit(q, BUSQ_CAMPOS.map(k => r[k]))).filter(r => { const k = String(r.Poliza || "").trim().toUpperCase() + "|" + String(r.Patente || "").trim().toUpperCase(); if(vistos.has(k)) return false; vistos.add(k); return true; }), P = PT.slice(0, 6), qTxt = inp.value.trim();
+    if(P.length) h += "<h4>Pólizas</h4>" + P.map(r => row("#f76b15", "P", `${r.Poliza || "—"} · ${r.Asegurado || r.Tomador || r.Cliente || ""}`, [r.Compania, r.Ramo, r.Patente || r.Bien].filter(Boolean).join(" · "), () => gqAbrirPoliza(r, qTxt))).join("")
+      + (PT.length > P.length ? row("#8b8d98", "…", `Ver las ${PT.length} pólizas en la lista`, "Abre “Todas las pólizas” filtrado por “" + qTxt + "”", () => gqVerLista(qTxt)) : "");
     const S = (G.sin || []).filter(r => hit(q, [r.Tramite, r.Nombre, r.Patente, r["Email sesion"], r["Email formulario"], r.Tipo, r.Estado])).slice(0, 6);
     if(S.length) h += "<h4>Siniestros</h4>" + S.map(r => row("#e5484d", "S", `${r.Tramite} · ${r.Nombre || ""}`, [r.Tipo, r.Patente, r.Estado].filter(Boolean).join(" · "), async () => { await cargarSinDocs(); selectTab("Mis siniestros"); openFicha(r); })).join("");
     const C = (G.cli || []).filter(c => hit(q, [c.Nombre, c.CUIT, c.DNI, c.Mails, c.Telefonos])).slice(0, 6);
