@@ -402,7 +402,8 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
           <select id="tdRamo" style="max-width:210px"><option value="">Todos los ramos</option></select>
           <select id="tdProd" style="max-width:230px"><option value="">Todos los productores</option></select>
           <select id="tdGrupo" style="max-width:210px"><option value="">Todos los grupos</option></select>
-          <select id="tdOrden" style="max-width:200px"><option value="venc">Orden: vencimiento</option><option value="cli">Orden: cliente</option><option value="premio">Orden: premio</option><option value="inicio">Orden: inicio reciente</option></select>
+          <span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap" title="Filtrar por el mes de una fecha de la póliza"><select id="tdFecTipo" style="max-width:190px"><option value="">Filtrar por mes…</option><option value="ini">Mes de inicio</option><option value="fin">Mes de fin de vigencia</option><option value="emi">Mes de emisión</option></select><input type="month" id="tdMesD" class="hide" style="width:auto" title="Mes (desde)"><span id="tdMesA" class="hide muted" style="padding:0;font-size:.82rem">a</span><input type="month" id="tdMesH" class="hide" style="width:auto" title="Hasta (opcional): para un rango de meses"></span>
+          <select id="tdOrden" style="max-width:200px"><option value="venc">Orden: vencimiento</option><option value="cli">Orden: cliente</option><option value="premio">Orden: premio</option><option value="inicio">Orden: inicio reciente</option><option value="emision">Orden: emisión reciente</option></select>
           <div class="seg" id="tdVista"><button data-v="lista" class="on">Lista</button><button data-v="tarj">Tarjetas</button><button data-v="cia">Por compañía</button></div>
           <button class="btn sm" id="tdGrupos" title="Crear y editar grupos de clientes">👥 Grupos</button>
           <button class="btn sm" id="tdAsigGr" title="Asignar un grupo a las pólizas que estás viendo">Asignar grupo…</button>
@@ -1664,6 +1665,15 @@ function agruparRenovaciones(rows){
     prin._prev = ant.map(i => rows[i]);
   });
 }
+// Fecha de emisión de la póliza: la del endoso 0 (o el primer movimiento) que trajo la compañía; si no hay, la de la cartera.
+function emisionDe(r){
+  if(r._emi !== undefined) return r._emi;
+  const l = ((datosModulo.movs || {})[cuotaKey(r.Compania, r.Poliza)] || []).filter(m => m.Emision);
+  const ini = l.filter(m => !(Number(m.Endoso) || 0)), cand = (ini.length ? ini : l).map(m => parseDateFlexible(m.Emision)).filter(Boolean).sort((a, b) => a - b);
+  const v = cand[0] || parseDateFlexible(r.Emision || r.FechaEmision || "") || null;
+  if(datosModulo.movs) r._emi = v; return v;
+}
+function tdFechaFiltro(r, tipo){ return tipo === "ini" ? parseDateFlexible(r.Inicio) : tipo === "fin" ? parseDateFlexible(r.Fin) : tipo === "emi" ? emisionDe(r) : null; }
 function renderTodas(){
   if(currentTab === "CAR:SMO"){ if($("tdCia").value !== "SMG"){ tdPage = 1; } llenarCiaSmg = true; } else if(llenarCiaSmg){ llenarCiaSmg = false; $("tdCia").value = ""; }
   agruparRenovaciones(datosModulo.rows);
@@ -1686,13 +1696,17 @@ function renderTodas(){
   const grSel = $("tdGrupo").value;
   $("tdEnvGr").classList.toggle("hide", !grSel || grSel === "__sin");
   const q = $("tdBuscar").value.trim().toLowerCase(), cia = $("tdCia").value, ramo = $("tdRamo").value, prodSel = $("tdProd").value;
+  const fTipo = $("tdFecTipo").value, mD = $("tdMesD").value, mH = $("tdMesH").value || mD;
+  ["tdMesD", "tdMesA", "tdMesH"].forEach(id => $(id).classList.toggle("hide", !fTipo));
+  const mk = d => d.getFullYear() * 100 + d.getMonth() + 1, kD = mD ? Number(mD.replace("-", "")) : 0, kH = mH ? Number(mH.replace("-", "")) : 0;
+  const okMes = r => { if(!fTipo || !kD) return true; const d = tdFechaFiltro(r, fTipo); if(!d) return false; const k = mk(d); return k >= Math.min(kD, kH) && k <= Math.max(kD, kH); };
   let f = visibles.filter(c => (tdFiltro === "todas" || (tdFiltro === "vigentes" ? c.g === "vigentes" || c.g === "porvencer" : c.g === tdFiltro)) &&
     (!grSel || (grSel === "__sin" ? !grupoDe(c.r) : grupoDe(c.r) === grSel)) &&
-    (!cia || c.r.Compania === cia) && (!ramo || c.r.Ramo === ramo) && (!prodSel || (prodDe(c.r) || "Sin productor") === prodSel) &&
+    (!cia || c.r.Compania === cia) && (!ramo || c.r.Ramo === ramo) && okMes(c.r) && (!prodSel || (prodDe(c.r) || "Sin productor") === prodSel) &&
     (!q || BUSQ_CAMPOS.some(h => String(c.r[h] || "").toLowerCase().includes(q)) || String(c.r.PolizaAlt || "").includes(q) || (c.r._prev || []).some(x => String(x.Poliza).toLowerCase().includes(q))));
   const ord = $("tdOrden").value;
   f.sort((a, b) => ord === "cli" ? nombreDe(a.r).localeCompare(nombreDe(b.r), "es") : ord === "premio" ? num(b.r.Premio) - num(a.r.Premio) :
-    ord === "inicio" ? ((parseDateFlexible(b.r.Inicio) || 0) - (parseDateFlexible(a.r.Inicio) || 0)) : ((a.d || 8e15) - (b.d || 8e15)));
+    ord === "inicio" ? ((parseDateFlexible(b.r.Inicio) || 0) - (parseDateFlexible(a.r.Inicio) || 0)) : ord === "emision" ? ((emisionDe(b.r) || 0) - (emisionDe(a.r) || 0)) : ((a.d || 8e15) - (b.d || 8e15)));
   datosModulo.tdLista = f;
   $("tdConteo").innerHTML = esc(f.length + (f.length === 1 ? " póliza" : " pólizas")) + ` <label style="display:inline-flex;gap:6px;align-items:center;margin-left:10px;font-size:.84rem;cursor:pointer" title="Las pólizas viejas que ya se renovaron quedan dentro de la nueva"><input type="checkbox" id="tdAgr" style="width:auto"${tdAgrupar ? " checked" : ""}> Agrupar renovaciones${nAnt ? ` <small class="muted" style="padding:0">(${nAnt} anteriores)</small>` : ""}</label>`;
   $("tdAgr").onchange = e => { tdAgrupar = e.target.checked; tdPage = 1; renderTodas(); };
@@ -1715,7 +1729,8 @@ function renderTodas(){
   if($("tdSig")) $("tdSig").onclick = () => { tdPage++; renderTodas(); };
 }
 $("tdBuscar").addEventListener("input", () => { tdPage = 1; renderTodas(); });
-["tdCia", "tdRamo", "tdProd", "tdOrden", "tdGrupo"].forEach(id => $(id).addEventListener("change", () => { tdPage = 1; renderTodas(); }));
+["tdCia", "tdRamo", "tdProd", "tdOrden", "tdGrupo", "tdFecTipo", "tdMesD", "tdMesH"].forEach(id => $(id).addEventListener("change", () => { tdPage = 1; renderTodas(); }));
+$("tdFecTipo").addEventListener("change", () => { if($("tdFecTipo").value && !$("tdMesD").value){ const d = new Date(); $("tdMesD").value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); tdPage = 1; renderTodas(); } });
 $("tdGrupos").onclick = () => abrirGrupos();
 $("tdAsigGr").onclick = () => abrirAsignarGrupo();
 $("tdEnvGr").onclick = () => abrirEnviarGrupo();
