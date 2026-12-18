@@ -4124,7 +4124,7 @@ function credHtml(r){
     <p style="margin:0;padding:10px 16px 14px;text-align:center;color:#122246;font-size:10.5px;line-height:1.45"><b>Copia de la credencial de la póliza N° ${esc(r.Poliza || "-")} de la compañía ${esc(nom)}</b></p>
     <div style="margin:0 12px 14px;padding:10px 8px;border-radius:12px;background:#f4f7ff;text-align:center;color:#122246">
       <div style="font-size:11px;line-height:1.4"><b>¿Cómo ingresar a la app?</b><br>Entrá a <b style="color:#0550e6">app.gosalbez.com.ar</b> con tu mail. La primera vez creá tu clave.</div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px">${[["doc", "Pólizas y credencial"], ["auto", "Denunciar y seguir siniestros"], ["tramite", "Endosos y bajas"], ["lupa", "Inspecciones y reclamos"]].map(([i, t]) => `<div><img src="assets/mail-ico-${i}.png" style="width:26px;height:26px;display:block;margin:0 auto 4px"><b style="display:block;font-size:8.5px;line-height:1.25">${t}</b></div>`).join("")}</div></div></div>`;
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px">${[["doc", "Pólizas y credencial"], ["auto", "Denunciar y seguir siniestros"], ["tramite", "Endosos"], ["lupa", "Inspecciones y reclamos"]].map(([i, t]) => `<div><img src="assets/mail-ico-${i}.png" style="width:26px;height:26px;display:block;margin:0 auto 4px"><b style="display:block;font-size:8.5px;line-height:1.25">${t}</b></div>`).join("")}</div></div></div>`;
 }
 // Certificado de cobertura: usa los datos de la cartera (cobertura, suma, tomador, etc.) para la misma póliza y patente.
 async function certDatos(r){
