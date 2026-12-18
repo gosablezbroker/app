@@ -5773,6 +5773,8 @@ function ppPoliza(lines, t, cia){
   const res = [
     /P[óo]liza[- ]Endoso\s*:\s*(\d[\d.\- \/]*\d)/i, /N[°º]?\s*P[ÓO]LIZA\s*N?[°º]?\s*:?\s*(\d[\d.\- \/]*\d)/i, /P[ÓO]LIZA\s*(?:NRO\.?|N[°º]?\.?|N[úu]mero)[^:\d]{0,30}:?\s*(\d[\d.\- \/]*\d)/i,
     /P[óo]liza\s*:\s*(\d[\d.\- \/]*\d)/i, /P[ÓO]LIZA\s+(\d{6,}[\d\/\- ]*)/i];
+  // Río Uruguay: "Póliza: 00:04:14030344   Endoso: 0" → "4-14030344" (sección-número, como en la cartera de RUS)
+  if(/r[ií]o uruguay/i.test(cia)){ const r = t.match(/P[óo]liza\s*:\s*\d{1,3}:(\d{1,3}):(\d{5,})/i); if(r){ const e = (t.match(/Endoso\s*:\s*(\d+)/i) || [])[1] || ""; return {pol: +r[1] + "-" + r[2].replace(/^0+/, ""), end: e}; } }
   const merc = t.match(/^\s*(?:AUTOMOTORES|MOTOVEH\S*)\s+0?(\d{8,9})\s+(\d{6})\b/m);
   if(merc && /mercantil/i.test(cia)) return {pol: (merc[1].length === 8 ? "5" : "") + merc[1], end: String(+merc[2])};
   const abajo = ppDebajoTexto(lines, /\bN[°º]?\s*P[ÓO]LIZA\b(?!\s*N)/i, /\b0*\d{6,14}\b/);
@@ -5861,7 +5863,7 @@ function ppLeer(lines){
   if(pat && !/Automot|Motoveh/.test(ramo)) ramo = /MOTOVEH|MOTOCICL/i.test(t) ? "Motovehículos" : "Automotores";
   const cuits = (t.match(/\b(\d{2})-?(\d{8})-?(\d)\b/g) || []).map(x => x.replace(/\D/g, "")).filter(x => x.length === 11 && /^(20|23|24|27|30|33|34)/.test(x) && !PP_CUIT_CIAS.test(x));
   const dni = (t.match(/\bD\.?N\.?I\.?(?:\/CUIT\/CUIL)?\s*[-:Nº°]*\s*(\d{1,2}\.?\d{3}\.?\d{3})\b/i) || [])[1] || "";
-  const mails = (t.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) || []).filter(m => !/gosalbez|\.gob\.|swissmedical|smg|mercantil|galicia|meridional|rus\.com|atm|mapfre|zurich|contacto@|consultas@|info@/i.test(m));
+  const mails = (t.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) || []).filter(m => !/gosalbez|\.gob\.|swissmedical|smg|mercantil|galicia|meridional|rus\.com|riouruguay|atencionalasegurado|siniestros@|noreply|no-reply|atm|mapfre|zurich|contacto@|consultas@|info@/i.test(m));
   const esCred = /comprobante de circulaci|tarjeta de circulaci|certificado de p[óo]liza [úu]nica|MERCOSUR|credencial/i.test(t) && !/FRENTE DE P[ÓO]LIZA|Riesgo Asegurado y Objeto|CONDICIONES PARTICULARES|PREMIO|PRIMA TOTAL|Prima Tarifa/i.test(t);
   const op = (t.match(/Operaci[óo]n\s*:\s*([A-ZÁÉÍÓÚÑ ]{4,30}?)(?:\s{2,}|$)/im) || t.match(/MOTIVO DE (?:MOVIMIENTO|ENDOSO)\s+([A-ZÁÉÍÓÚÑa-záéíóú ]{4,40}?)(?:\s{2,}|\s+DE P[ÓO]LIZA|\s+PRIMA|$)/im) || [])[1] || "";
   return {
@@ -5870,7 +5872,9 @@ function ppLeer(lines){
     Asegurado: ppAsegurado(lines), DNI: dni.replace(/\D/g, ""), CUIT: cuits[0] || "", Email: mails[0] || "",
     Patente: pat, Marca: veh.Marca, Modelo: veh.Modelo, Anio: veh.Anio, Motor: veh.Motor, Chasis: veh.Chasis,
     Bien: ppBien(lines, t, ramo, veh, pat),
-    Suma: ppMayor(lines, /Suma Asegurada(?: Total| del veh[íi]culo)?/i),
+    Suma: ppMayor(lines, /Suma Asegurada(?: Total| del veh[íi]culo)?/i) || ppNum((t.match(/Suma Asegurada\s*:[^$\n]{0,80}\$\s*(\d[\d.,]*\d)/i) || [])[1] || ""),
+    ProdCod: (t.match(/Productor\s*:\s*(\d{3,6})\b/i) || [])[1] || "",
+    Renueva: (() => { const m = t.match(/Renueva\s*:\s*\d{1,3}:(\d{1,3}):(\d{5,})/i); return m && /r[ií]o uruguay/i.test(cia) ? +m[1] + "-" + m[2].replace(/^0+/, "") : ""; })(),
     Prima: ppImporte(lines, t, /Prima(?: Tarifa| Total)?(?!\s*(?:Pura|T[ée]cnica))/i),
     Premio: ppImporte(lines, t, /Premio(?: Total)?/i),
     Medio: ppMedio(t), Cuotas: ppCuotas(lines), Tipo: esCred ? "Credencial" : "Poliza"
@@ -6120,8 +6124,8 @@ async function altaPdfLeer(file){
     if(!d.Poliza && !d.Patente && !d.Asegurado) throw {msg: "No pude leer datos de este PDF (puede ser una imagen escaneada). Completá los datos a mano y adjuntalo desde la póliza."};
     d.archivo = {name: file.name, data: bytesToB64(bytes)};
     // ¿Ya está cargada? Entonces se actualiza esa póliza en lugar de crear otra.
-    const rows = (datosModulo.rows || []).filter(x => !x._mov), np = String(d.Poliza || "");
-    const polN = x => String(x.Poliza).split(/[-\/]/)[0].replace(/\D/g, "").replace(/^0+/, "");
+    const rows = (datosModulo.rows || []).filter(x => !x._mov), np = /r[ií]o uruguay/i.test(d.Compania || "") ? String(d.Poliza || "").split("-").pop() : String(d.Poliza || "");
+    const polN = x => /r[ií]o uruguay/i.test(x.Compania || "") ? ((String(x.Poliza).match(/\d+/g) || [""]).sort((a, b) => b.length - a.length)[0]).replace(/^0+/, "") : String(x.Poliza).split(/[-\/]/)[0].replace(/\D/g, "").replace(/^0+/, "");
     const ex = np ? rows.find(x => normPat(x.Compania).slice(0, 4) === normPat(d.Compania).slice(0, 4) && (polN(x) === np || polN(x).endsWith(np) || np.endsWith(polN(x)) && polN(x).length >= 6)) : null;
     if(ex) d.Poliza = String(ex.Poliza);
     // ¿Hay una póliza más nueva para el mismo vehículo? (el PDF puede ser viejo)
@@ -6134,7 +6138,7 @@ async function altaPdfLeer(file){
 }
 function altaPdfResumen(d){
   const av = [];
-  if(d.Dias && d.Dias < 300 && /Automot|Motoveh/.test(d.Ramo)) av.push(`La vigencia leída es de ${d.Dias} días (${esc(d.Inicio)} al ${esc(d.Fin)}): puede ser el período de la cuota y no la vigencia de la póliza. Revisala.`);
+  if(d.Dias && d.Dias < 150 && /Automot|Motoveh/.test(d.Ramo)) av.push(`La vigencia leída es de ${d.Dias} días (${esc(d.Inicio)} al ${esc(d.Fin)}): puede ser el período de la cuota y no la vigencia de la póliza. Revisala.`);
   if(d.masNueva) av.push(`Para la patente ${esc(d.Patente)} ya está cargada una póliza más nueva (${esc(d.masNueva)}). Fijate que este PDF no sea uno viejo.`);
   ["Compania", "Poliza", "Inicio", "Fin", "Asegurado"].forEach(k => { if(!d[k]) av.push(`No encontré ${({Compania: "la compañía", Poliza: "el número de póliza", Inicio: "el inicio de vigencia", Fin: "el fin de vigencia", Asegurado: "el asegurado"})[k]}: completalo.`); });
   const ex = altaEstado && altaEstado.r;
@@ -6146,7 +6150,8 @@ function altaPdfResumen(d){
 function altaPdfRellenar(d){
   const pon = (id, v) => { const e = $(id); if(e && v != null && String(v) !== "") e.value = v; };
   pon("a_cia", d.Compania); pon("a_ramo", d.Ramo); pon("a_pol", d.Poliza); pon("a_ini", d.Inicio); pon("a_fin", d.Fin);
-  pon("a_aseg", d.Asegurado); if(!aV("a_tom")) pon("a_tom", d.Asegurado); pon("a_dni", d.DNI); pon("a_cuit", d.CUIT); pon("a_mail", d.Email);
+  pon("a_aseg", d.Asegurado); if(!aV("a_tom")) pon("a_tom", d.Asegurado); pon("a_dni", d.DNI || (/^(20|23|24|27)\d{9}$/.test(d.CUIT || "") ? String(+d.CUIT.slice(2, 10)) : "")); pon("a_cuit", d.CUIT); pon("a_mail", d.Email);
+  if(d.ProdCod && !aV("a_prod")){ const op = [...(($("a_prod_l") || {}).options || [])].map(o => o.value).find(v => String(v).trim().startsWith(d.ProdCod)); pon("a_prod", op || d.ProdCod); }
   pon("a_bien", d.Bien); pon("a_pat", d.Patente); pon("a_suma", d.Suma); pon("a_prima", d.Prima); pon("a_premio", d.Premio); pon("a_medio", d.Medio);
   if(!(altaEstado && altaEstado.r)) { const e = $("a_estado"); if(e) e.value = "vigente"; }
   if(d.Cuotas && d.Cuotas.length){ pon("a_ncuo", String(d.Cuotas.length)); $("altaCuotas").innerHTML = altaCuotasTabla(d.Cuotas); altaCuotasEventos(); }
@@ -6186,7 +6191,7 @@ async function altaGuardar(modo, base){
         Suma: aV("a_suma"), Prima: aV("a_prima"), Premio: aV("a_premio"), Inicio: aV("a_ini"), Fin: aV("a_fin"), Email: aV("a_mail"), Telefono: aV("a_tel"), CUIT: aV("a_cuit"), DNI: aV("a_dni"),
         Productor: aV("a_prod"), Renovacion: aV("a_ren"), IdRef: (base && base.IdRef) || ""};
       if(base) body.original = {Compania: base.Compania, Poliza: base.Poliza};
-      if(!base) body.mov = {Compania: cia, Poliza: pol, Endoso: "0", Tipo: "Póliza inicial", Emision: aV("a_ini"), Desde: aV("a_ini"), Hasta: aV("a_fin"), Premio: aV("a_premio"), Cuotas: String(cuotas.length || ""), Cliente: aV("a_aseg") || aV("a_tom"), Patente: normPat(aV("a_pat")), Estado: "Vigente"};
+      if(!base) body.mov = {Compania: cia, Poliza: pol, Endoso: "0", Tipo: "Póliza inicial", Emision: aV("a_ini"), Desde: aV("a_ini"), Hasta: aV("a_fin"), Premio: aV("a_premio"), Cuotas: String(cuotas.length || ""), Cliente: aV("a_aseg") || aV("a_tom"), Patente: normPat(aV("a_pat")), Estado: "Vigente", Renueva: ((altaEstado && altaEstado.pdf) || {}).Renueva || ""};
     } else {
       if(!base) return msg(`<div class="err">Elegí la póliza del endoso de la lista que aparece al escribir.</div>`);
       cia = base.Compania; pol = base.Poliza;
