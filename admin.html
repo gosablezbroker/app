@@ -1372,7 +1372,7 @@ function abrirPoliza(c){
       <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px">${prem ? `<div class="pcPrem" style="margin:0">${money(prem)}</div>` : ""}<div style="flex:1 1 220px">${tdVigBar(c)}</div></div>
       <div id="polEnv" style="margin-top:10px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div>
-      ${credAplica(r) && String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.88rem"><b>🪪 Credencial</b><button class="btn sm" id="credCia" title="El PDF de la credencial que mandó la compañía (pestaña Documentos)">⬇ De la compañía</button><button class="btn sm" id="credBroker" title="Nuestra credencial, con la vigencia de esta póliza">⬇ Gosalbez Broker</button>${mercosurAplica(r) ? `<button class="btn sm" id="credMerc" title="El certificado Mercosur que mandó la compañía (pestaña Documentos)">⬇ Certificado Mercosur</button>` : ""}<span id="credMsg" class="muted" style="padding:0;font-size:.8rem"></span></div>` : ""}
+      ${credAplica(r) && String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.88rem"><b>🪪 Credencial</b><button class="btn sm" id="credCia" title="El PDF de la credencial que mandó la compañía (pestaña Documentos)">⬇ De la compañía</button><button class="btn sm" id="credBroker" title="Nuestra credencial, con la vigencia de esta póliza">⬇ Gosalbez Broker</button><button class="btn sm" id="credFotoWa" title="Copia la imagen de nuestra credencial y abre el chat de WhatsApp del cliente para pegarla" style="background:#25d366;border-color:#25d366;color:#fff">📷 Foto para WhatsApp</button>${mercosurAplica(r) ? `<button class="btn sm" id="credMerc" title="El certificado Mercosur que mandó la compañía (pestaña Documentos)">⬇ Certificado Mercosur</button>` : ""}<span id="credMsg" class="muted" style="padding:0;font-size:.8rem"></span></div>` : ""}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:.88rem"><b>👥 Grupo</b><select id="polGr" style="width:auto;max-width:260px"><option value="">Sin grupo</option>${((datosModulo.grupos || {}).lista || []).map(g => `<option${g.Grupo === grupoDe(r) ? " selected" : ""}>${esc(g.Grupo)}</option>`).join("")}<option value="__nuevo">+ Crear grupo nuevo…</option></select><span id="polGrMsg" class="muted" style="padding:0"></span></div></div>`;
   // Pestañas
   const nCuo = cuotasDe(r).length, hist = movsHtml(r), pdf = tdPdf(r);
@@ -1410,6 +1410,8 @@ function abrirPoliza(c){
   if($("credCia")) $("credCia").onclick = () => credPolizaCia(r, $("credCia"));
   if($("credBroker")) $("credBroker").onclick = () => credPolizaBroker(r, $("credBroker"));
   if($("credMerc")) $("credMerc").onclick = () => credPolizaCia(r, $("credMerc"), "Mercosur");
+  if($("credFotoWa")) $("credFotoWa").onclick = () => credFotoWhatsApp(r, $("credFotoWa"));
+  if($("credFotoWa")) cargarContactos().catch(() => {}); // así el WhatsApp guardado del cliente ya está a mano al tocar el botón
   const gPrev = grupoDe(r);
   $("polGr").onchange = async e => {
     let v = e.target.value;
@@ -4109,6 +4111,43 @@ function certHtml(r){
 }
 // Genera un PDF A4 con una página por pieza: [{html, mm}]
 // Imagen JPEG (base64) de nuestra credencial, para mostrarla dentro del mail.
+// Imagen PNG de nuestra credencial (para copiar y pegar en WhatsApp o compartir).
+async function credPngBlob(d){
+  if(!window.html2canvas) throw new Error("No cargó el generador de imágenes. Recargá la página (Ctrl+F5).");
+  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:8px;width:560px"; host.innerHTML = credHtml(d); document.body.appendChild(host);
+  try{
+    await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
+    const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
+    return await new Promise(ok => cv.toBlob(ok, "image/png"));
+  } finally { host.remove(); }
+}
+// Foto de la credencial por WhatsApp: en el celu abre "Compartir"; en la compu la copia y abre el chat para pegarla (Ctrl+V).
+async function credFotoWhatsApp(r, btn){
+  const old = btn.textContent, msg = $("credMsg"), pat = normPat(r.Patente);
+  // Todo lo que necesita "el clic" (copiar y abrir ventana) se hace antes de cualquier espera.
+  const c = (typeof CONTACTOS !== "undefined" && CONTACTOS) ? CONTACTOS[ctClave(r)] : null;
+  const num = waNum((c && c.WhatsApp) || r.Celular || r.Telefono || "");
+  const nom = (String(r.Asegurado || r.Tomador || "").split(",").pop().trim().split(/\s+/)[0] || ""), nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
+  const texto = `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos la credencial de circulación vigente del vehículo ${pat} (póliza ${String(r.Poliza || "").trim()} de ${r.Compania || ""}). También la tenés siempre en nuestra app: https://app.gosalbez.com.ar/ir/cred/`;
+  const url = num ? `https://wa.me/${num}?text=${encodeURIComponent(texto)}` : `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+  btn.disabled = true; btn.textContent = "Armando la foto…";
+  const pngP = credDatosPoliza(r).then(credPngBlob);
+  const movil = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && !!navigator.canShare;
+  try{
+    if(movil){
+      const f = new File([await pngP], "Credencial " + pat + ".png", {type: "image/png"});
+      if(navigator.canShare({files: [f]})){ await navigator.share({files: [f], text: texto}); msg.innerHTML = "✔ Elegí WhatsApp y el contacto en el menú Compartir."; return; }
+      descargarBlob(f, f.name); window.open(url, "_blank"); msg.innerHTML = "Se descargó la foto: en WhatsApp adjuntala con el clip 📎."; return;
+    }
+    const copia = navigator.clipboard && window.ClipboardItem ? navigator.clipboard.write([new ClipboardItem({"image/png": pngP})]) : Promise.reject(new Error("sin portapapeles"));
+    const w = window.open("about:blank", "_blank");
+    let copiada = false; try{ await copia; copiada = true; }catch(e){}
+    if(w) w.location = url; else window.open(url, "_blank");
+    if(copiada) msg.innerHTML = `<span style="color:#15803d;font-weight:700">✔ Foto copiada.</span> En el chat de WhatsApp que se abrió tocá <b>Ctrl+V</b> (pegar) y Enviar.${num ? "" : " (No hay celular cargado: elegí el contacto en WhatsApp.)"}`;
+    else { descargarBlob(await pngP, "Credencial " + pat + ".png"); msg.innerHTML = "No se pudo copiar la foto: se descargó como imagen. En WhatsApp tocá el clip 📎 y adjuntala."; }
+  }catch(e){ if(e && e.name !== "AbortError") alert(e.message || "No se pudo armar la foto."); }
+  finally{ btn.disabled = false; btn.textContent = old; }
+}
 async function credImgB64(d){
   if(!window.html2canvas) throw new Error("No cargó el generador de imágenes. Recargá la página (Ctrl+F5).");
   const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:6px;width:560px"; host.innerHTML = credHtml(d); document.body.appendChild(host);
