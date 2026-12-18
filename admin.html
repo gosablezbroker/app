@@ -4226,7 +4226,8 @@ async function cargarContactos(forzar){
   CONTACTOS = {}; (res.rows || []).forEach(c => { CONTACTOS[c.Clave] = c; });
   return CONTACTOS;
 }
-const waNum = t => { let d = String(t || "").replace(/\D/g, "").replace(/^0+/, ""); if(!d) return ""; if(d.startsWith("54")) return d.startsWith("549") ? d : "549" + d.slice(2); return "549" + d; };
+// Celulares de Buenos Aires escritos con 15 (15 4567-8901) se pasan a 11 (11 4567-8901) para que WhatsApp los encuentre.
+const waNum = t => { let d = String(t || "").replace(/\D/g, "").replace(/^0+/, ""); if(!d) return ""; if(d.length === 10 && d.startsWith("15")) d = "11" + d.slice(2); if(d.startsWith("54")) return d.startsWith("549") ? d : "549" + d.slice(2); return "549" + d; };
 const CT_ROWS = [];
 const credAplica = r => !!String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") || /autom|moto|embarc|lancha|n[áa]ut|casco|yate|velero|veh[ií]c/i.test(String(r.Ramo || ""));
 function ctBoton(r, chico){ CT_ROWS.push(r); return `<button class="btn ${chico ? "sm " : ""}" data-ct="${CT_ROWS.length - 1}" title="Mandarle al cliente la póliza${credAplica(r) ? " y/o la credencial" : ""} por mail o WhatsApp" style="background:#16a34a;border-color:#16a34a;color:#fff">📤 Enviar al cliente</button>`; }
