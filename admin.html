@@ -4175,6 +4175,8 @@ async function credPngBlob(d){
 }
 // Abre WhatsApp con el texto y, si se pide, la foto de la credencial (la misma imagen que va en el mail).
 // En el celu usa "Compartir"; en la compu copia la foto y abre el chat para pegarla con Ctrl+V.
+// En la compu abre WhatsApp Web directo (sin la página intermedia de "Compartir en WhatsApp"); en el celu, la app.
+const waLinkDe = (num, texto) => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? `https://wa.me/${num}?text=${encodeURIComponent(texto)}` : `https://web.whatsapp.com/send?phone=${num}&text=${encodeURIComponent(texto)}`;
 async function waConCredencial(r, url, texto, msgEl, conFoto, num){
   const pat = normPat(r.Patente);
   if(!conFoto){ window.open(url, "_blank"); return; }
@@ -4202,7 +4204,7 @@ async function credFotoWhatsApp(r, btn){
   const num = waNum((c && c.WhatsApp) || telPol);
   const nom = (String(r.Asegurado || r.Tomador || "").split(",").pop().trim().split(/\s+/)[0] || ""), nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
   const texto = `¡Hola! Te escribimos de Gosalbez Broker de Seguros. Te enviamos la credencial de circulación vigente del vehículo ${pat} (póliza ${String(r.Poliza || "").trim()} de ${r.Compania || ""}). También la tenés siempre en nuestra app: https://app.gosalbez.com.ar/ir/cred/`;
-  const url = num ? `https://wa.me/${num}?text=${encodeURIComponent(texto)}` : `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+  const url = num ? waLinkDe(num, texto) : `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
   btn.disabled = true; btn.textContent = "Armando la foto…";
   const pngP = credDatosPoliza(r).then(credPngBlob);
   const movil = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && !!navigator.canShare;
@@ -4383,7 +4385,7 @@ async function abrirContacto(r){
     a.textContent = n && ctSel().filter(x => waNum(x.whatsapp)).length > 1 ? "💬 WhatsApp al primero" : "💬 Avisarle por WhatsApp"; };
   $("ctWaFotoL").classList.toggle("hide", !cred);
   const waAbrir = async (c, e) => { e.preventDefault(); const n = c ? waNum(c.whatsapp) : ""; if(!n){ msg.innerHTML = `<div class="err">Escribí primero el WhatsApp de ${c ? "ese contacto" : "algún contacto"}.</div>`; return; }
-    const txt = waTexto(c.nombre); try{ await waConCredencial(r, `https://wa.me/${n}?text=${encodeURIComponent(txt)}`, txt, msg, cred && $("ctWaFoto").checked, n); }catch(err){ if(err && err.name !== "AbortError") msg.innerHTML = `<div class="err">${esc(err.message || "No se pudo armar la foto.")}</div>`; } };
+    const txt = waTexto(c.nombre); try{ await waConCredencial(r, waLinkDe(n, txt), txt, msg, cred && $("ctWaFoto").checked, n); }catch(err){ if(err && err.name !== "AbortError") msg.innerHTML = `<div class="err">${esc(err.message || "No se pudo armar la foto.")}</div>`; } };
   $("ctWaBtn").onclick = e => waAbrir(ctSel().find(x => waNum(x.whatsapp)), e);
   const pintarExtras = () => { $("ctExtraList").innerHTML = extras.map((f, k) => `<span class="chip" style="cursor:default;display:inline-flex;gap:6px;align-items:center;margin:0 6px 6px 0">📎 ${esc(f.name)} <button type="button" data-cxq="${k}" style="border:0;background:none;cursor:pointer;font-weight:800" title="Quitar">✕</button></span>`).join("");
     $("ctExtraList").querySelectorAll("[data-cxq]").forEach(b => b.onclick = () => { extras.splice(Number(b.dataset.cxq), 1); pintarExtras(); waLink(); }); };
