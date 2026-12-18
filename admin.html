@@ -4396,7 +4396,7 @@ async function abrirContacto(r){
   pintarCts();
   try{ const c = (await cargarContactos())[ctClave(r)]; if(c && c.Lista && c.Lista.length){
     // Lo guardado va primero; se suman los datos de la póliza que no estén repetidos (y nunca los nuestros).
-    const u8 = t => String(t || "").replace(/\D/g, "").slice(-8), guard = c.Lista.map(x => ({nombre: x.nombre || "", email: x.email || "", whatsapp: x.whatsapp || "", sel: true})).filter(x => !esNuestroMail(x.email) && !esNuestroTel(x.whatsapp));
+    const u8 = t => String(t || "").replace(/\D/g, "").slice(-8), guard = c.Lista.map(x => ({nombre: x.nombre || "", email: x.email || "", whatsapp: x.whatsapp || "", sel: true})).filter(x => x.email || x.whatsapp);
     const extra = cts.filter(x => (x.email && !guard.some(g => g.email.toLowerCase() === x.email.toLowerCase())) || (x.whatsapp && !guard.some(g => g.whatsapp && u8(g.whatsapp) === u8(x.whatsapp))))
       .map(x => ({...x, email: guard.some(g => g.email.toLowerCase() === x.email.toLowerCase()) ? "" : x.email, whatsapp: guard.some(g => g.whatsapp && u8(g.whatsapp) === u8(x.whatsapp)) ? "" : x.whatsapp}));
     cts = guard.concat(extra); if(!cts.length) cts = [{nombre: "", email: "", whatsapp: "", sel: true}]; pintarCts(); waLink(); } }catch(e){}
@@ -4405,8 +4405,6 @@ async function abrirContacto(r){
   pintarDocs();
   const guardar = async () => {
     const lista = cts.map(c => ({nombre: c.nombre.trim(), email: c.email.trim(), whatsapp: c.whatsapp.trim()})).filter(c => c.email || c.whatsapp);
-    const nuestro = lista.find(c => esNuestroMail(c.email) || esNuestroTel(c.whatsapp));
-    if(nuestro) throw {msg: `No se guarda: ${esNuestroMail(nuestro.email) ? nuestro.email : nuestro.whatsapp} es un dato nuestro (de Gosalbez), no del cliente. Cargá el mail o celular del cliente.`};
     const res = await apiPost({action:"admin_contacto_guardar", key:KEY, patente:pat, poliza:r.Poliza || "", compania:r.Compania || "", asegurado:aseg, lista});
     if(!res.ok) throw {msg: res.error};
     if(CONTACTOS) CONTACTOS[res.clave] = {Clave:res.clave, Email:res.email, WhatsApp:res.whatsapp, Lista:res.lista || lista};
@@ -4427,7 +4425,7 @@ async function abrirContacto(r){
     const lista = (conImg ? ["Nuestra credencial en el cuerpo del mail"] : []).concat(ds.map(d => d.tipo === "Poliza" ? "Póliza" : d.tipo === "Mercosur" ? "Certificado Mercosur" : d.tipo)).concat(gen ? ["Credencial (nuestra, en PDF)"] : []).concat(extras.map(f => f.name));
     if(!prueba && !confirm(`¿Enviarle a ${mail}?\n\n• ${lista.join("\n• ")}`)) return;
     msg.innerHTML = "";
-    if(!prueba){ av("Guardando contacto…"); try{ await guardar(); }catch(e){ if(!/dato nuestro/.test((e && e.msg) || "")) throw e; } }
+    if(!prueba){ av("Guardando contacto…"); await guardar(); }
     let credPdf = "", credImg = "";
     if(gen || conImg){ av("Armando la credencial…"); const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
       // La credencial lleva SIEMPRE la póliza y la vigencia de esta póliza (la misma que el frente de póliza que se envía).
@@ -4914,7 +4912,8 @@ function fichaPoliza(r, cols){
 function contactosDePoliza(r){
   const u8 = t => String(t || "").replace(/\D/g, "").slice(-8), nuestroT = t => /^(32614693|64247950)$/.test(u8(t)), nuestroM = m => /gosalbez/i.test(m || "");
   const c = (typeof CONTACTOS !== "undefined" && CONTACTOS) ? CONTACTOS[ctClave(r)] : null;
-  const L = ((c && c.Lista) || []).map(x => ({nombre: x.nombre || "", email: nuestroM(x.email) ? "" : (x.email || ""), whatsapp: nuestroT(x.whatsapp) ? "" : (x.whatsapp || "")})).filter(x => x.email || x.whatsapp);
+  // Lo que se guardó a mano se muestra tal cual (aunque sea un dato nuestro); lo que viene de la compañía se filtra.
+  const L = ((c && c.Lista) || []).map(x => ({nombre: x.nombre || "", email: x.email || "", whatsapp: x.whatsapp || ""})).filter(x => x.email || x.whatsapp);
   const ms = String(r.Email || "").split(/[;,\s\/]+/).map(x => x.trim().toLowerCase()).filter(x => x.includes("@") && !nuestroM(x) && !L.some(y => y.email.toLowerCase() === x));
   const ts = (String([r.Celular, r.Telefono].filter(Boolean).join(" / ")).match(/\d[\d\s\-]{6,}\d/g) || []).map(x => x.replace(/\D/g, "")).filter((x, i, a) => x.length >= 8 && !nuestroT(x) && !/^(\d)\1+$/.test(x.slice(-8)) && a.indexOf(x) === i && !L.some(y => y.whatsapp && u8(y.whatsapp) === u8(x)));
   for(let i = 0; i < Math.max(ms.length, ts.length); i++) L.push({nombre: "", email: ms[i] || "", whatsapp: ts[i] || ""});
@@ -4947,7 +4946,6 @@ function ctEditor(r, box, alGuardar){
       leer(); const b = ev.target, m = box.querySelector("#ctEdMsg");
       const lista = L.map(c => ({nombre: c.nombre.trim(), email: c.email.trim().toLowerCase(), whatsapp: c.whatsapp.replace(/\D/g, "")})).filter(c => c.email || c.whatsapp);
       const mal = lista.find(c => c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)); if(mal){ m.innerHTML = `<div class="err">El mail ${esc(mal.email)} no es válido.</div>`; return; }
-      if(lista.some(c => /gosalbez/i.test(c.email) || /^(32614693|64247950)$/.test(c.whatsapp.slice(-8)))){ m.innerHTML = `<div class="err">Ese es un dato nuestro, no del cliente.</div>`; return; }
       b.disabled = true; b.textContent = "Guardando…";
       try{
         const pat = String(r.Patente || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
