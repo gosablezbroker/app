@@ -705,7 +705,7 @@ function show(id,fixed){
           <div class="credGrua"><span>Teléfono de grúa / asistencia</span><b>${grua}</b></div>
           </div>
           <p style="color:var(--mut);font-size:.72rem;line-height:1.4;margin-top:12px;text-align:justify">La posesión de este comprobante obligatorio será prueba suficiente de la vigencia del seguro obligatorio de automotores por el artículo 68 de la Ley N° 24.449. Conforme el artículo 2 de la Disposición N° 70/2009 de la AGENCIA NACIONAL DE SEGURIDAD VIAL, la falta de portación del recibo de pago de la prima del seguro obligatorio por parte del conductor del vehículo, no podrá ser aducida por la autoridad de constatación para determinar el incumplimiento de los requisitos para la circulación.</p>
-          <p class="credFoot"><b>Copia de la credencial de la póliza N° ${d.poliza||"-"} de la compañía ${compName}</b>, emitida por Gosalbez Broker de Seguros el ${new Date().toLocaleDateString("es-AR")}.</p>
+          <p class="credFoot"><b>Copia de la credencial de la póliza N° ${d.poliza||"-"} de la compañía ${compName}</b></p>
           <div class="btns"><button type="button" class="btn wa" id="credPrint">Imprimir / Guardar PDF</button>${(d.docs||[]).map(x=>`<button type="button" class="btn" data-doc="${x.id}" data-pat="${d.patente}">${x.tipo==="Poliza"?"Descargar póliza original (PDF)":x.tipo==="Mercosur"?"Descargar certificado Mercosur (PDF)":"Descargar credencial original (PDF)"}</button>`).join("")}</div>
           <div id="docErr" style="display:none;color:#d64545;font-size:.85rem;margin-top:8px"></div>`;
           res.style.display="";
