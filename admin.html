@@ -2137,7 +2137,7 @@ function altaNueva(){
   $("modalOverlay").classList.remove("hide");
 }
 function mostrarLinkAlta(t, link, mailOk, mail){
-  const wa = "https://wa.me/?text=" + encodeURIComponent("Hola, te enviamos la cotización de tu seguro para que la aceptes y emitamos la póliza: " + link);
+  const wa = "https://wa.me/?text=" + encodeURIComponent("¡Hola! Te enviamos la cotización de tu seguro para que la aceptes y emitamos la póliza: " + link);
   $("modalTitle").textContent = "Cotización " + t;
   $("modalBody").innerHTML = `<div class="ok" style="margin-bottom:12px">Listo. Este es el link para el cliente:${mail ? (mailOk ? ` <b>y se lo mandamos por mail a ${esc(mail)}.</b>` : " (no se pudo mandar el mail, enviáselo vos).") : ""}</div>
     <input id="lkInp" type="text" readonly value="${esc(link)}" style="width:100%;box-sizing:border-box" onclick="this.select()">
@@ -2169,7 +2169,7 @@ function abrirAlta(t){
   $("modalTitle").textContent = "Trámite " + t; $("printSub").textContent = x.tipo;
   $("modalBody").innerHTML = `<div style="line-height:1.75;font-size:.94rem;margin-bottom:12px">${fl(filas)}</div>
     <div style="margin-bottom:12px"><b>Cotización adjunta</b><div style="margin-top:4px">${docs.map(d => `<div style="margin-bottom:4px"><a href="#" data-aldoc="${esc(d.id)}">${esc(d.archivo)}</a> <button class="btn sm" data-docdel="${esc(d.id)}">Quitar</button></div>`).join("") || '<span class="muted">Sin archivo.</span>'}</div></div>
-    ${x.estado === "Cotización enviada" ? `<div style="margin-bottom:12px"><b>Link para el cliente</b><input type="text" readonly value="${esc(link)}" onclick="this.select()" style="width:100%;box-sizing:border-box;margin:4px 0"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="alCopy">Copiar link</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Hola, te enviamos la cotización de tu seguro para que la aceptes y emitamos la póliza: " + link)}">WhatsApp</a><input id="alMail" type="email" placeholder="Mail del cliente" value="${esc(x.emailEnvio || "")}" style="flex:1;min-width:160px"><button class="btn sm" id="alMailBtn">Enviar por mail</button></div></div>` : ""}
+    ${x.estado === "Cotización enviada" ? `<div style="margin-bottom:12px"><b>Link para el cliente</b><input type="text" readonly value="${esc(link)}" onclick="this.select()" style="width:100%;box-sizing:border-box;margin:4px 0"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="alCopy">Copiar link</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("¡Hola! Te enviamos la cotización de tu seguro para que la aceptes y emitamos la póliza: " + link)}">WhatsApp</a><input id="alMail" type="email" placeholder="Mail del cliente" value="${esc(x.emailEnvio || "")}" style="flex:1;min-width:160px"><button class="btn sm" id="alMailBtn">Enviar por mail</button></div></div>` : ""}
     ${dat.length ? `<div style="background:var(--tint);border-radius:12px;padding:10px 14px;margin-bottom:12px;line-height:1.7;font-size:.92rem"><b>Datos completados por el cliente</b><br>${fl(dat)}</div>` : ""}
     ${x.fotos && x.fotos.length ? `<div style="margin-bottom:12px"><b>Inspección del auto (${x.fotos.length}/8 fotos)</b> <button class="btn" id="alFotosBtn" style="margin-left:8px">Ver fotos</button><div id="alFotos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:8px"></div></div>` : ""}
     ${x.personal && x.personal.length ? `<div style="margin-bottom:12px"><b>Personal (${x.personal.length})</b><div class="tblwrap"><table><thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Nacimiento</th><th>Actividad</th></tr></thead><tbody>${x.personal.map(p => `<tr><td>${esc(p.apellido)}, ${esc(p.nombre)}</td><td>${esc(p.dni)}</td><td>${esc(p.nacimiento)}</td><td>${esc(p.actividad)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
@@ -3534,7 +3534,7 @@ function openFicha(row){
     const waTexto = k => {
       const v = id => ($(id) ? $(id).value.trim() : "");
       const nom = String(row.Nombre || "").split(",").pop().trim().split(/\s+/)[0] || "";
-      const hola = `Hola${nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : ""}, te escribimos de Gosalbez Broker de Seguros`;
+      const hola = `¡Hola! Te escribimos de Gosalbez Broker de Seguros`;
       const ref = row.Patente ? ` del vehículo ${row.Patente}` : row["Siniestro compania"] ? ` N° ${row["Siniestro compania"]}` : "";
       const APP = "https://app.gosalbez.com.ar";
       // Accesos directos con vista previa (logo + sección) en WhatsApp
@@ -4201,7 +4201,7 @@ async function credFotoWhatsApp(r, btn){
   const telPol = (String([r.Celular, r.Telefono].filter(Boolean).join(" / ")).match(/\d[\d\s\-]{6,}\d/g) || []).map(x => x.replace(/\D/g, "")).find(x => x.length >= 8 && !/^(32614693|64247950)$/.test(x.slice(-8))) || "";
   const num = waNum((c && c.WhatsApp) || telPol);
   const nom = (String(r.Asegurado || r.Tomador || "").split(",").pop().trim().split(/\s+/)[0] || ""), nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
-  const texto = `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos la credencial de circulación vigente del vehículo ${pat} (póliza ${String(r.Poliza || "").trim()} de ${r.Compania || ""}). También la tenés siempre en nuestra app: https://app.gosalbez.com.ar/ir/cred/`;
+  const texto = `¡Hola! Te escribimos de Gosalbez Broker de Seguros. Te enviamos la credencial de circulación vigente del vehículo ${pat} (póliza ${String(r.Poliza || "").trim()} de ${r.Compania || ""}). También la tenés siempre en nuestra app: https://app.gosalbez.com.ar/ir/cred/`;
   const url = num ? `https://wa.me/${num}?text=${encodeURIComponent(texto)}` : `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
   btn.disabled = true; btn.textContent = "Armando la foto…";
   const pngP = credDatosPoliza(r).then(credPngBlob);
@@ -4377,7 +4377,7 @@ async function abrirContacto(r){
   const waTexto = quien => { const nom = String(quien || "").trim() && !/titular/i.test(quien) ? String(quien).trim().split(/\s+/)[0] : (String(aseg).split(",").pop().trim().split(/\s+/)[0] || "");
     const nomT = nom && !/^(hij|espos|mujer|marido|padre|madre|herman)/i.test(nom) ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
     const que = `${queTxt()} de tu seguro${pat ? " del vehículo " + pat : pol ? " (póliza " + pol + " de " + (r.Compania || "") + ")" : ""}`;
-    return `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. ${ctMails().length ? "Te enviamos por mail " + que : "Te compartimos " + que}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/mispol/`; };
+    return `¡Hola! Te escribimos de Gosalbez Broker de Seguros. ${ctMails().length ? "Te enviamos por mail " + que : "Te compartimos " + que}. También la tenés siempre a mano en nuestra app: https://app.gosalbez.com.ar/ir/mispol/`; };
   const waLink = () => { const c = ctSel().find(x => waNum(x.whatsapp)), n = c ? waNum(c.whatsapp) : "";
     const a = $("ctWaBtn"); a.href = n ? `https://wa.me/${n}?text=${encodeURIComponent(waTexto(c.nombre))}` : "#"; a.style.opacity = n ? "1" : ".45";
     a.textContent = n && ctSel().filter(x => waNum(x.whatsapp)).length > 1 ? "💬 WhatsApp al primero" : "💬 Avisarle por WhatsApp"; };
