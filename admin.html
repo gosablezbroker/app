@@ -1404,7 +1404,7 @@ function abrirPoliza(c){
   const caja = (sol, vacio) => `<div class="panelBox">${fichaSecciones(r, sol) || `<div class="muted" style="padding:0">${vacio}</div>`}</div>`;
   const secs = [
     {k: "datos", lab: "Póliza", html: caja(["Póliza", "Vigencia"], "Sin datos.")},
-    {k: "cli", lab: "Cliente", html: `<div id="polCliBox">${caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.")}</div>`},
+    {k: "cli", lab: "Cliente", html: `<div id="polCliBox">${caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.")}</div><div class="panelBox" id="polCtEd" style="margin-top:10px"></div>`},
     {k: "riesgo", lab: "Riesgo", html: caja(["Riesgo asegurado"], "No hay datos del riesgo asegurado.")},
     {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: (fichaSecciones(r, ["Importes"]) ? caja(["Importes"], "") : "") + planPagoHtml(r)},
     {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
@@ -1440,6 +1440,7 @@ function abrirPoliza(c){
   // Contactos guardados de la póliza (pueden ser varias personas)
   cargarContactos().then(m => { const c = m[ctClave(r)], el = $("polCts");
     if($("polCliBox")) $("polCliBox").innerHTML = caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.");
+    ctEditor(r, $("polCtEd"), () => { if($("polCliBox")) $("polCliBox").innerHTML = caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza."); });
     if(!el || !c || !c.Lista || !c.Lista.length) return;
     el.innerHTML = `<b>👥 ${c.Lista.length === 1 ? "Contacto" : c.Lista.length + " contactos"}:</b> ` + c.Lista.map(x => esc([x.nombre, x.email, x.whatsapp ? "WA " + x.whatsapp : ""].filter(Boolean).join(" · "))).join(" &nbsp;|&nbsp; "); }).catch(() => {});
   const gPrev = grupoDe(r);
@@ -4872,6 +4873,46 @@ function contactosDePoliza(r){
   return L;
 }
 const telLindo = t => { let d = String(t || "").replace(/\D/g, ""); if(d.length === 10 && d.startsWith("15")) d = "11" + d.slice(2); if(d.startsWith("549") && d.length === 13) d = d.slice(3); return d.length === 10 && d.startsWith("11") ? "11 " + d.slice(2, 6) + "-" + d.slice(6) : (d.length === 8 ? d.slice(0, 4) + "-" + d.slice(4) : d); };
+// Editor de contactos de una póliza (varias personas, cada una con mail y/o teléfono / WhatsApp).
+function ctEditor(r, box, alGuardar){
+  if(!box) return;
+  let L = contactosDePoliza(r).map(x => ({...x}));
+  const pintar = editando => {
+    if(!editando){
+      box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>📇 Contactos de la póliza</b><button type="button" class="btn sm pri" data-ced="1">✏️ Agregar / editar contactos</button></div>
+        <p class="muted" style="margin:4px 0 0;padding:0;font-size:.82rem">${L.length ? L.length + (L.length === 1 ? " contacto cargado." : " contactos cargados.") : "Todavía no hay contactos cargados."} Podés sumar varias personas (titular, familia, la empresa) con su mail y teléfono.</p><div id="ctEdMsg"></div>`;
+      box.querySelector("[data-ced]").onclick = () => { if(!L.length) L.push({nombre: "", email: "", whatsapp: ""}); pintar(true); };
+      return;
+    }
+    box.innerHTML = `<b style="display:block;margin-bottom:6px">📇 Contactos de la póliza</b>` + L.map((c, i) => `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 6px;padding:6px 8px;border:1px solid var(--bd);border-radius:10px">
+        <b style="font-size:.8rem;min-width:74px">Contacto ${i + 1}</b>
+        <input data-en="${i}" value="${esc(c.nombre)}" placeholder="${i ? "Quién es (ej: hijo)" : "Titular"}" style="flex:1 1 100px;min-width:90px">
+        <input data-ee="${i}" value="${esc(c.email)}" inputmode="email" placeholder="mail" style="flex:2 1 170px;min-width:150px">
+        <input data-ew="${i}" value="${esc(telLindo(c.whatsapp))}" inputmode="tel" placeholder="Celular / WhatsApp" style="flex:1 1 120px;min-width:110px">
+        <button type="button" class="btn sm" data-ex="${i}" title="Quitar">✕</button></div>`).join("") +
+      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn sm" data-eadd="1">+ Agregar contacto</button><button type="button" class="btn sm pri" data-esav="1">💾 Guardar contactos</button><button type="button" class="btn sm" data-ecan="1">Cancelar</button></div><div id="ctEdMsg" style="margin-top:8px"></div>`;
+    const leer = () => { box.querySelectorAll("[data-en]").forEach(x => L[+x.dataset.en].nombre = x.value); box.querySelectorAll("[data-ee]").forEach(x => L[+x.dataset.ee].email = x.value.trim()); box.querySelectorAll("[data-ew]").forEach(x => L[+x.dataset.ew].whatsapp = x.value.trim()); };
+    box.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { leer(); L.splice(+b.dataset.ex, 1); if(!L.length) L.push({nombre: "", email: "", whatsapp: ""}); pintar(true); });
+    box.querySelector("[data-eadd]").onclick = () => { leer(); L.push({nombre: "", email: "", whatsapp: ""}); pintar(true); const ins = box.querySelectorAll("[data-en]"); ins[ins.length - 1].focus(); };
+    box.querySelector("[data-ecan]").onclick = () => { L = contactosDePoliza(r).map(x => ({...x})); pintar(false); };
+    box.querySelector("[data-esav]").onclick = async ev => {
+      leer(); const b = ev.target, m = box.querySelector("#ctEdMsg");
+      const lista = L.map(c => ({nombre: c.nombre.trim(), email: c.email.trim().toLowerCase(), whatsapp: c.whatsapp.replace(/\D/g, "")})).filter(c => c.email || c.whatsapp);
+      const mal = lista.find(c => c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)); if(mal){ m.innerHTML = `<div class="err">El mail ${esc(mal.email)} no es válido.</div>`; return; }
+      if(lista.some(c => /gosalbez/i.test(c.email) || /^(32614693|64247950)$/.test(c.whatsapp.slice(-8)))){ m.innerHTML = `<div class="err">Ese es un dato nuestro, no del cliente.</div>`; return; }
+      b.disabled = true; b.textContent = "Guardando…";
+      try{
+        const pat = String(r.Patente || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const x = await apiPost({action:"admin_contacto_guardar", key:KEY, patente:pat, poliza:r.Poliza || "", compania:r.Compania || "", asegurado:r.Asegurado || r.Tomador || r.Cliente || "", lista});
+        if(!x.ok) throw new Error(x.error || "No se pudo guardar.");
+        await cargarContactos(); CONTACTOS[x.clave] = {Clave:x.clave, Email:x.email, WhatsApp:x.whatsapp, Lista:x.lista || lista};
+        L = contactosDePoliza(r).map(y => ({...y})); pintar(false);
+        box.querySelector("#ctEdMsg").innerHTML = `<div class="ok">Contactos guardados.</div>`; if(alGuardar) alGuardar();
+      }catch(e){ m.innerHTML = `<div class="err">${esc(e.message || "No se pudo conectar.")}</div>`; b.disabled = false; b.textContent = "💾 Guardar contactos"; }
+    };
+  };
+  pintar(false);
+}
 function fichaSecciones(r, solo){
   const num = v => { const n = Number(v); return v === "" || v == null || isNaN(n) ? v : n.toLocaleString("es-AR", {maximumFractionDigits: 2}); };
   const seccion = (titulo, pares) => {
