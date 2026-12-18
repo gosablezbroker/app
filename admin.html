@@ -4097,10 +4097,16 @@ const CRED_COMP = {
   "ALLIANZ":{name:"Allianz",tel:"0800-888-24324",logo:""},
   "MAPFRE":{name:"Mapfre",tel:"0800-999-7424",logo:"assets/logos/mapfre.png"}
 };
+// Busca la compañía sin importar mayúsculas, tildes ni texto extra ("Río Uruguay" = "RIO URUGUAY", "Swiss Medical Seguros" = "SMG").
+function credComp(nombre){
+  const k = String(nombre || "").trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+  if(!k) return null; if(CRED_COMP[k]) return CRED_COMP[k];
+  const hit = Object.keys(CRED_COMP).find(c => k.startsWith(c) || k.includes(c)); return hit ? CRED_COMP[hit] : null;
+}
 function credDeForm(){ const g = id => ($("v_" + id) || {}).value || ""; return {Patente:g("Patente"), Poliza:g("Poliza"), Compania:g("Compania"), Asegurado:g("Asegurado"), Marca:g("Marca"), Modelo:g("Modelo"), Anio:g("Anio"), Chasis:g("Chasis"), Motor:g("Motor"), Inicio:g("Inicio"), Fin:g("Fin")}; }
 function credFecha(v){ if(!v) return "-"; const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}/${m[2]}/${m[1]}`; const d = parseDateFlexible(v); return d ? d.toLocaleDateString("es-AR") : String(v); }
 function credHtml(r){
-  const ci = CRED_COMP[String(r.Compania || "").trim().toUpperCase()] || null, nom = ci ? ci.name : (r.Compania || "-"), grua = ci ? ci.tel : "11 2747-4286";
+  const ci = credComp(r.Compania), nom = ci ? ci.name : (r.Compania || "-"), grua = ci ? ci.tel : "11 2747-4286";
   const fin = parseDateFlexible(r.Fin), hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const vig = fin ? (fin >= hoy) : null, chip = vig === null ? "" : `<span style="background:${vig ? "#1a7a4c" : "#b3392f"};color:#fff;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:4px 12px;border-radius:99px">${vig ? "Vigente" : "Vencida"}</span>`;
   const e = v => esc(v || "-"), F = (t, v, w) => `<div style="${w ? "grid-column:1/-1;" : ""}"><span style="display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#5b6478;font-weight:600">${t}</span><b style="display:block;font-size:14px;margin-top:2px;word-break:break-word">${e(v)}</b></div>`;
@@ -4115,6 +4121,7 @@ function credHtml(r){
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;padding:18px 16px">${F("Asegurado", r.Asegurado, 1)}${F("Compañía", nom)}${F("N° de póliza", r.Poliza)}${F("Chasis", r.Chasis)}${F("Motor", r.Motor)}</div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:#0f2149;color:#fff"><span style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.85;font-weight:600">Teléfono de grúa / asistencia</span><b style="font-size:18px;font-weight:800">${esc(grua)}</b></div>
     <p style="margin:0;padding:12px 16px 4px;color:#5b6478;font-size:10px;line-height:1.4;text-align:justify">La posesión de este comprobante obligatorio será prueba suficiente de la vigencia del seguro obligatorio de automotores por el artículo 68 de la Ley N° 24.449. Conforme el artículo 2 de la Disposición N° 70/2009 de la AGENCIA NACIONAL DE SEGURIDAD VIAL, la falta de portación del recibo de pago de la prima del seguro obligatorio por parte del conductor del vehículo, no podrá ser aducida por la autoridad de constatación para determinar el incumplimiento de los requisitos para la circulación.</p>
+    <p style="margin:0;padding:8px 16px 0;color:#122246;font-size:10.5px;line-height:1.4;text-align:center"><b>Esta credencial es copia de la póliza emitida por ${esc(nom)} bajo el número de póliza ${esc(r.Poliza || "-")}.</b></p>
     <p style="margin:0;padding:6px 16px 14px;text-align:center;font-weight:600;color:#122246;font-size:10px">Emitida por Gosalbez Broker de Seguros el ${new Date().toLocaleDateString("es-AR")} · WhatsApp 11 2747-4286 · consultas@gosalbez.com.ar</p></div>`;
 }
 // Certificado de cobertura: usa los datos de la cartera (cobertura, suma, tomador, etc.) para la misma póliza y patente.
@@ -4128,7 +4135,7 @@ async function certDatos(r){
 }
 const CERT_RC_LIMITE = "$208.000.000,00"; // límite máximo por evento (Res. SSN 39927): actualizarlo cuando cambie
 function certHtml(r){
-  const ci = CRED_COMP[String(r.Compania || "").trim().toUpperCase()] || null, nom = ci ? ci.name : (r.Compania || "-");
+  const ci = credComp(r.Compania), nom = ci ? ci.name : (r.Compania || "-");
   const e = v => esc(v == null || v === "" ? "-" : v), suma = num(r.Suma);
   const par = (t, v) => `<td style="padding:7px 12px;vertical-align:top;width:50%"><span style="display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#5b6478;font-weight:700">${t}</span><b style="display:block;font-size:14px;margin-top:2px;word-break:break-word">${e(v)}</b></td>`;
   const grid = pares => { let h = ""; for(let k = 0; k < pares.length; k += 2) h += `<tr style="${(k / 2) % 2 ? "" : "background:#f3f6fc"}">${par(pares[k][0], pares[k][1])}${pares[k + 1] ? par(pares[k + 1][0], pares[k + 1][1]) : "<td></td>"}</tr>`; return h; };
@@ -5513,7 +5520,7 @@ function solForm(x){
 const solNro = x => x.NroSolicitud ? x.NroSolicitud : x.Id;
 function solCertHtml(x, sinNomina){
   const det = solDet(x), tp = solTipo(x.Ramo), veh = tp === "auto" || tp === "moto", V = det.vehiculo || {};
-  const ci = CRED_COMP[String(x.Compania || "").trim().toUpperCase()] || null, nom = ci ? ci.name : (x.Compania || "-");
+  const ci = credComp(x.Compania), nom = ci ? ci.name : (x.Compania || "-");
   const e = v => esc(v == null || v === "" ? "-" : v);
   const par = (t, v) => `<td style="padding:7px 12px;vertical-align:top;width:50%"><span style="display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#5b6478;font-weight:700">${t}</span><b style="display:block;font-size:14px;margin-top:2px;word-break:break-word">${e(v)}</b></td>`;
   const grid = pares => { let h = ""; for(let k = 0; k < pares.length; k += 2) h += `<tr style="${(k / 2) % 2 ? "" : "background:#f3f6fc"}">${par(pares[k][0], pares[k][1])}${pares[k + 1] ? par(pares[k + 1][0], pares[k + 1][1]) : "<td></td>"}</tr>`; return h; };
