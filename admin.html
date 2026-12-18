@@ -1404,7 +1404,7 @@ function abrirPoliza(c){
   const caja = (sol, vacio) => `<div class="panelBox">${fichaSecciones(r, sol) || `<div class="muted" style="padding:0">${vacio}</div>`}</div>`;
   const secs = [
     {k: "datos", lab: "Póliza", html: caja(["Póliza", "Vigencia"], "Sin datos.")},
-    {k: "cli", lab: "Cliente", html: caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.")},
+    {k: "cli", lab: "Cliente", html: `<div id="polCliBox">${caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.")}</div>`},
     {k: "riesgo", lab: "Riesgo", html: caja(["Riesgo asegurado"], "No hay datos del riesgo asegurado.")},
     {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: (fichaSecciones(r, ["Importes"]) ? caja(["Importes"], "") : "") + planPagoHtml(r)},
     {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
@@ -1438,7 +1438,9 @@ function abrirPoliza(c){
   if($("credFotoWa")) $("credFotoWa").onclick = () => credFotoWhatsApp(r, $("credFotoWa"));
   if($("credFotoWa")) cargarContactos().catch(() => {}); // así el WhatsApp guardado del cliente ya está a mano al tocar el botón
   // Contactos guardados de la póliza (pueden ser varias personas)
-  cargarContactos().then(m => { const c = m[ctClave(r)], el = $("polCts"); if(!el || !c || !c.Lista || !c.Lista.length) return;
+  cargarContactos().then(m => { const c = m[ctClave(r)], el = $("polCts");
+    if($("polCliBox")) $("polCliBox").innerHTML = caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.");
+    if(!el || !c || !c.Lista || !c.Lista.length) return;
     el.innerHTML = `<b>👥 ${c.Lista.length === 1 ? "Contacto" : c.Lista.length + " contactos"}:</b> ` + c.Lista.map(x => esc([x.nombre, x.email, x.whatsapp ? "WA " + x.whatsapp : ""].filter(Boolean).join(" · "))).join(" &nbsp;|&nbsp; "); }).catch(() => {});
   const gPrev = grupoDe(r);
   $("polGr").onchange = async e => {
@@ -4859,16 +4861,28 @@ function riesgoDe(r){
 function fichaPoliza(r, cols){
   return `<tr class="det hide"><td colspan="${cols}" style="white-space:normal;background:var(--card);padding:12px 14px"><div style="margin:0 0 10px">${ctBoton(r)}</div>${fichaSecciones(r)}</td></tr>`;
 }
+// Contactos de una póliza: los guardados primero y después los que vienen de la compañía, sin repetir y sin nuestros datos.
+function contactosDePoliza(r){
+  const u8 = t => String(t || "").replace(/\D/g, "").slice(-8), nuestroT = t => /^(32614693|64247950)$/.test(u8(t)), nuestroM = m => /gosalbez/i.test(m || "");
+  const c = (typeof CONTACTOS !== "undefined" && CONTACTOS) ? CONTACTOS[ctClave(r)] : null;
+  const L = ((c && c.Lista) || []).map(x => ({nombre: x.nombre || "", email: nuestroM(x.email) ? "" : (x.email || ""), whatsapp: nuestroT(x.whatsapp) ? "" : (x.whatsapp || "")})).filter(x => x.email || x.whatsapp);
+  const ms = String(r.Email || "").split(/[;,\s\/]+/).map(x => x.trim().toLowerCase()).filter(x => x.includes("@") && !nuestroM(x) && !L.some(y => y.email.toLowerCase() === x));
+  const ts = (String([r.Celular, r.Telefono].filter(Boolean).join(" / ")).match(/\d[\d\s\-]{6,}\d/g) || []).map(x => x.replace(/\D/g, "")).filter((x, i, a) => x.length >= 8 && !nuestroT(x) && !/^(\d)\1+$/.test(x.slice(-8)) && a.indexOf(x) === i && !L.some(y => y.whatsapp && u8(y.whatsapp) === u8(x)));
+  for(let i = 0; i < Math.max(ms.length, ts.length); i++) L.push({nombre: "", email: ms[i] || "", whatsapp: ts[i] || ""});
+  return L;
+}
+const telLindo = t => { let d = String(t || "").replace(/\D/g, ""); if(d.length === 10 && d.startsWith("15")) d = "11" + d.slice(2); if(d.startsWith("549") && d.length === 13) d = d.slice(3); return d.length === 10 && d.startsWith("11") ? "11 " + d.slice(2, 6) + "-" + d.slice(6) : (d.length === 8 ? d.slice(0, 4) + "-" + d.slice(4) : d); };
 function fichaSecciones(r, solo){
   const num = v => { const n = Number(v); return v === "" || v == null || isNaN(n) ? v : n.toLocaleString("es-AR", {maximumFractionDigits: 2}); };
   const seccion = (titulo, pares) => {
     if(solo && !solo.includes(titulo)) return "";
-    const it = pares.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "").map(([k, v]) => `<div><span class="muted">${esc(k)}</span><br><strong>${esc(v)}</strong></div>`).join("");
+    const it = pares.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "").map(([k, v]) => `<div style="min-width:0"><span class="muted">${esc(k)}</span><br><strong style="white-space:pre-line;overflow-wrap:anywhere">${esc(v)}</strong></div>`).join("");
     return it ? `<div style="margin:6px 0 12px"><div style="font-weight:800;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin-bottom:6px">${esc(titulo)}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 18px">${it}</div></div>` : "";
   };
   const rd = riesgoDe(r);
   const h = seccion("Póliza", [["Compañía", r.Compania], ["Póliza", r.Poliza], ["Endoso", r.Endoso], ["Ramo", r.Ramo], ["Estado", r.Estado], ["Tipo de renovación", r.Renovacion], ["Id referencia", r.IdRef], ["Productor", r.Productor]]) +
-    seccion("Asegurado", [["Tomador", r.Tomador], ["Asegurado", r.Asegurado || r.Cliente], ["CUIT", r.CUIT], ["DNI", r.DNI], ["Email", r.Email], ["Teléfono", r.Telefono], ["Domicilio", r.Domicilio]]) +
+    seccion("Asegurado", [["Tomador", r.Tomador], ["Asegurado", r.Asegurado || r.Cliente], ["CUIT", r.CUIT], ["DNI", r.DNI], ["Domicilio", r.Domicilio]].concat(
+      contactosDePoliza(r).map((x, i) => ["Contacto " + (i + 1) + (x.nombre ? " · " + x.nombre : ""), [x.email ? "✉ " + x.email : "", x.whatsapp ? "📱 " + telLindo(x.whatsapp) : ""].filter(Boolean).join("\n")]))) +
     seccion("Riesgo asegurado", rd.campos.concat(r.Cobertura ? [["Cobertura", r.Cobertura]] : [])) +
     seccion("Vigencia", [["Desde", r.Inicio], ["Hasta", r.Fin]]) +
     seccion("Importes", [["Suma asegurada", num(r.Suma)], ["Prima", num(r.Prima)], ["Premio", num(r.Premio)], ["Cuotas", r.Cuotas], ["Próxima cuota", r.ProximaCuota]]);
