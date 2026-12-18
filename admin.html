@@ -4152,7 +4152,7 @@ async function credFotoWhatsApp(r, btn){
   const old = btn.textContent, msg = $("credMsg"), pat = normPat(r.Patente);
   // Todo lo que necesita "el clic" (copiar y abrir ventana) se hace antes de cualquier espera.
   const c = (typeof CONTACTOS !== "undefined" && CONTACTOS) ? CONTACTOS[ctClave(r)] : null;
-  const telPol = (String([r.Celular, r.Telefono].filter(Boolean).join(" / ")).match(/\d[\d\s\-]{6,}\d/g) || []).map(x => x.replace(/\D/g, "")).find(x => x.length >= 8 && !/1132614693|1164247950/.test(x)) || "";
+  const telPol = (String([r.Celular, r.Telefono].filter(Boolean).join(" / ")).match(/\d[\d\s\-]{6,}\d/g) || []).map(x => x.replace(/\D/g, "")).find(x => x.length >= 8 && !/^(32614693|64247950)$/.test(x.slice(-8))) || "";
   const num = waNum((c && c.WhatsApp) || telPol);
   const nom = (String(r.Asegurado || r.Tomador || "").split(",").pop().trim().split(/\s+/)[0] || ""), nomT = nom ? " " + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : "";
   const texto = `Hola${nomT}, te escribimos de Gosalbez Broker de Seguros. Te enviamos la credencial de circulación vigente del vehículo ${pat} (póliza ${String(r.Poliza || "").trim()} de ${r.Compania || ""}). También la tenés siempre en nuestra app: https://app.gosalbez.com.ar/ir/cred/`;
@@ -4267,7 +4267,7 @@ async function abrirContacto(r){
   $("ctInfo").innerHTML = `<b>${esc(aseg || "-")}</b><br><span class="muted">${[r.Compania, r.Poliza ? "Póliza " + r.Poliza : "", r.Ramo, pat ? "Patente " + pat : "", [r.Marca, r.Modelo].filter(Boolean).join(" ")].filter(Boolean).map(esc).join(" · ")}</span>`;
   $("ctEnvios").innerHTML = ""; msg.innerHTML = ""; $("ctNota").value = ""; $("ctExtraList").innerHTML = "";
   // Contactos de la póliza: varias personas, cada una con mail y/o WhatsApp. Nunca se proponen nuestros propios datos.
-  const esNuestroMail = m => /gosalbez/i.test(m), esNuestroTel = t => /1132614693|1164247950/.test(String(t).replace(/\D/g, ""));
+  const esNuestroMail = m => /gosalbez/i.test(m), esNuestroTel = t => /^(32614693|64247950)$/.test(String(t).replace(/\D/g, "").slice(-8));
   let cts = [];
   { const ms = String(r.Email || "").split(/[;,\s\/]+/).map(x => x.trim().toLowerCase()).filter(x => x.includes("@") && !esNuestroMail(x));
     const ts = (String([r.Celular, r.Telefono].filter(Boolean).join(" / ")).match(/\d[\d\s\-]{6,}\d/g) || []).map(x => x.replace(/\D/g, "")).filter(x => x.length >= 8 && !esNuestroTel(x) && !/^(\d)\1+$/.test(x.slice(-8)));
@@ -4278,9 +4278,9 @@ async function abrirContacto(r){
   const pintarCts = () => {
     $("ctLista").innerHTML = cts.map((c, i) => `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 6px;padding:6px 8px;border:1px solid var(--bd);border-radius:10px">
       <input type="checkbox" data-cs="${i}" ${c.sel ? "checked" : ""} style="width:auto" title="Mandarle el mail a este contacto">
-      <input data-cn="${i}" value="${esc(c.nombre)}" placeholder="${i ? "Quién es (ej: hijo, esposa)" : "Titular"}" style="flex:1 1 120px;min-width:100px">
-      <input data-ce="${i}" value="${esc(c.email)}" inputmode="email" placeholder="mail" style="flex:2 1 180px;min-width:150px">
-      <input data-cw="${i}" value="${esc(c.whatsapp)}" inputmode="tel" placeholder="WhatsApp (11 2345-6789)" style="flex:1 1 130px;min-width:120px">
+      <input data-cn="${i}" value="${esc(c.nombre)}" placeholder="${i ? "Quién es (ej: hijo, esposa)" : "Titular"}" style="flex:1 1 90px;min-width:80px">
+      <input data-ce="${i}" value="${esc(c.email)}" inputmode="email" placeholder="mail" style="flex:2 1 160px;min-width:140px">
+      <input data-cw="${i}" value="${esc(c.whatsapp)}" inputmode="tel" placeholder="WhatsApp (11 2345-6789)" style="flex:1 1 110px;min-width:100px">
       <a class="btn sm" data-cwa="${i}" target="_blank" rel="noopener" title="Abrir WhatsApp con este contacto" style="${waNum(c.whatsapp) ? "" : "opacity:.4"}">💬</a>
       <button type="button" class="btn sm" data-cx="${i}" title="Quitar este contacto">✕</button></div>`).join("");
     const L = $("ctLista");
