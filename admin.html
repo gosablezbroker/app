@@ -780,7 +780,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
             <button type="button" class="btn sm" id="ctRecSolo">🔔 Guardar solo el recordatorio</button>
           </div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="ctEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar por mail</button><a class="btn" id="ctWaBtn" target="_blank" rel="noopener">💬 Avisarle por WhatsApp</a><button class="btn" id="ctPrueba">Mandarme una prueba</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="ctEnviar" style="background:#16a34a;border-color:#16a34a">✉ Enviar por mail</button><a class="btn" id="ctWaBtn" target="_blank" rel="noopener">💬 Avisarle por WhatsApp</a><label id="ctWaFotoL" class="hide" style="display:inline-flex;gap:6px;align-items:center;font-size:.84rem;cursor:pointer"><input type="checkbox" id="ctWaFoto" style="width:auto" checked> 🪪 con foto de la credencial</label><button class="btn" id="ctPrueba">Mandarme una prueba</button></div>
         <p class="muted" style="margin:8px 0 0;padding:0;font-size:.8rem">El mail sale con copia a consultas@ y queda registrado como enviado. La prueba llega solo a consultas@ y no se registra.</p>
         <div id="ctMsg" style="margin-top:10px"></div>
       </div>
@@ -4167,12 +4167,32 @@ function certHtml(r){
 // Imagen PNG de nuestra credencial (para copiar y pegar en WhatsApp o compartir).
 async function credPngBlob(d){
   if(!window.html2canvas) throw new Error("No cargó el generador de imágenes. Recargá la página (Ctrl+F5).");
-  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:8px;width:560px"; host.innerHTML = credHtml(d); document.body.appendChild(host);
+  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:10px;display:inline-block;width:auto"; host.innerHTML = credHtml(d); document.body.appendChild(host);
   try{
     await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
     const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
     return await new Promise(ok => cv.toBlob(ok, "image/png"));
   } finally { host.remove(); }
+}
+// Abre WhatsApp con el texto y, si se pide, la foto de la credencial (la misma imagen que va en el mail).
+// En el celu usa "Compartir"; en la compu copia la foto y abre el chat para pegarla con Ctrl+V.
+async function waConCredencial(r, url, texto, msgEl, conFoto, num){
+  const pat = normPat(r.Patente);
+  if(!conFoto){ window.open(url, "_blank"); return; }
+  const pngP = credDatosPoliza(r).then(credPngBlob);
+  const movil = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && !!navigator.canShare;
+  if(movil){
+    const f = new File([await pngP], "Credencial " + pat + ".png", {type: "image/png"});
+    if(navigator.canShare({files: [f]})){ await navigator.share({files: [f], text: texto}); if(msgEl) msgEl.innerHTML = "✔ Elegí WhatsApp y el contacto en el menú Compartir."; return; }
+    descargarBlob(f, f.name); window.open(url, "_blank"); if(msgEl) msgEl.innerHTML = "Se descargó la foto: en WhatsApp adjuntala con el clip 📎."; return;
+  }
+  const copia = navigator.clipboard && window.ClipboardItem ? navigator.clipboard.write([new ClipboardItem({"image/png": pngP})]) : Promise.reject(new Error("sin portapapeles"));
+  const w = window.open("about:blank", "_blank");
+  let copiada = false; try{ await copia; copiada = true; }catch(e){}
+  if(w) w.location = url; else window.open(url, "_blank");
+  if(!msgEl) return;
+  if(copiada) msgEl.innerHTML = `<div class="ok"><b>✔ Foto de la credencial copiada.</b> En el chat de WhatsApp que se abrió tocá <b>Ctrl+V</b> (pegar) y Enviar: va la foto con el mensaje.${num ? "" : " (No hay celular cargado: elegí el contacto en WhatsApp.)"}</div>`;
+  else { descargarBlob(await pngP, "Credencial " + pat + ".png"); msgEl.innerHTML = `<div class="ok">No se pudo copiar la foto: se descargó como imagen. En WhatsApp tocá el clip 📎 y adjuntala.</div>`; }
 }
 // Foto de la credencial por WhatsApp: en el celu abre "Compartir"; en la compu la copia y abre el chat para pegarla (Ctrl+V).
 async function credFotoWhatsApp(r, btn){
@@ -4204,7 +4224,7 @@ async function credFotoWhatsApp(r, btn){
 }
 async function credImgB64(d){
   if(!window.html2canvas) throw new Error("No cargó el generador de imágenes. Recargá la página (Ctrl+F5).");
-  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:6px;width:560px"; host.innerHTML = credHtml(d); document.body.appendChild(host);
+  const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;background:#fff;padding:10px;display:inline-block;width:auto"; host.innerHTML = credHtml(d); document.body.appendChild(host);
   try{
     await Promise.all([...host.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; })));
     const cv = await html2canvas(host, {scale:2, backgroundColor:"#ffffff", useCORS:true, logging:false});
@@ -4317,7 +4337,7 @@ async function abrirContacto(r){
     L.querySelectorAll("[data-ce]").forEach(x => x.oninput = () => { cts[+x.dataset.ce].email = x.value.trim(); waLink(); });
     L.querySelectorAll("[data-cw]").forEach(x => x.oninput = () => { cts[+x.dataset.cw].whatsapp = x.value; waLink(); });
     L.querySelectorAll("[data-cx]").forEach(x => x.onclick = () => { cts.splice(+x.dataset.cx, 1); if(!cts.length) cts.push({nombre: "", email: "", whatsapp: "", sel: true}); pintarCts(); waLink(); });
-    L.querySelectorAll("[data-cwa]").forEach(a => a.onclick = e => { const c = cts[+a.dataset.cwa], n = waNum(c.whatsapp); if(!n){ e.preventDefault(); msg.innerHTML = `<div class="err">Ese contacto no tiene WhatsApp cargado.</div>`; return; } a.href = `https://wa.me/${n}?text=${encodeURIComponent(waTexto(c.nombre))}`; });
+    L.querySelectorAll("[data-cwa]").forEach(a => a.onclick = e => waAbrir(cts[+a.dataset.cwa], e));
   };
   $("ctAgregar").onclick = () => { cts.push({nombre: "", email: "", whatsapp: "", sel: true}); pintarCts(); const ins = $("ctLista").querySelectorAll("[data-cn]"); ins[ins.length - 1].focus(); };
   // Recordatorio de vencimiento
@@ -4362,7 +4382,10 @@ async function abrirContacto(r){
   const waLink = () => { const c = ctSel().find(x => waNum(x.whatsapp)), n = c ? waNum(c.whatsapp) : "";
     const a = $("ctWaBtn"); a.href = n ? `https://wa.me/${n}?text=${encodeURIComponent(waTexto(c.nombre))}` : "#"; a.style.opacity = n ? "1" : ".45";
     a.textContent = n && ctSel().filter(x => waNum(x.whatsapp)).length > 1 ? "💬 WhatsApp al primero" : "💬 Avisarle por WhatsApp"; };
-  $("ctWaBtn").onclick = e => { if(!waNum(ctPrimerWa())){ e.preventDefault(); msg.innerHTML = `<div class="err">Escribí primero el WhatsApp de algún contacto.</div>`; } };
+  $("ctWaFotoL").classList.toggle("hide", !cred);
+  const waAbrir = async (c, e) => { e.preventDefault(); const n = c ? waNum(c.whatsapp) : ""; if(!n){ msg.innerHTML = `<div class="err">Escribí primero el WhatsApp de ${c ? "ese contacto" : "algún contacto"}.</div>`; return; }
+    const txt = waTexto(c.nombre); try{ await waConCredencial(r, `https://wa.me/${n}?text=${encodeURIComponent(txt)}`, txt, msg, cred && $("ctWaFoto").checked, n); }catch(err){ if(err && err.name !== "AbortError") msg.innerHTML = `<div class="err">${esc(err.message || "No se pudo armar la foto.")}</div>`; } };
+  $("ctWaBtn").onclick = e => waAbrir(ctSel().find(x => waNum(x.whatsapp)), e);
   const pintarExtras = () => { $("ctExtraList").innerHTML = extras.map((f, k) => `<span class="chip" style="cursor:default;display:inline-flex;gap:6px;align-items:center;margin:0 6px 6px 0">📎 ${esc(f.name)} <button type="button" data-cxq="${k}" style="border:0;background:none;cursor:pointer;font-weight:800" title="Quitar">✕</button></span>`).join("");
     $("ctExtraList").querySelectorAll("[data-cxq]").forEach(b => b.onclick = () => { extras.splice(Number(b.dataset.cxq), 1); pintarExtras(); waLink(); }); };
   $("ctExtra").onchange = () => { const fs = [...$("ctExtra").files]; const grandes = fs.filter(f => f.size > MAX_DOC_MB * 1024 * 1024);
