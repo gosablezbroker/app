@@ -5860,6 +5860,10 @@ function ppLeer(lines){
   const cia = ppCompania(t), {pol, end} = ppPoliza(lines, t, cia), vig = ppVigencia(t);
   let ramo = ppRamo(t, lines);
   const pat = ppPatente(t), veh = ppVehiculo(lines, t);
+  // Meridional y otras: "Vehículo: HONDA - HR-V 1.8 EX CVT" y el año en un cuadro "AÑO / 2018"
+  if(!veh.Marca){ const vm = t.match(/Veh[íi]culo\s*:\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9 .]{1,25}?)\s+-\s+([^\n]{2,60})/); if(vm){ veh.Marca = vm[1].trim(); veh.Modelo = veh.Modelo || vm[2].trim(); } }
+  if(!veh.Marca){ const mi = lines.findIndex(l => /^\s*MARCA\s*$/i.test(l)); if(mi >= 0 && lines[mi + 1]) veh.Marca = lines[mi + 1].trim(); const oi = lines.findIndex(l => /^\s*MODELO\s*$/i.test(l)); if(oi >= 0 && lines[oi + 1] && !veh.Modelo) veh.Modelo = lines[oi + 1].trim(); }
+  if(!veh.Anio){ const ai = lines.findIndex(l => /^\s*A[ÑN]O\s*$/i.test(l)); const am = ai >= 0 && (lines[ai + 1] || "").match(/\b(19[5-9]\d|20[0-4]\d)\b/); if(am) veh.Anio = am[1]; }
   if(pat && !/Automot|Motoveh/.test(ramo)) ramo = /MOTOVEH|MOTOCICL/i.test(t) ? "Motovehículos" : "Automotores";
   const cuits = (t.match(/\b(\d{2})-?(\d{8})-?(\d)\b/g) || []).map(x => x.replace(/\D/g, "")).filter(x => x.length === 11 && /^(20|23|24|27|30|33|34)/.test(x) && !PP_CUIT_CIAS.test(x));
   const dni = (t.match(/\bD\.?N\.?I\.?(?:\/CUIT\/CUIL)?\s*[-:Nº°]*\s*(\d{1,2}\.?\d{3}\.?\d{3})\b/i) || [])[1] || "";
