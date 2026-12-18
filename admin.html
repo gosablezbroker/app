@@ -4336,7 +4336,7 @@ async function abrirContacto(r){
     L.querySelectorAll("[data-cs]").forEach(x => x.onchange = () => { cts[+x.dataset.cs].sel = x.checked; waLink(); });
     L.querySelectorAll("[data-cn]").forEach(x => x.oninput = () => { cts[+x.dataset.cn].nombre = x.value; waLink(); });
     L.querySelectorAll("[data-ce]").forEach(x => x.oninput = () => { cts[+x.dataset.ce].email = x.value.trim(); waLink(); });
-    L.querySelectorAll("[data-cw]").forEach(x => x.oninput = () => { cts[+x.dataset.cw].whatsapp = x.value; waLink(); });
+    L.querySelectorAll("[data-cw]").forEach(x => x.oninput = () => { cts[+x.dataset.cw].whatsapp = x.value; const a = L.querySelector(`[data-cwa="${x.dataset.cw}"]`); if(a) a.style.opacity = waNum(x.value) ? "1" : ".4"; waLink(); });
     L.querySelectorAll("[data-cx]").forEach(x => x.onclick = () => { cts.splice(+x.dataset.cx, 1); if(!cts.length) cts.push({nombre: "", email: "", whatsapp: "", sel: true}); pintarCts(); waLink(); });
     L.querySelectorAll("[data-cwa]").forEach(a => a.onclick = e => waAbrir(cts[+a.dataset.cwa], e));
   };
@@ -4405,6 +4405,8 @@ async function abrirContacto(r){
   pintarDocs();
   const guardar = async () => {
     const lista = cts.map(c => ({nombre: c.nombre.trim(), email: c.email.trim(), whatsapp: c.whatsapp.trim()})).filter(c => c.email || c.whatsapp);
+    const nuestro = lista.find(c => esNuestroMail(c.email) || esNuestroTel(c.whatsapp));
+    if(nuestro) throw {msg: `No se guarda: ${esNuestroMail(nuestro.email) ? nuestro.email : nuestro.whatsapp} es un dato nuestro (de Gosalbez), no del cliente. Cargá el mail o celular del cliente.`};
     const res = await apiPost({action:"admin_contacto_guardar", key:KEY, patente:pat, poliza:r.Poliza || "", compania:r.Compania || "", asegurado:aseg, lista});
     if(!res.ok) throw {msg: res.error};
     if(CONTACTOS) CONTACTOS[res.clave] = {Clave:res.clave, Email:res.email, WhatsApp:res.whatsapp, Lista:res.lista || lista};
@@ -4425,7 +4427,7 @@ async function abrirContacto(r){
     const lista = (conImg ? ["Nuestra credencial en el cuerpo del mail"] : []).concat(ds.map(d => d.tipo === "Poliza" ? "Póliza" : d.tipo === "Mercosur" ? "Certificado Mercosur" : d.tipo)).concat(gen ? ["Credencial (nuestra, en PDF)"] : []).concat(extras.map(f => f.name));
     if(!prueba && !confirm(`¿Enviarle a ${mail}?\n\n• ${lista.join("\n• ")}`)) return;
     msg.innerHTML = "";
-    if(!prueba){ av("Guardando contacto…"); await guardar(); }
+    if(!prueba){ av("Guardando contacto…"); try{ await guardar(); }catch(e){ if(!/dato nuestro/.test((e && e.msg) || "")) throw e; } }
     let credPdf = "", credImg = "";
     if(gen || conImg){ av("Armando la credencial…"); const dat = await apiPost({action:"admin_credencial_enviar", key:KEY, patente:pat, soloDatos:true}).catch(() => ({ok:false}));
       // La credencial lleva SIEMPRE la póliza y la vigencia de esta póliza (la misma que el frente de póliza que se envía).
