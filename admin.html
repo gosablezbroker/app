@@ -347,7 +347,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="COB" data-tab="Cobranza">Detalle de pagos</button>
         <button class="tab" data-sec="MCO" data-tab="Multicot">Cotizar autos</button>
         <button class="tab" data-sec="VEN" data-tab="Vencimientos">Vencimientos</button>
-        <button class="tab" data-sec="GAC" data-tab="CliPol">Clientes: pólizas y siniestros</button>
+        <button class="tab" data-sec="GAC" data-tab="CliPol">Clientes y sus pólizas</button>
         <button class="tab" data-sec="GAC" data-tab="UsuApp">Usuarios de la app</button>
         <button class="tab" data-sec="GAC" data-tab="Usuarios">Lista de usuarios</button>
       </div>
@@ -482,7 +482,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div id="estBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewCliPol" class="hide">
-        <div class="panelTitle"><h2>Clientes: pólizas y siniestros</h2></div>
+        <div class="panelTitle"><h2>Clientes y sus pólizas</h2></div>
         <div id="cpBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewPortales" class="hide">
@@ -1809,7 +1809,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Clientes: pólizas y siniestros", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios de la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Clientes y sus pólizas", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios de la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
@@ -3113,7 +3113,7 @@ function abrirFichaUsuario(email){
   const polHtml = pols.length ? `<div class="tblwrap"><table><thead><tr><th>Compañía</th><th>Póliza</th><th>Ramo</th><th>Bien</th><th>Vigencia</th><th>PDF</th></tr></thead><tbody>${pols.map(p => {
     const ds = allDocs.filter(d => String(d.poliza || "").trim() === String(p.Poliza).trim() && normPat(d.patente) === normPat(p.DocKey));
     return `<tr><td>${esc(p.Compania)}</td><td><b>${esc(p.Poliza)}</b></td><td>${esc(p.Ramo)}</td><td style="white-space:normal">${esc(p.Bien)}</td><td>${esc(p.Inicio)} → ${esc(p.Fin)}</td><td>${["Poliza","Credencial"].map(tp => `${tp === "Poliza" ? "Póliza" : "Credencial"}: ${ds.some(d => d.tipo === tp) ? "✔" : "—"}`).join("<br>")}</td></tr>`;
-  }).join("")}</tbody></table></div>` : '<p class="muted">Todavía no le cargaste pólizas. Hacelo desde “Clientes: pólizas y siniestros”.</p>';
+  }).join("")}</tbody></table></div>` : '<p class="muted">Todavía no le cargaste pólizas. Hacelo desde “Clientes y sus pólizas”.</p>';
   const sinHtml = sins.length ? `<div class="tblwrap"><table><thead><tr><th>Trámite</th><th>Fecha</th><th>Patente</th><th>Estado</th><th></th></tr></thead><tbody>${sins.map(r => `<tr><td><b>${esc(r.Tramite)}</b></td><td>${esc(uaFmt(uaFecha(r.Fecha)).split(" ")[0] || r.Fecha || "")}</td><td>${esc(r.Patente || "")}</td><td><span class="chip" style="cursor:default">${esc(r.Estado || "Recibido")}</span></td><td><button class="btn sm" data-ua-sin="${esc(r.Tramite)}">Gestionar</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">No cargó siniestros.</p>';
   const movHtml = ev.length ? `<div style="max-height:360px;overflow:auto">${ev.map(e => `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--bd);font-size:.9rem"><span class="muted" style="flex:none;width:118px;font-size:.8rem">${esc(uaFmt(e.d))}</span><span class="chip" style="cursor:default;flex:none;align-self:flex-start;font-size:.72rem">${esc(e.tipo)}</span><span style="flex:1;min-width:0">${esc(e.txt)}</span></div>`).join("")}</div>` : '<p class="muted">Todavía no hay movimientos.</p>';
   $("modalBody").innerHTML = `<div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(u.Nombre || "Sin nombre")}</b><br><span class="muted">${esc(email)}${u.Proveedor ? " · ingresa con " + esc(u.Proveedor) : ""}${u.Estado ? " · " + esc(u.Estado) : ""}</span>${/google/i.test(u.Proveedor || "") ? "" : ` <button class="btn sm" id="uaClave" style="margin-left:8px">Cambiar contraseña</button>`} <button class="btn sm" id="uaLink" style="margin-left:8px">Enviar enlace directo</button></div>
@@ -5240,12 +5240,12 @@ function pintarCliPol(msg){
   if(sel && cp.nombre) sel.nombre = cp.nombre;
   const enApp = !!sel && (cp.usuarios || []).some(u => String(u.Email).toLowerCase() === cp.email);
   box.innerHTML = `<div id="cpMsg">${msg || ""}</div>` + (!sel ?
-    `<p class="muted" style="padding:0 0 10px">Buscá al cliente por nombre, mail, DNI, patente o número de póliza. Aparecen todos los que tienen un mail cargado, estén o no registrados en la app: cuando ingrese con ese mail ve las pólizas y los siniestros que le cargues acá.</p>
+    `<p class="muted" style="padding:0 0 10px">Buscá al cliente por nombre, mail, DNI, patente o número de póliza. Aparecen todos los que tienen un mail cargado, estén o no registrados en la app: cuando ingrese con ese mail ve las pólizas que le cargues acá.</p>
      <div class="fw" style="max-width:560px"><label>Buscar cliente</label><input id="cpBusca" type="text" autocomplete="off" placeholder="Ej: García, 30123456, AB123CD o nombre@mail.com"><div id="cpLista" style="margin-top:8px"></div></div>` :
     `<div class="panelBox" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 10px">
        <div><b style="font-size:1.05rem">${esc(sel.nombre)}</b><div class="muted" style="padding:2px 0 0">✉ ${esc(sel.email)} · ${enApp ? "✔ ya está registrado en la app" : "todavía no se registró en la app: ve sus pólizas cuando ingrese con este mail"}</div></div>
        <button type="button" class="btn sm" id="cpCambiar">Cambiar cliente</button></div>
-     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px"><button type="button" class="btn pri" id="cpImpPol">📄 Importar póliza desde PDF</button><button type="button" class="btn pri" id="cpImpSin">🚨 Importar siniestro desde PDF</button></div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px"><button type="button" class="btn pri" id="cpImpPol">📄 Importar póliza desde PDF</button></div>
      <p class="muted" style="padding:0 0 4px;font-size:.84rem">Los PDF que subas quedan en la app del cliente. No se le manda ningún mail.</p>`) + `<div id="cpResto"></div>`;
   // Los avisos (éxito o error) aparecen arriba: se los lleva a la vista para que no pasen inadvertidos.
   new MutationObserver(() => $("cpMsg").scrollIntoView({block:"center", behavior:"smooth"})).observe($("cpMsg"), {childList:true});
@@ -5271,7 +5271,6 @@ function pintarCliPol(msg){
   }
   $("cpCambiar").onclick = () => { cp.email = ""; cp.nombre = ""; cp.res = []; cp.sinis = null; cp.q = ""; pintarCliPol(); };
   $("cpImpPol").onclick = () => cpImportarPoliza();
-  $("cpImpSin").onclick = () => denPdfAbrir({email: cp.email, nombre: sel.nombre, sinAvisar: true, alGuardar: () => { cp.sinis = null; if(currentTab === "CliPol") pintarCliPol(); }});
   const docCelda = x => [["Poliza","Póliza"],["Credencial","Credencial"]].map(([tp, nom], k) => {
     const d = (allDocs || []).find(z => z.tipo === tp && normPat(z.patente) === normPat(x.DocKey) && String(z.poliza || "").trim() === String(x.Poliza).trim());
     const id = "cpf" + normPat(x.Poliza) + k;
@@ -5279,7 +5278,7 @@ function pintarCliPol(msg){
   }).join("");
   const fila = x => `<tr><td>${esc(x.Compania)}</td><td><b>${esc(x.Poliza)}</b></td><td>${esc(x.Ramo)}</td><td style="white-space:normal">${esc(x.Bien)}</td><td>${esc(x.Inicio)} → ${esc(x.Fin)}</td><td>${docCelda(x)}</td><td><button class="btn sm" data-cp-del="${esc(x.Compania)}|${esc(x.Poliza)}">Quitar</button></td></tr>`;
   $("cpResto").innerHTML = `<h3 style="margin:16px 0 6px">Pólizas asignadas (${mias.length})</h3>` + (mias.length ? `<div class="tblwrap"><table><thead><tr><th>Compañía</th><th>Póliza</th><th>Ramo</th><th>Bien / riesgo</th><th>Vigencia</th><th>PDF</th><th></th></tr></thead><tbody>${mias.map(fila).join("")}</tbody></table></div>` : `<p class="muted">Todavía no tiene pólizas asignadas.</p>`) +
-    `<div id="cpCart"></div><div id="cpSin"></div><h3 style="margin:18px 0 6px">Buscar otra póliza en la cartera</h3>
+    `<div id="cpCart"></div><h3 style="margin:18px 0 6px">Buscar otra póliza en la cartera</h3>
      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="cpQ" type="text" placeholder="Póliza, patente, nombre o DNI" style="flex:1;min-width:220px"><button class="btn sm pri" id="cpBuscar">Buscar</button></div><div id="cpRes"></div>
      <h3 style="margin:18px 0 6px">O cargar una póliza a mano</h3>
      <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
@@ -5347,20 +5346,6 @@ function pintarCliPol(msg){
       };
     }
   }
-  // Siniestros del cliente (los cargados con su mail)
-  { const pintarSin = () => {
-      const rs = (cp.sinis || []).filter(x => String(x["Email formulario"] || "").trim().toLowerCase() === cp.email);
-      if(!$("cpSin")) return;
-      $("cpSin").innerHTML = `<h3 style="margin:18px 0 6px">Siniestros del cliente (${rs.length})</h3>` + (rs.length ? `<div class="tblwrap"><table><thead><tr><th>Trámite</th><th>Fecha</th><th>Compañía</th><th>Patente / póliza</th><th>Estado</th><th></th></tr></thead><tbody>${rs.map(x => `<tr><td><b>${esc(x.Tramite)}</b></td><td>${esc(String(x.Fecha || "").split(" ")[0])}</td><td>${esc(x.Compania)}</td><td>${esc(x.Patente || "")}${x.Poliza ? `<div class="muted" style="padding:0;font-size:.78rem">póliza ${esc(x.Poliza)}</div>` : ""}</td><td>${esc(x.Estado)}</td><td><button type="button" class="btn sm" data-cpsin="${esc(x.Tramite)}">Ver en gestión</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No tiene siniestros cargados con este mail. Usá “Importar siniestro desde PDF” para sumar uno.</p>`);
-      $("cpSin").querySelectorAll("[data-cpsin]").forEach(b => b.onclick = () => cpIrSin(b.dataset.cpsin));
-    };
-    if(cp.sinis) pintarSin(); else { $("cpSin").innerHTML = `<div class="loading">Cargando siniestros…</div>`; apiGet({action: "admin_list", key: KEY, sheet: "Mis siniestros"}).then(r => { cp.sinis = r.ok ? (r.rows || []) : []; pintarSin(); }).catch(() => { if($("cpSin")) $("cpSin").innerHTML = ""; }); }
-  }
-}
-async function cpIrSin(t){
-  selectTab("Mis siniestros");
-  for(let i = 0; i < 40; i++){ await new Promise(r => setTimeout(r, 250)); if(currentTab === "Mis siniestros" && currentRows && currentRows.length) break; }
-  const b = $("buscador"); if(b){ b.value = t; b.dispatchEvent(new Event("input")); }
 }
 // ¿La póliza leída del PDF ya está en la cartera? (misma lógica que "Agregar póliza desde PDF")
 function cartPolDe(d){
