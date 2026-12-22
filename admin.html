@@ -5210,6 +5210,10 @@ async function renderCliPol(){
   pintarCliPol();
 }
 const CP_MAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// ¿El mail ya es usuario de la app? (lista de usuarios registrados, se vuelve a pedir cada vez que se abre un formulario)
+let USU_SET = null;
+async function usuMailsSet(){ if(USU_SET) return USU_SET; try{ const u = await apiGet({action:"admin_list", key:KEY, sheet:"Usuarios"}); USU_SET = new Set((u.rows || []).map(x => String(x.Email || "").trim().toLowerCase()).filter(Boolean)); }catch(e){ USU_SET = new Set(); } return USU_SET; }
+const mailsDe = t => String(t || "").split(/[;,\s\/]+/).map(x => x.trim().toLowerCase()).filter(x => CP_MAIL.test(x));
 const cpNorm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 // Índice de clientes que tienen mail: sale de los contactos de cada póliza de la cartera, de los usuarios de la app y de lo ya asignado.
 function cpIndice(){
@@ -5456,7 +5460,8 @@ function renderAlta(){
       <div class="panelBox"><h3>Cliente y bien asegurado</h3><div class="aRow">
       ${altaCampo("a_aseg", "Asegurado", r.Asegurado || "")}${altaCampo("a_tom", "Tomador", r.Tomador || "")}${altaCampo("a_dni", "DNI", r.DNI || "")}${altaCampo("a_cuit", "CUIT", r.CUIT || "")}
       ${altaCampo("a_mail", "Email", r.Email || "")}${altaCampo("a_tel", "Teléfono", r.Telefono || "")}
-      ${altaCampo("a_bien", "Bien asegurado", r.Bien || "", {ancho: "2 1 320px"})}${altaCampo("a_pat", "Patente", r.Patente || "")}</div></div>
+      ${altaCampo("a_bien", "Bien asegurado", r.Bien || "", {ancho: "2 1 320px"})}${altaCampo("a_pat", "Patente", r.Patente || "")}</div>
+      <label style="display:flex;gap:8px;align-items:flex-start;padding:10px 0 0;font-size:.9rem;cursor:pointer"><input type="checkbox" id="a_app" style="width:auto;margin-top:3px"> <span>Asignarla a la app del cliente (con este mail). <b>No se le manda mail.</b> <span id="a_appSt" class="muted" style="padding:0"></span></span></label></div>
       <div class="panelBox"><h3>Importes</h3><div class="aRow">
       ${altaCampo("a_suma", "Suma asegurada", r.Suma || "")}${altaCampo("a_prima", "Prima", r.Prima || "")}${altaCampo("a_premio", "Premio", r.Premio || "")}</div></div>`;
   }
@@ -5480,6 +5485,15 @@ function renderAlta(){
     info();
   }
   $("a_save").onclick = () => altaGuardar(end ? "endoso" : "poliza", end ? sel : st.r);
+  if(!end && $("a_mail")){
+    USU_SET = null;
+    const chk = async () => {
+      const ms = mailsDe(aV("a_mail")), set = await usuMailsSet(), reg = ms.filter(m => set.has(m)), st = $("a_appSt"), c = $("a_app"); if(!st || !c) return;
+      st.textContent = !ms.length ? "Cargá el mail del cliente para asignarla." : reg.length ? "✔ " + reg.join(", ") + " ya " + (reg.length === 1 ? "es usuario" : "son usuarios") + " de la app: se la asigna al guardar." : "Ese mail todavía no se registró en la app: si lo tildás, la ve cuando ingrese con él.";
+      c.checked = reg.length > 0; c.disabled = !ms.length;
+    };
+    $("a_mail").addEventListener("input", () => { clearTimeout(chk.t); chk.t = setTimeout(chk, 400); }); chk();
+  }
   if(!end){
     const box = $("aPdfBox"), inp = $("aPdfFile");
     inp.onchange = () => inp.files[0] && altaPdfLeer(inp.files[0]);
@@ -6220,9 +6234,16 @@ async function denPdfAbrir(opts){
         ${F("den_t_cia", "Compañía del tercero", (d.tercero || {}).compania)}${F("den_t_pol", "N° de póliza del tercero", (d.tercero || {}).poliza)}
         ${F("den_t_pat", "Patente del tercero", (d.tercero || {}).patente)}${F("den_t_veh", "Vehículo del tercero", [(d.tercero || {}).marca, (d.tercero || {}).modelo].filter(Boolean).join(" "))}
         ${(d.tercero || {}).conductor && (d.tercero || {}).conductor !== (d.tercero || {}).nombre ? F("den_t_cond", "Conductor del tercero", d.tercero.conductor) : ""}${F("den_t_dan", "Daños en el vehículo del tercero", (d.tercero || {}).danos)}</div></div>
-      <label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="den_avisar" style="width:auto;margin-top:3px"${d.email && !O.sinAvisar ? " checked" : ""}> <span>Avisarle al cliente por mail que registramos su siniestro (con copia a siniestros@). Si no tiene cuenta en la app, el mail lo invita a crearla con ese mail.</span></label>
+      <div id="denMailSt" class="muted" style="padding:0 0 8px;font-size:.86rem"></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="den_avisar" style="width:auto;margin-top:3px"> <span>(Opcional) Avisarle al cliente por mail que registramos su siniestro (con copia a siniestros@). Si no tiene cuenta en la app, el mail lo invita a crearla con ese mail.</span></label>
       <div id="denMsg"></div><button class="btn pri" id="denGuardar">Guardar siniestro</button></div>`;
     $("den_tipo").onchange = () => $("denAutoX").classList.toggle("hide", $("den_tipo").value === "hogar");
+    USU_SET = null;
+    const chkMail = async () => {
+      const ms = mailsDe($("den_mail").value), set = await usuMailsSet(), reg = ms.filter(m => set.has(m)), st = $("denMailSt"); if(!st) return;
+      st.innerHTML = !ms.length ? "Sin mail: el cliente no lo va a ver en la app." : reg.length ? `✔ <b>${esc(reg[0])}</b> ya es usuario de la app: lo ve en “Mis siniestros”. Solo se le avisa por mail si tildás la casilla de abajo.` : `Ese mail todavía no se registró en la app: lo ve cuando ingrese con él. Solo se le avisa por mail si tildás la casilla de abajo.`;
+    };
+    $("den_mail").addEventListener("input", () => { clearTimeout(chkMail.t); chkMail.t = setTimeout(chkMail, 400); }); chkMail();
     $("denGuardar").onclick = async () => {
       const v = id => ($(id).value || "").trim(), b = $("denGuardar");
       const datos = {tipo: v("den_tipo"), compania: v("den_cia"), siniestro: v("den_nro"), poliza: v("den_pol"), patente: v("den_pat"), asegurado: v("den_aseg"), email: v("den_mail"), celular: v("den_cel"), fecha: v("den_fecha"), lugar: v("den_lugar"), descripcion: v("den_desc")};
@@ -6347,7 +6368,14 @@ async function altaGuardar(modo, base){
     const r = await apiPost(body);
     btn.disabled = false; btn.textContent = modo === "endoso" ? "Guardar endoso" : "Guardar póliza";
     if(!r.ok) return msg(`<div class="err">${esc(r.error || "No se pudo guardar.")}</div>`);
-    let extra = "";
+    let extra = "", asig = "";
+    if(modo === "poliza" && $("a_app") && $("a_app").checked){
+      const ok = [];
+      for(const m of mailsDe(aV("a_mail"))){
+        try{ const x = await apiPost({action: "admin_cliente_poliza_guardar", key: KEY, email: m, poliza: {Compania: cia, Poliza: pol, Ramo: aV("a_ramo"), Bien: [aV("a_bien"), aV("a_pat")].filter(Boolean).join(" · "), DocKey: polDocKey({Patente: normPat(aV("a_pat")), Compania: cia, Poliza: pol}), Inicio: aV("a_ini"), Fin: aV("a_fin"), Estado: aV("a_estado")}}); if(x.ok) ok.push(m); }catch(e){}
+      }
+      asig = ok.length ? "asignada en la app de " + ok.join(", ") + " (sin aviso por mail)" : "no se pudo asignar a la app: hacelo desde Clientes";
+    }
     const pdfSt = altaEstado && altaEstado.pdf;
     if(modo === "poliza" && pdfSt && pdfSt.archivo){
       btn.disabled = true; btn.textContent = "Adjuntando el PDF…";
@@ -6355,6 +6383,7 @@ async function altaGuardar(modo, base){
       btn.disabled = false;
     }
     if(modo === "poliza" && altaEstado && altaEstado.solId){ try{ await apiPost({action:"admin_sol_estado", key:KEY, id: altaEstado.solId, estado:"Emitida", poliza: pol}); extra = (extra ? extra + ". " : "") + "La solicitud quedó como emitida"; SOL.rows = null; }catch(e){} }
+    if(asig) extra = (extra ? extra + ". " : "") + asig;
     busqDatos = null; datosModulo.rows = null; datosModulo.cuotas = null;
     altaEstado = null;
     selectTab("TODAS");
