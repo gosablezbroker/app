@@ -6155,7 +6155,28 @@ async function ppMercantilPdf(pdf){
     fecha: fecha + (hora ? " " + hora : ""), lugar: [calle, titulo(loc), titulo(prov)].filter(Boolean).join(", "), descripcion: desc, tipo: "auto",
     vehiculo: [marca, modelo, anio].filter(Boolean).join(" "), conductor: propio ? "" : cond, tercero, _danos: [dano, danoDet].filter(Boolean).join(" · "), _doc: asegDoc};
 }
+// Denuncia de siniestro de ACA (Automóvil Club Argentino / Caja de Seguros): el asegurado es cliente de otra compañía.
+function ppAca(lines){
+  const t = lines.join("\n"), lim = v => String(v || "").replace(/\s+/g, " ").trim();
+  const g = (re, i) => { const m = t.match(re); return m ? lim(m[i || 1]) : ""; };
+  const mc = t.match(/(\d{4}-\d{6,8})\s+(\d{4}-\d{6,8}\/\d{1,2})/) || [];
+  const sec = (ini, fin) => { const a = t.search(ini); if(a < 0) return ""; const r = t.slice(a); const b = r.search(fin); return b < 0 ? r : r.slice(0, b); };
+  const sin = sec(/DATOS DEL SINIESTRO/i, /EXPONGA A CONTINUACI/i), ter = sec(/DA[ÑN]OS Y LESIONES A TERCEROS/i, /\n\s*COSAS\b/i);
+  const fh = sin.match(/FECHA\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+HORA\s+(\d{1,2}:\d{2})/i) || [];
+  const calle = (sin.match(/CALLE Y N°\s+(.+?)\s{2,}LOCALIDAD\s+(.+)/i) || []), prov = (sin.match(/PROVINCIA\s+(.+?)\s{2,}FECHA/i) || []);
+  const desc = lim(sec(/EXPONGA A CONTINUACI[^\n]*\n/i, /INDICAR QUIEN RESULTA/i).replace(/^[^\n]*\n/, "").replace(/DA\s*ñ\s*OS/g, "DAÑOS"));
+  const clase = (ter.match(/CLASE DE V[AE]HICULO\s+(.+?)\s{2,}MARCA\s+.*?PATENTE\s+(\S+)/i) || []), ase = (ter.match(/ENTIDAD ASEGURADORA[^\n]*?\)\s+(.+?)\s{2,}POLIZA N°\s+(\S+)/i) || []);
+  const veh = lim(g(/MARCA Y MODELO\s+(.+)/i) + " " + g(/\bA[ÑN]O\s+(\d{4})/i));
+  const clz = lim(clase[1] || ""), mm = clz.split(" ");
+  return {compania: "ACA Seguros", siniestro: mc[2] || g(/(\d{4}-\d{6,8}\/\d{1,2})/), poliza: mc[1] || "", patente: g(/PATENTE\s+([A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3})\b/i).toUpperCase(),
+    asegurado: g(/ASEGURADO\s+([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ,.'-]+?)\s{2,}E-?MAIL/), email: g(/E-?MAIL\s+(\S+@\S+)/).toLowerCase(),
+    celular: g(/TELEFONO\s+([\d ()+\-]{6,}?)\s{2,}TIPO/), fecha: fh[1] ? fh[1] + " " + fh[2] : "", lugar: [lim(calle[1]), lim(calle[2]), lim(prov[1])].filter(Boolean).join(", "),
+    descripcion: desc, tipo: "auto", ramo: "Automotores", vehiculo: veh, conductor: "",
+    tercero: {nombre: lim((ter.match(/CONDUCTOR O PROPIETARIO\s+(.+)/i) || [])[1]), doc: "", contacto: "", compania: lim(ase[1]), poliza: lim(ase[2]), patente: lim(clase[2]).toUpperCase(),
+      marca: mm[0] || "", modelo: mm.slice(1).join(" "), danos: lim((ter.match(/DA[ÑN]OS SUFRIDOS\s+(.+)/i) || [])[1])}};
+}
 function ppDenuncia(lines){
+  { const t0 = lines.join("\n"); if(/DENUNCIA DE SINIESTRO/.test(t0) && /Caja de Seguros|Autom[óo]vil Club Argentino|N° DE SOCIO/i.test(t0)) return ppAca(lines); }
   // Los datos del tercero (su compañía, su patente, su póliza) no se usan: se sacan esas secciones antes de leer.
   const TER_INI = /^\s*(Conductores de veh[íi]culos de terceros|Detalle del otro|Datos del tercero|Veh[íi]culo del tercero|Datos de terceros|Terceros?\s*(involucrados)?\s*:?\s*$)/i;
   const TER_FIN = /Bien asegurado|Datos del Asegurado|Datos del Veh[íi]culo Asegurado|Descripci[óo]n del hecho|DETALLE DEL SINIESTRO|Caracter[íi]sticas del Siniestro|Lugar del Siniestro|Datos del Denunciante|Ubicaci[óo]n de la Unidad|Relato/i;
@@ -6228,12 +6249,13 @@ async function denPdfAbrir(opts){
       $("denLeyendo").innerHTML = lines.join("").trim() ? `<span class="ok" style="display:inline-block;padding:4px 8px">Leí el PDF: revisá los datos.</span>` : `<span class="err" style="display:inline-block;padding:4px 8px">No pude leer texto (parece escaneado): completá los datos a mano.</span>`;
     }catch(e){ $("denLeyendo").innerHTML = `<span class="err" style="display:inline-block;padding:4px 8px">No pude leer el PDF: completá los datos a mano.</span>`; if(!bytes) bytes = new Uint8Array(await file.arrayBuffer()); }
     // Si la patente o la póliza están en la cartera, completa asegurado, mail y celular que falten.
+    let enCart = false;
     try{
       if(!datosModulo.rows) await cargarModulo("TODAS");
       const rows = (datosModulo.rows || []).filter(x => !x._mov);
       const r = (d.patente && rows.find(x => normPat(x.Patente) === normPat(d.patente))) || (d.poliza && rows.find(x => String(x.Poliza).split(/[-\/]/)[0].replace(/\D/g, "").replace(/^0+/, "") === String(d.poliza)));
       if(r && d.compania === "Mercantil Andina" && /mercantil/i.test(r.Compania || "") && r.Poliza) d.poliza = String(r.Poliza);
-      if(r){ if(!d.asegurado) d.asegurado = r.Asegurado || r.Tomador || ""; if(r.Compania) d.compania = r.Compania; if(!d.poliza) d.poliza = String(r.Poliza || ""); if(!d.email) d.email = String(r.Email || "").split(/[;,\s]/)[0]; if(!d.celular) d.celular = String(r.Telefono || "").replace(/^[^:]*:\s*/, ""); }
+      if(r){ enCart = true; if(!d.asegurado) d.asegurado = r.Asegurado || r.Tomador || ""; if(r.Compania) d.compania = r.Compania; if(!d.poliza) d.poliza = String(r.Poliza || ""); if(!d.email) d.email = String(r.Email || "").split(/[;,\s]/)[0]; if(!d.celular) d.celular = String(r.Telefono || "").replace(/^[^:]*:\s*/, ""); }
     }catch(e){}
     if(O.email) d.email = O.email;
     const F = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
@@ -6249,6 +6271,8 @@ async function denPdfAbrir(opts){
         ${F("den_t_cia", "Compañía del tercero", (d.tercero || {}).compania)}${F("den_t_pol", "N° de póliza del tercero", (d.tercero || {}).poliza)}
         ${F("den_t_pat", "Patente del tercero", (d.tercero || {}).patente)}${F("den_t_veh", "Vehículo del tercero", [(d.tercero || {}).marca, (d.tercero || {}).modelo].filter(Boolean).join(" "))}
         ${(d.tercero || {}).conductor && (d.tercero || {}).conductor !== (d.tercero || {}).nombre ? F("den_t_cond", "Conductor del tercero", d.tercero.conductor) : ""}${F("den_t_dan", "Daños en el vehículo del tercero", (d.tercero || {}).danos)}</div></div>
+      ${enCart ? "" : `<div style="border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin:6px 0 10px;background:var(--card);font-size:.9rem"><b>Cliente de otra compañía.</b> No figura en tu cartera: se carga igual, con su mail, y lo ve en la app en “Mis siniestros”.
+        <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0 0;cursor:pointer"><input type="checkbox" id="den_hab" style="width:auto;margin-top:3px"> <span>(Opcional) Habilitar el reclamo a la compañía del tercero: le llega un mail con el instructivo para iniciar el reclamo desde la app.</span></label></div>`}
       <div id="denMailSt" class="muted" style="padding:0 0 8px;font-size:.86rem"></div>
       <label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="den_avisar" style="width:auto;margin-top:3px"> <span>(Opcional) Avisarle al cliente por mail que registramos su siniestro (con copia a siniestros@). Si no tiene cuenta en la app, el mail lo invita a crearla con ese mail.</span></label>
       <div id="denMsg"></div><button class="btn pri" id="denGuardar">Guardar siniestro</button></div>`;
@@ -6271,7 +6295,12 @@ async function denPdfAbrir(opts){
       try{
         const r = await apiPost({action: "admin_siniestro_alta", key: KEY, datos, avisar, pdf: {name: file.name, data: bytesToB64(bytes)}});
         if(!r.ok) throw {msg: r.error};
-        $("modalBody").innerHTML = `<div class="ok">Listo: siniestro cargado como trámite <b>${esc(r.tramite)}</b>${r.pdf ? ", con el PDF de la denuncia adjunto" : " (no se pudo adjuntar el PDF: " + esc(r.pdfError || "") + ")"}.${avisar ? (r.avisado ? " Le avisamos por mail a " + esc(datos.email) + "." : " <b>No se pudo enviar el mail de aviso</b>: probá desde la ficha con “✉ Avisar estado por mail”.") : ""}${datos.email ? " Si crea su cuenta en la app con ese mail, lo ve en “Mis siniestros”." : ""}</div><button class="btn" id="denOtro" style="margin-top:10px">Cargar otra denuncia</button>`;
+        let hab = "";
+        if($("den_hab") && $("den_hab").checked && datos.tipo !== "hogar"){
+          if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(datos.email)) hab = " No se habilitó el reclamo: falta un mail válido (hacelo desde la ficha del siniestro).";
+          else { try{ const h = await apiPost({action: "admin_reclamo_habilitar", key: KEY, tramite: r.tramite}); hab = h.ok ? " Se habilitó el reclamo a la compañía del tercero y se le mandó el instructivo por mail." : " No se pudo habilitar el reclamo: " + esc(h.error || "error") + "."; }catch(e2){ hab = " No se pudo habilitar el reclamo (hacelo desde la ficha del siniestro)."; } }
+        }
+        $("modalBody").innerHTML = `<div class="ok">Listo: siniestro cargado como trámite <b>${esc(r.tramite)}</b>${r.pdf ? ", con el PDF de la denuncia adjunto" : " (no se pudo adjuntar el PDF: " + esc(r.pdfError || "") + ")"}.${avisar ? (r.avisado ? " Le avisamos por mail a " + esc(datos.email) + "." : " <b>No se pudo enviar el mail de aviso</b>: probá desde la ficha con “✉ Avisar estado por mail”.") : ""}${datos.email ? " Si crea su cuenta en la app con ese mail, lo ve en “Mis siniestros”." : ""}${hab}</div><button class="btn" id="denOtro" style="margin-top:10px">Cargar otra denuncia</button>`;
         $("denOtro").onclick = () => denPdfAbrir(O);
         if(O.alGuardar) O.alGuardar(); else loadTab("Mis siniestros");
       }catch(e){ $("denMsg").innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo guardar.")}</div>`; b.disabled = false; b.textContent = "Guardar siniestro"; }
