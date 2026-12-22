@@ -321,13 +321,13 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="REP" data-tab="Renovaciones">Renovaciones</button>
         <button class="tab" data-sec="REP" data-tab="Vigentes">Vigentes por ramo</button>
         <button class="tab" data-sec="IMP" data-tab="Importar">Importar</button>
+        <button class="tab" data-sec="IMP" data-tab="Portales">Accesos a portales</button>
         <button class="tab" data-sec="SIN" data-tab="Mis siniestros">Gestión de siniestros</button>
         <button class="tab" data-sec="SIN" data-tab="InspPend">Inspecciones pendientes</button>
         <button class="tab" data-sec="ALT" data-tab="Altas">Altas y cotizaciones</button>
         <button class="tab" data-sec="END" data-tab="Endosos">Endosos / bajas</button>
         <button class="tab" data-sec="CON" data-tab="Otras consultas">Otras consultas</button>
         <button class="tab" data-sec="CON" data-tab="Cotizacion Hogar">Cotizaciones hogar</button>
-        <button class="tab" data-sec="GAC" data-tab="CliPol">Mis pólizas (clientes)</button>
         <button class="tab" data-sec="POL" data-tab="TODAS">Todas las pólizas</button>
         <button class="tab" data-sec="POL" data-tab="Alta">+ Póliza / endoso</button>
         <button class="tab" data-sec="POL" data-tab="Solicitudes">📝 Solicitudes</button>
@@ -347,9 +347,9 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="COB" data-tab="Cobranza">Detalle de pagos</button>
         <button class="tab" data-sec="MCO" data-tab="Multicot">Cotizar autos</button>
         <button class="tab" data-sec="VEN" data-tab="Vencimientos">Vencimientos</button>
-        <button class="tab" data-sec="GAC" data-tab="UsuApp">Usuarios registrados por la app</button>
+        <button class="tab" data-sec="GAC" data-tab="CliPol">Clientes: pólizas y siniestros</button>
+        <button class="tab" data-sec="GAC" data-tab="UsuApp">Usuarios de la app</button>
         <button class="tab" data-sec="GAC" data-tab="Usuarios">Lista de usuarios</button>
-        <button class="tab" data-sec="GAC" data-tab="Portales">Accesos a portales</button>
       </div>
       </nav>
       <div class="sideFoot">Broker de Seguros<br><small>© Gosalbez. Todos los derechos reservados.</small></div>
@@ -474,7 +474,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div id="mcBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewUsuApp" class="hide">
-        <div class="panelTitle"><h2>Usuarios registrados por la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaLink">Enlaces directos</button> <button class="btn sm" id="btnUaSin">Sin confirmar el mail</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
+        <div class="panelTitle"><h2>Usuarios de la app</h2><span><button class="btn sm pri" id="btnUaNuevo">+ Nuevo cliente</button> <button class="btn sm" id="btnUaLink">Enlaces directos</button> <button class="btn sm" id="btnUaSin">Sin confirmar el mail</button> <button class="btn sm" id="btnUaRef">Actualizar</button></span></div>
         <div id="uaBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewEstudios" class="hide">
@@ -482,7 +482,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div id="estBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewCliPol" class="hide">
-        <div class="panelTitle"><h2>Pólizas de clientes registrados</h2></div>
+        <div class="panelTitle"><h2>Clientes: pólizas y siniestros</h2></div>
         <div id="cpBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewPortales" class="hide">
@@ -943,7 +943,7 @@ document.querySelectorAll(".sec").forEach(b => {
   tabs.forEach(t => $("subBar").appendChild(t));
 });
 document.querySelectorAll(".side .sec").forEach(b => { b.title = b.querySelector("span").textContent; b.setAttribute("aria-label", b.title); });
-const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaciones", SIN:"Mis siniestros", END:"Endosos", ALT:"Altas", GAC:"UsuApp", CON:"Otras consultas", POL:"TODAS", CRE:"Vehiculos", COB:"Cobranza", MCO:"Multicot", VEN:"Vencimientos"};
+const SEC_PRIMERA = {IMP:"Importar", INI:"Inicio", CLI:"Clientes", REP:"Renovaciones", SIN:"Mis siniestros", END:"Endosos", ALT:"Altas", GAC:"CliPol", CON:"Otras consultas", POL:"TODAS", CRE:"Vehiculos", COB:"Cobranza", MCO:"Multicot", VEN:"Vencimientos"};
 document.querySelectorAll(".sec").forEach(b => { b.onclick = () => selectTab(SEC_PRIMERA[b.dataset.sec]); });
 
 // ---- Buscador central: pólizas, siniestros, clientes y usuarios de la app ----
@@ -1369,7 +1369,7 @@ async function docsPoliza(c){
     if(file.size > MAX_DOC_MB * 1024 * 1024){ msg(`<div class="err">El PDF pesa más de ${MAX_DOC_MB} MB.</div>`); return; }
     b.disabled = true; b.textContent = "Subiendo…";
     try{
-      const x = await apiPost({action:"admin_doc_upload", key:KEY, patente:key, poliza:pol, tipo, name:file.name, data: await fileToBase64(file)});
+      const x = await apiPost({action:"admin_doc_upload", key:KEY, noAviso:true, patente:key, poliza:pol, tipo, name:file.name, data: await fileToBase64(file)});
       if(!x.ok) throw new Error(x.error || "error");
       await cargarTodosDocs(); if(currentTab === "TODAS" || currentTab === "CAR:SMO") renderTodas(); await docsPoliza(c); $("drawerDocMsg").innerHTML = `<div class="ok">${x.reemplazado ? "PDF reemplazado." : "PDF adjuntado."}</div>`;
     }catch(e){ msg(`<div class="err">${esc(e.message || "No se pudo subir el archivo.")}</div>`); b.disabled = false; b.textContent = "Adjuntar"; }
@@ -1809,7 +1809,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Pólizas de clientes registrados", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios registrados por la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Clientes: pólizas y siniestros", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios de la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
@@ -3113,7 +3113,7 @@ function abrirFichaUsuario(email){
   const polHtml = pols.length ? `<div class="tblwrap"><table><thead><tr><th>Compañía</th><th>Póliza</th><th>Ramo</th><th>Bien</th><th>Vigencia</th><th>PDF</th></tr></thead><tbody>${pols.map(p => {
     const ds = allDocs.filter(d => String(d.poliza || "").trim() === String(p.Poliza).trim() && normPat(d.patente) === normPat(p.DocKey));
     return `<tr><td>${esc(p.Compania)}</td><td><b>${esc(p.Poliza)}</b></td><td>${esc(p.Ramo)}</td><td style="white-space:normal">${esc(p.Bien)}</td><td>${esc(p.Inicio)} → ${esc(p.Fin)}</td><td>${["Poliza","Credencial"].map(tp => `${tp === "Poliza" ? "Póliza" : "Credencial"}: ${ds.some(d => d.tipo === tp) ? "✔" : "—"}`).join("<br>")}</td></tr>`;
-  }).join("")}</tbody></table></div>` : '<p class="muted">Todavía no le cargaste pólizas. Hacelo desde “Mis pólizas (clientes)”.</p>';
+  }).join("")}</tbody></table></div>` : '<p class="muted">Todavía no le cargaste pólizas. Hacelo desde “Clientes: pólizas y siniestros”.</p>';
   const sinHtml = sins.length ? `<div class="tblwrap"><table><thead><tr><th>Trámite</th><th>Fecha</th><th>Patente</th><th>Estado</th><th></th></tr></thead><tbody>${sins.map(r => `<tr><td><b>${esc(r.Tramite)}</b></td><td>${esc(uaFmt(uaFecha(r.Fecha)).split(" ")[0] || r.Fecha || "")}</td><td>${esc(r.Patente || "")}</td><td><span class="chip" style="cursor:default">${esc(r.Estado || "Recibido")}</span></td><td><button class="btn sm" data-ua-sin="${esc(r.Tramite)}">Gestionar</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">No cargó siniestros.</p>';
   const movHtml = ev.length ? `<div style="max-height:360px;overflow:auto">${ev.map(e => `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--bd);font-size:.9rem"><span class="muted" style="flex:none;width:118px;font-size:.8rem">${esc(uaFmt(e.d))}</span><span class="chip" style="cursor:default;flex:none;align-self:flex-start;font-size:.72rem">${esc(e.tipo)}</span><span style="flex:1;min-width:0">${esc(e.txt)}</span></div>`).join("")}</div>` : '<p class="muted">Todavía no hay movimientos.</p>';
   $("modalBody").innerHTML = `<div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(u.Nombre || "Sin nombre")}</b><br><span class="muted">${esc(email)}${u.Proveedor ? " · ingresa con " + esc(u.Proveedor) : ""}${u.Estado ? " · " + esc(u.Estado) : ""}</span>${/google/i.test(u.Proveedor || "") ? "" : ` <button class="btn sm" id="uaClave" style="margin-left:8px">Cambiar contraseña</button>`} <button class="btn sm" id="uaLink" style="margin-left:8px">Enviar enlace directo</button></div>
@@ -4057,7 +4057,7 @@ async function subirDoc(tipo, btn){
   btn.disabled = true; btn.textContent = "Subiendo…";
   try{
     const data = await fileToBase64(file);
-    const res = await apiPost({action:"admin_doc_upload", key:KEY, patente:pat, poliza:pol, tipo, name:file.name, data});
+    const res = await apiPost({action:"admin_doc_upload", key:KEY, noAviso:true, patente:pat, poliza:pol, tipo, name:file.name, data});
     if(res.ok){
       $("docMsg").innerHTML = `<div class="ok">${res.reemplazado ? "PDF reemplazado." : "PDF subido."}</div>`;
       await loadDocs();
@@ -4708,7 +4708,7 @@ async function extraerMercosur(patente, poliza, baseB64){
   }
   const outBytes = await out.save();
   const nro = String(poliza).replace(/\D/g, "");
-  const up = await apiPost({action:"admin_doc_upload", key:KEY, patente: normPat(patente), poliza: String(poliza).trim(), tipo:"Credencial", name:"Certificado Mercosur " + nro + ".pdf", data: bytesToB64(outBytes)});
+  const up = await apiPost({action:"admin_doc_upload", key:KEY, noAviso:true, patente: normPat(patente), poliza: String(poliza).trim(), tipo:"Credencial", name:"Certificado Mercosur " + nro + ".pdf", data: bytesToB64(outBytes)});
   if(!up.ok) throw new Error(up.error || "No se pudo guardar el certificado.");
   return {ok:true, vigencia, paginas: idx.map(i => i + 1).join(", ")};
 }
@@ -5204,21 +5204,74 @@ async function renderCliPol(){
       cp.usuarios = u.ok ? (u.rows || []).filter(r => r.Email) : [];
       cp.asignadas = a.ok ? (a.rows || []) : [];
       if(!datosModulo.rows) datosModulo.rows = await cargarBusqueda(false);
-      await cargarTodosDocs();
+      await Promise.all([cargarTodosDocs(), cargarContactos().catch(() => null)]);
     }catch(e){ box.innerHTML = `<div class="err">No se pudo cargar. Probá de nuevo.</div>`; return; }
   }
   pintarCliPol();
 }
+const CP_MAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const cpNorm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+// Índice de clientes que tienen mail: sale de los contactos de cada póliza de la cartera, de los usuarios de la app y de lo ya asignado.
+function cpIndice(){
+  const rows = (datosModulo.rows || []).filter(r => !r._mov), clave = rows.length + ":" + (CONTACTOS ? Object.keys(CONTACTOS).length : 0) + ":" + (cp.usuarios || []).length + ":" + cp.asignadas.length;
+  if(cp.idx && cp.idxK === clave) return cp.idx;
+  const mp = new Map(), get = e => { let o = mp.get(e); if(!o){ o = {email: e, nombres: new Set(), docs: new Set(), pats: new Set(), pols: new Set(), rows: [], app: false}; mp.set(e, o); } return o; };
+  rows.forEach(r => {
+    contactosDePoliza(r).forEach(c => {
+      const e = String(c.email || "").trim().toLowerCase();
+      if(!CP_MAIL.test(e) || /gosalbez/i.test(e)) return;
+      const o = get(e);
+      [c.nombre, nombreDe(r)].filter(Boolean).forEach(n => o.nombres.add(n));
+      [r.DNI, r.CUIT].filter(Boolean).forEach(d => o.docs.add(String(d)));
+      if(r.Patente) o.pats.add(String(r.Patente));
+      o.pols.add(String(r.Poliza));
+      if(!o.rows.includes(r)) o.rows.push(r);
+    });
+  });
+  (cp.usuarios || []).forEach(u => { const e = String(u.Email || "").trim().toLowerCase(); if(!CP_MAIL.test(e)) return; const o = get(e); o.app = true; if(u.Nombre) o.nombres.add(u.Nombre); });
+  cp.asignadas.forEach(x => { const e = String(x.Email || "").trim().toLowerCase(); if(CP_MAIL.test(e)){ const o = get(e); o.pols.add(String(x.Poliza)); } });
+  cp.idx = [...mp.values()].map(o => { const txt = cpNorm([o.email, ...o.nombres, ...o.docs, ...o.pats, ...o.pols].join(" ")); return {...o, nombre: [...o.nombres][0] || "(sin nombre)", txt, txtC: txt.replace(/[\s.\-]/g, "")}; });
+  cp.idxK = clave;
+  return cp.idx;
+}
 function pintarCliPol(msg){
   const box = $("cpBody"), mias = cp.asignadas.filter(x => String(x.Email).toLowerCase() === cp.email);
-  box.innerHTML = `<p class="muted" style="padding:0 0 10px">Elegí un cliente registrado en la app y asignale sus pólizas: las ve en “Mis pólizas” (con los PDF que tengan cargados).</p>
-    <div class="fw" style="max-width:520px"><label>Cliente registrado</label><select id="cpUser"><option value="">Elegí un cliente…</option>${cp.usuarios.map(u => `<option value="${esc(String(u.Email).toLowerCase())}"${String(u.Email).toLowerCase() === cp.email ? " selected" : ""}>${esc(u.Nombre || "(sin nombre)")} — ${esc(u.Email)}</option>`).join("")}</select></div>
-    <div id="cpMsg">${msg || ""}</div><div id="cpResto"></div>`;
-  $("cpUser").onchange = () => { cp.email = $("cpUser").value; cp.res = []; pintarCliPol(); };
+  const sel = cp.email ? (cpIndice().find(o => o.email === cp.email) || {email: cp.email, nombre: cp.nombre || "(cliente nuevo)", rows: [], app: false}) : null;
+  if(sel && cp.nombre) sel.nombre = cp.nombre;
+  const enApp = !!sel && (cp.usuarios || []).some(u => String(u.Email).toLowerCase() === cp.email);
+  box.innerHTML = `<div id="cpMsg">${msg || ""}</div>` + (!sel ?
+    `<p class="muted" style="padding:0 0 10px">Buscá al cliente por nombre, mail, DNI, patente o número de póliza. Aparecen todos los que tienen un mail cargado, estén o no registrados en la app: cuando ingrese con ese mail ve las pólizas y los siniestros que le cargues acá.</p>
+     <div class="fw" style="max-width:560px"><label>Buscar cliente</label><input id="cpBusca" type="text" autocomplete="off" placeholder="Ej: García, 30123456, AB123CD o nombre@mail.com"><div id="cpLista" style="margin-top:8px"></div></div>` :
+    `<div class="panelBox" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 10px">
+       <div><b style="font-size:1.05rem">${esc(sel.nombre)}</b><div class="muted" style="padding:2px 0 0">✉ ${esc(sel.email)} · ${enApp ? "✔ ya está registrado en la app" : "todavía no se registró en la app: ve sus pólizas cuando ingrese con este mail"}</div></div>
+       <button type="button" class="btn sm" id="cpCambiar">Cambiar cliente</button></div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px"><button type="button" class="btn pri" id="cpImpPol">📄 Importar póliza desde PDF</button><button type="button" class="btn pri" id="cpImpSin">🚨 Importar siniestro desde PDF</button></div>
+     <p class="muted" style="padding:0 0 4px;font-size:.84rem">Los PDF que subas quedan en la app del cliente. No se le manda ningún mail.</p>`) + `<div id="cpResto"></div>`;
   // Los avisos (éxito o error) aparecen arriba: se los lleva a la vista para que no pasen inadvertidos.
   new MutationObserver(() => $("cpMsg").scrollIntoView({block:"center", behavior:"smooth"})).observe($("cpMsg"), {childList:true});
   if(msg) $("cpMsg").scrollIntoView({block:"center", behavior:"smooth"});
-  if(!cp.email) return;
+  if(!sel){
+    const inp = $("cpBusca"), lista = $("cpLista");
+    const elegir = (email, nombre) => { cp.email = email; cp.nombre = nombre || ""; cp.res = []; cp.sinis = null; pintarCliPol(); };
+    const buscarCli = () => {
+      const q = inp.value.trim(); cp.q = q;
+      if(q.length < 3){ lista.innerHTML = `<p class="muted" style="padding:0">Escribí al menos 3 letras o números.</p>`; return; }
+      const toks = cpNorm(q).split(/\s+/).filter(Boolean);
+      const hit = cpIndice().filter(o => toks.every(t => o.txt.includes(t) || o.txtC.includes(t.replace(/[.\-]/g, "")))).sort((a, b) => (b.app - a.app) || (b.rows.length - a.rows.length));
+      const top = hit.slice(0, 20), ql = q.toLowerCase(), nuevo = CP_MAIL.test(ql) && !hit.some(o => o.email === ql);
+      lista.innerHTML = top.map((o, i) => `<button type="button" class="btn" data-cps="${i}" style="display:block;width:100%;text-align:left;margin:0 0 6px;white-space:normal"><b>${esc(o.nombre)}</b> · ${esc(o.email)}<br><span class="muted" style="padding:0;font-size:.82rem">${o.rows.length} póliza${o.rows.length === 1 ? "" : "s"} en la cartera · ${o.app ? "✔ ya está en la app" : "todavía no se registró en la app"}</span></button>`).join("") +
+        (nuevo ? `<button type="button" class="btn" data-cpmail="${esc(ql)}" style="display:block;width:100%;text-align:left;margin:0 0 6px;white-space:normal">Usar el mail <b>${esc(ql)}</b> (cliente nuevo)</button>` : "") +
+        (!top.length && !nuevo ? `<p class="muted" style="padding:0">No encontré clientes con ese dato. Aparecen los que tienen un mail cargado en alguna póliza o contacto; para un cliente nuevo, escribí su mail completo.</p>` : "") +
+        (hit.length > 20 ? `<p class="muted" style="padding:0">Hay ${hit.length} coincidencias: seguí escribiendo para acotar.</p>` : "");
+      lista.querySelectorAll("[data-cps]").forEach(b => b.onclick = () => { const o = top[+b.dataset.cps]; elegir(o.email, o.nombre); });
+      lista.querySelectorAll("[data-cpmail]").forEach(b => b.onclick = () => elegir(b.dataset.cpmail, ""));
+    };
+    inp.oninput = buscarCli; inp.value = cp.q || ""; if(cp.q) buscarCli(); inp.focus();
+    return;
+  }
+  $("cpCambiar").onclick = () => { cp.email = ""; cp.nombre = ""; cp.res = []; cp.sinis = null; cp.q = ""; pintarCliPol(); };
+  $("cpImpPol").onclick = () => cpImportarPoliza();
+  $("cpImpSin").onclick = () => denPdfAbrir({email: cp.email, nombre: sel.nombre, sinAvisar: true, alGuardar: () => { cp.sinis = null; if(currentTab === "CliPol") pintarCliPol(); }});
   const docCelda = x => [["Poliza","Póliza"],["Credencial","Credencial"]].map(([tp, nom], k) => {
     const d = (allDocs || []).find(z => z.tipo === tp && normPat(z.patente) === normPat(x.DocKey) && String(z.poliza || "").trim() === String(x.Poliza).trim());
     const id = "cpf" + normPat(x.Poliza) + k;
@@ -5226,7 +5279,7 @@ function pintarCliPol(msg){
   }).join("");
   const fila = x => `<tr><td>${esc(x.Compania)}</td><td><b>${esc(x.Poliza)}</b></td><td>${esc(x.Ramo)}</td><td style="white-space:normal">${esc(x.Bien)}</td><td>${esc(x.Inicio)} → ${esc(x.Fin)}</td><td>${docCelda(x)}</td><td><button class="btn sm" data-cp-del="${esc(x.Compania)}|${esc(x.Poliza)}">Quitar</button></td></tr>`;
   $("cpResto").innerHTML = `<h3 style="margin:16px 0 6px">Pólizas asignadas (${mias.length})</h3>` + (mias.length ? `<div class="tblwrap"><table><thead><tr><th>Compañía</th><th>Póliza</th><th>Ramo</th><th>Bien / riesgo</th><th>Vigencia</th><th>PDF</th><th></th></tr></thead><tbody>${mias.map(fila).join("")}</tbody></table></div>` : `<p class="muted">Todavía no tiene pólizas asignadas.</p>`) +
-    `<h3 style="margin:18px 0 6px">Agregar desde la cartera</h3>
+    `<div id="cpCart"></div><div id="cpSin"></div><h3 style="margin:18px 0 6px">Buscar otra póliza en la cartera</h3>
      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="cpQ" type="text" placeholder="Póliza, patente, nombre o DNI" style="flex:1;min-width:220px"><button class="btn sm pri" id="cpBuscar">Buscar</button></div><div id="cpRes"></div>
      <h3 style="margin:18px 0 6px">O cargar una póliza a mano</h3>
      <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
@@ -5245,9 +5298,9 @@ function pintarCliPol(msg){
     if(f.size > MAX_DOC_MB * 1024 * 1024){ $("cpMsg").innerHTML = `<div class="err">El PDF pesa más de ${MAX_DOC_MB} MB.</div>`; return; }
     $("cpMsg").innerHTML = `<div class="loading">Subiendo PDF…</div>`;
     try{
-      const x = await apiPost({action:"admin_doc_upload", key:KEY, patente:inp.dataset.cpK, poliza:inp.dataset.cpP, tipo:inp.dataset.cpUp, name:f.name, data: await fileToBase64(f)});
+      const x = await apiPost({action:"admin_doc_upload", key:KEY, noAviso:true, patente:inp.dataset.cpK, poliza:inp.dataset.cpP, tipo:inp.dataset.cpUp, name:f.name, data: await fileToBase64(f)});
       if(!x.ok) throw new Error(x.error);
-      await cargarTodosDocs(); pintarCliPol(`<div class="ok">${x.reemplazado ? "PDF reemplazado." : "PDF cargado."} El cliente ya lo ve en la app.${x.avisados ? " Le avisamos por mail." : " (No se le avisó por mail: no hay un cliente registrado con esta póliza asignada.)"}</div>`);
+      await cargarTodosDocs(); pintarCliPol(`<div class="ok">${x.reemplazado ? "PDF reemplazado." : "PDF cargado."} El cliente ya lo ve en la app. No se le avisó por mail.</div>`);
     }catch(e){ $("cpMsg").innerHTML = `<div class="err">${esc(e.message || "No se pudo subir el PDF.")}</div>`; }
   });
   const asignar = async (poliza, btn) => {
@@ -5276,6 +5329,94 @@ function pintarCliPol(msg){
     const r = {Compania:$("mCia").value.trim(), Poliza:pol, Ramo:$("mRamo").value.trim(), Bien:$("mBien").value.trim(), Inicio:$("mIni").value.trim(), Fin:$("mFin").value.trim()};
     r.DocKey = polDocKey(r.Bien && /^[A-Za-z]{2,3}\s?\d{3}\s?[A-Za-z]{0,3}$/.test(r.Bien) ? {Patente:r.Bien, Compania:r.Compania, Poliza:pol} : r);
     asignar(r, $("cpManual"));
+  };
+  // Pólizas de la cartera que tienen el mail de este cliente y todavía no están asignadas
+  { const o = cpIndice().find(x => x.email === cp.email), ya = new Set(mias.map(x => String(x.Compania) + "|" + String(x.Poliza)));
+    const falta = ((o && o.rows) || []).filter(r => !ya.has(String(r.Compania) + "|" + String(r.Poliza))).sort((a, b) => (estadoPol(a).k === "vigente" ? 0 : 1) - (estadoPol(b).k === "vigente" ? 0 : 1));
+    const vig = falta.filter(r => estadoPol(r).k === "vigente"), datosPol = r => ({Compania: r.Compania, Poliza: r.Poliza, Ramo: r.Ramo, Bien: txtPlano(riesgoDe(r).resumen) || nombreDe(r), DocKey: polDocKey(r), Inicio: r.Inicio, Fin: r.Fin, Estado: r.Estado || ""});
+    if(falta.length){
+      const pill = r => { const k = estadoPol(r).k; return k === "vigente" ? `<span class="pill k-ok">vigente</span>` : `<span class="pill">${k}</span>`; };
+      $("cpCart").innerHTML = `<h3 style="margin:18px 0 6px">Pólizas de este cliente en la cartera (${falta.length})</h3>
+        <p class="muted" style="padding:0 0 6px">Tienen su mail cargado y todavía no las ve en la app.${vig.length ? ` <button type="button" class="btn sm pri" id="cpTodas">Asignar las ${vig.length} vigentes</button>` : ""}</p>
+        <div class="tblwrap"><table><thead><tr><th>Compañía</th><th>Póliza</th><th>Ramo</th><th>Cliente / Bien</th><th>Vigencia</th><th></th><th></th></tr></thead><tbody>${falta.slice(0, 60).map((r, i) => `<tr><td>${esc(r.Compania)}</td><td><b>${esc(r.Poliza)}</b></td><td>${esc(r.Ramo)}</td><td style="white-space:normal">${esc(nombreDe(r))}<div class="muted" style="padding:0;font-size:.78rem">${esc(txtPlano(riesgoDe(r).resumen) || "")}</div></td><td>${esc(r.Inicio)} → ${esc(r.Fin)}</td><td>${pill(r)}</td><td><button type="button" class="btn sm" data-cpc="${i}">Asignar</button></td></tr>`).join("")}</tbody></table></div>`;
+      $("cpCart").querySelectorAll("[data-cpc]").forEach(b => b.onclick = () => asignar(datosPol(falta[+b.dataset.cpc]), b));
+      if($("cpTodas")) $("cpTodas").onclick = async () => {
+        const b = $("cpTodas"); b.disabled = true; let n = 0, err = "";
+        for(const r of vig){ try{ const x = await apiPost({action: "admin_cliente_poliza_guardar", key: KEY, email: cp.email, poliza: datosPol(r)}); if(!x.ok) throw new Error(x.error); cp.asignadas = x.rows; n++; }catch(e){ err = e.message || "error"; break; } }
+        pintarCliPol(err ? `<div class="err">Se asignaron ${n} de ${vig.length}. Se cortó por: ${esc(err)}</div>` : `<div class="ok">Listo: se asignaron ${n} póliza${n === 1 ? "" : "s"}. El cliente las ve en la app.</div>`);
+      };
+    }
+  }
+  // Siniestros del cliente (los cargados con su mail)
+  { const pintarSin = () => {
+      const rs = (cp.sinis || []).filter(x => String(x["Email formulario"] || "").trim().toLowerCase() === cp.email);
+      if(!$("cpSin")) return;
+      $("cpSin").innerHTML = `<h3 style="margin:18px 0 6px">Siniestros del cliente (${rs.length})</h3>` + (rs.length ? `<div class="tblwrap"><table><thead><tr><th>Trámite</th><th>Fecha</th><th>Compañía</th><th>Patente / póliza</th><th>Estado</th><th></th></tr></thead><tbody>${rs.map(x => `<tr><td><b>${esc(x.Tramite)}</b></td><td>${esc(String(x.Fecha || "").split(" ")[0])}</td><td>${esc(x.Compania)}</td><td>${esc(x.Patente || "")}${x.Poliza ? `<div class="muted" style="padding:0;font-size:.78rem">póliza ${esc(x.Poliza)}</div>` : ""}</td><td>${esc(x.Estado)}</td><td><button type="button" class="btn sm" data-cpsin="${esc(x.Tramite)}">Ver en gestión</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No tiene siniestros cargados con este mail. Usá “Importar siniestro desde PDF” para sumar uno.</p>`);
+      $("cpSin").querySelectorAll("[data-cpsin]").forEach(b => b.onclick = () => cpIrSin(b.dataset.cpsin));
+    };
+    if(cp.sinis) pintarSin(); else { $("cpSin").innerHTML = `<div class="loading">Cargando siniestros…</div>`; apiGet({action: "admin_list", key: KEY, sheet: "Mis siniestros"}).then(r => { cp.sinis = r.ok ? (r.rows || []) : []; pintarSin(); }).catch(() => { if($("cpSin")) $("cpSin").innerHTML = ""; }); }
+  }
+}
+async function cpIrSin(t){
+  selectTab("Mis siniestros");
+  for(let i = 0; i < 40; i++){ await new Promise(r => setTimeout(r, 250)); if(currentTab === "Mis siniestros" && currentRows && currentRows.length) break; }
+  const b = $("buscador"); if(b){ b.value = t; b.dispatchEvent(new Event("input")); }
+}
+// ¿La póliza leída del PDF ya está en la cartera? (misma lógica que "Agregar póliza desde PDF")
+function cartPolDe(d){
+  const rows = (datosModulo.rows || []).filter(x => !x._mov), np = /r[ií]o uruguay/i.test(d.Compania || "") ? String(d.Poliza || "").split("-").pop() : String(d.Poliza || "");
+  const polN = x => /r[ií]o uruguay/i.test(x.Compania || "") ? ((String(x.Poliza).match(/\d+/g) || [""]).sort((a, b) => b.length - a.length)[0]).replace(/^0+/, "") : String(x.Poliza).split(/[-\/]/)[0].replace(/\D/g, "").replace(/^0+/, "");
+  return np ? rows.find(x => normPat(x.Compania).slice(0, 4) === normPat(d.Compania).slice(0, 4) && (polN(x) === np || polN(x).endsWith(np) || np.endsWith(polN(x)) && polN(x).length >= 6)) || null : null;
+}
+// Importar póliza desde PDF directo a este cliente: se lee el PDF, se revisa, se asigna y queda adjunto (sin mail).
+async function cpImportarPoliza(){
+  const email = cp.email, nom = cp.nombre || email;
+  $("modalTitle").textContent = "Importar póliza desde PDF";
+  $("modalBody").innerHTML = `<p class="muted" style="margin:0 0 10px">Elegí el PDF de la póliza (o de la credencial). Se leen los datos, los revisás y se la asignás a <b>${esc(nom)}</b> con el PDF adjunto. No se le manda mail.</p>
+    <input type="file" id="cpiFile" accept="application/pdf,.pdf"> <span id="cpiLee"></span><div id="cpiForm"></div>`;
+  $("modalOverlay").classList.remove("hide");
+  $("cpiFile").onchange = async () => {
+    const file = $("cpiFile").files[0]; if(!file) return;
+    $("cpiLee").innerHTML = `<span class="muted">Leyendo el PDF…</span>`;
+    let d = {}, bytes;
+    try{
+      await libsPdf();
+      bytes = new Uint8Array(await file.arrayBuffer());
+      const pdf = await window.pdfjsLib.getDocument({data: bytes.slice()}).promise;
+      let lines = [];
+      for(let i = 1; i <= Math.min(pdf.numPages, 12); i++){ const tc = await (await pdf.getPage(i)).getTextContent(); lines = lines.concat(ppLineasPagina(tc.items), [""]); }
+      d = ppLeer(lines);
+      $("cpiLee").innerHTML = (d.Poliza || d.Patente || d.Asegurado) ? `<span class="ok" style="display:inline-block;padding:4px 8px">Leí el PDF: revisá los datos.</span>` : `<span class="err" style="display:inline-block;padding:4px 8px">No pude leer datos (parece escaneado): completalos a mano.</span>`;
+    }catch(e){ if(!bytes) bytes = new Uint8Array(await file.arrayBuffer()); $("cpiLee").innerHTML = `<span class="err" style="display:inline-block;padding:4px 8px">No pude leer el PDF: completá los datos a mano.</span>`; }
+    try{ if(!datosModulo.rows) datosModulo.rows = await cargarBusqueda(false); }catch(e){}
+    const ex = cartPolDe(d);
+    if(ex){ d.Poliza = String(ex.Poliza); d.Compania = ex.Compania || d.Compania; d.Ramo = d.Ramo || ex.Ramo; d.Inicio = d.Inicio || ex.Inicio; d.Fin = d.Fin || ex.Fin; d.Patente = d.Patente || ex.Patente; }
+    const bien = [d.Bien || [d.Marca, d.Modelo, d.Anio].filter(Boolean).join(" "), d.Patente].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(" · ");
+    const F = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
+    $("cpiForm").innerHTML = `<div style="margin-top:12px">${F("cpi_cia", "Compañía *", d.Compania)}${F("cpi_pol", "N° de póliza *", d.Poliza)}${F("cpi_ramo", "Ramo", d.Ramo)}${F("cpi_bien", "Bien / patente", bien)}${F("cpi_ini", "Vigencia desde", d.Inicio, "dd/mm/aaaa")}${F("cpi_fin", "Vigencia hasta", d.Fin, "dd/mm/aaaa")}
+      <div class="fw"><label>Guardar el PDF como</label><select id="cpi_tipo"><option value="Poliza"${d.Tipo === "Credencial" ? "" : " selected"}>Póliza</option><option value="Credencial"${d.Tipo === "Credencial" ? " selected" : ""}>Credencial</option></select></div>
+      <p class="muted" style="padding:0 0 8px">${ex ? "Esta póliza ya está en la cartera." : "Esta póliza <b>no está en la cartera</b>: se la asigna al cliente igual, y después podés cargarla completa."}</p>
+      <div id="cpiMsg"></div><button type="button" class="btn pri" id="cpiOk">Asignar a ${esc(nom)}</button></div>`;
+    $("cpiOk").onclick = async () => {
+      const v = id => ($(id).value || "").trim(), b = $("cpiOk");
+      const r = {Compania: v("cpi_cia"), Poliza: v("cpi_pol"), Ramo: v("cpi_ramo"), Bien: v("cpi_bien"), Inicio: v("cpi_ini"), Fin: v("cpi_fin")};
+      if(!r.Compania || !r.Poliza){ $("cpiMsg").innerHTML = `<div class="err">Completá la compañía y el número de póliza.</div>`; return; }
+      const pat = normPat(d.Patente || (r.Bien.match(/\b([A-Za-z]{2}\d{3}[A-Za-z]{2}|[A-Za-z]{3}\d{3})\b/) || [])[1] || "");
+      r.DocKey = polDocKey({Patente: pat, Compania: r.Compania, Poliza: r.Poliza});
+      b.disabled = true; b.textContent = "Guardando…";
+      try{
+        const g = await apiPost({action: "admin_cliente_poliza_guardar", key: KEY, email, poliza: r});
+        if(!g.ok) throw new Error(g.error || "No se pudo asignar.");
+        cp.asignadas = g.rows;
+        const up = await apiPost({action: "admin_doc_upload", key: KEY, noAviso: true, patente: r.DocKey, poliza: r.Poliza, tipo: v("cpi_tipo"), name: file.name, data: bytesToB64(bytes)});
+        await cargarTodosDocs();
+        $("modalBody").innerHTML = `<div class="ok">Listo: póliza <b>${esc(r.Poliza)}</b> asignada a ${esc(nom)}${up.ok ? " con el PDF adjunto" : ` (no se pudo adjuntar el PDF: ${esc(up.error || "error")})`}. No se le avisó por mail.</div>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="cpiOtra">Importar otra</button>${ex ? "" : `<button type="button" class="btn" id="cpiCart">Cargarla también en la cartera</button>`}<button type="button" class="btn pri" id="cpiCerrar">Listo</button></div>`;
+        $("cpiOtra").onclick = cpImportarPoliza;
+        if($("cpiCart")) $("cpiCart").onclick = () => { d.archivo = {name: file.name, data: bytesToB64(bytes)}; altaEstado = {modo: "poliza", r: null, pdf: d}; $("modalOverlay").classList.add("hide"); selectTab("Alta"); };
+        $("cpiCerrar").onclick = () => { $("modalOverlay").classList.add("hide"); if(currentTab === "CliPol") pintarCliPol(`<div class="ok">Póliza ${esc(r.Poliza)} asignada. No se le avisó por mail.</div>`); };
+      }catch(e){ $("cpiMsg").innerHTML = `<div class="err">${esc((e && e.message) || "No se pudo guardar.")}</div>`; b.disabled = false; b.textContent = "Asignar a " + nom; }
+    };
   };
 }
 
@@ -6052,9 +6193,10 @@ function ppDenuncia(lines){
     fecha: fecha + (hora ? " " + hora.replace(".", ":") : ""), lugar: [lugar, loc].filter(Boolean).join(", "), descripcion: desc, tipo: tipoH ? "hogar" : "auto",
     ramo: b.Ramo, vehiculo: [b.Marca, b.Modelo, b.Anio].filter(Boolean).join(" "), tercero, conductor};
 }
-async function denPdfAbrir(){
+async function denPdfAbrir(opts){
+  const O = (opts && !opts.type) ? opts : {};
   $("modalTitle").textContent = "Cargar denuncia desde PDF";
-  $("modalBody").innerHTML = `<p class="muted" style="margin:0 0 10px">Para siniestros que denunciaste directo en la compañía. Elegí el PDF de la denuncia: se leen los datos, los revisás y queda en la gestión de siniestros con el PDF adjunto. No se le manda mail al asegurado.</p>
+  $("modalBody").innerHTML = `<p class="muted" style="margin:0 0 10px">Para siniestros que denunciaste directo en la compañía. Elegí el PDF de la denuncia: se leen los datos, los revisás y queda en la gestión de siniestros con el PDF adjunto.${O.email ? ` Queda asociado a <b>${esc(O.nombre || O.email)}</b> (${esc(O.email)}): lo ve en la app.` : ""}${O.sinAvisar ? " No se le manda mail." : ""}</p>
     <input type="file" id="denFile" accept="application/pdf,.pdf"> <span id="denLeyendo"></span><div id="denForm"></div>`;
   $("modalOverlay").classList.remove("hide");
   $("denFile").onchange = async () => {
@@ -6079,6 +6221,7 @@ async function denPdfAbrir(){
       if(r && d.compania === "Mercantil Andina" && /mercantil/i.test(r.Compania || "") && r.Poliza) d.poliza = String(r.Poliza);
       if(r){ if(!d.asegurado) d.asegurado = r.Asegurado || r.Tomador || ""; if(r.Compania) d.compania = r.Compania; if(!d.poliza) d.poliza = String(r.Poliza || ""); if(!d.email) d.email = String(r.Email || "").split(/[;,\s]/)[0]; if(!d.celular) d.celular = String(r.Telefono || "").replace(/^[^:]*:\s*/, ""); }
     }catch(e){}
+    if(O.email) d.email = O.email;
     const F = (id, lab, v, ph) => `<div class="fw"><label>${lab}</label><input id="${id}" type="text" value="${esc(v || "")}" placeholder="${esc(ph || "")}"></div>`;
     $("denForm").innerHTML = `<div style="margin-top:12px">
       <div class="fw"><label>Tipo</label><select id="den_tipo"><option value="auto"${d.tipo === "auto" ? " selected" : ""}>Siniestro automotor</option><option value="hogar"${d.tipo === "hogar" ? " selected" : ""}>Siniestro hogar / comercio</option></select></div>
@@ -6092,7 +6235,7 @@ async function denPdfAbrir(){
         ${F("den_t_cia", "Compañía del tercero", (d.tercero || {}).compania)}${F("den_t_pol", "N° de póliza del tercero", (d.tercero || {}).poliza)}
         ${F("den_t_pat", "Patente del tercero", (d.tercero || {}).patente)}${F("den_t_veh", "Vehículo del tercero", [(d.tercero || {}).marca, (d.tercero || {}).modelo].filter(Boolean).join(" "))}
         ${(d.tercero || {}).conductor && (d.tercero || {}).conductor !== (d.tercero || {}).nombre ? F("den_t_cond", "Conductor del tercero", d.tercero.conductor) : ""}${F("den_t_dan", "Daños en el vehículo del tercero", (d.tercero || {}).danos)}</div></div>
-      <label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="den_avisar" style="width:auto;margin-top:3px"${d.email ? " checked" : ""}> <span>Avisarle al cliente por mail que registramos su siniestro (con copia a siniestros@). Si no tiene cuenta en la app, el mail lo invita a crearla con ese mail.</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px;font-size:.9rem;cursor:pointer"><input type="checkbox" id="den_avisar" style="width:auto;margin-top:3px"${d.email && !O.sinAvisar ? " checked" : ""}> <span>Avisarle al cliente por mail que registramos su siniestro (con copia a siniestros@). Si no tiene cuenta en la app, el mail lo invita a crearla con ese mail.</span></label>
       <div id="denMsg"></div><button class="btn pri" id="denGuardar">Guardar siniestro</button></div>`;
     $("den_tipo").onchange = () => $("denAutoX").classList.toggle("hide", $("den_tipo").value === "hogar");
     $("denGuardar").onclick = async () => {
@@ -6108,8 +6251,8 @@ async function denPdfAbrir(){
         const r = await apiPost({action: "admin_siniestro_alta", key: KEY, datos, avisar, pdf: {name: file.name, data: bytesToB64(bytes)}});
         if(!r.ok) throw {msg: r.error};
         $("modalBody").innerHTML = `<div class="ok">Listo: siniestro cargado como trámite <b>${esc(r.tramite)}</b>${r.pdf ? ", con el PDF de la denuncia adjunto" : " (no se pudo adjuntar el PDF: " + esc(r.pdfError || "") + ")"}.${avisar ? (r.avisado ? " Le avisamos por mail a " + esc(datos.email) + "." : " <b>No se pudo enviar el mail de aviso</b>: probá desde la ficha con “✉ Avisar estado por mail”.") : ""}${datos.email ? " Si crea su cuenta en la app con ese mail, lo ve en “Mis siniestros”." : ""}</div><button class="btn" id="denOtro" style="margin-top:10px">Cargar otra denuncia</button>`;
-        $("denOtro").onclick = denPdfAbrir;
-        loadTab("Mis siniestros");
+        $("denOtro").onclick = () => denPdfAbrir(O);
+        if(O.alGuardar) O.alGuardar(); else loadTab("Mis siniestros");
       }catch(e){ $("denMsg").innerHTML = `<div class="err">${esc((e && (e.msg || e.message)) || "No se pudo guardar.")}</div>`; b.disabled = false; b.textContent = "Guardar siniestro"; }
     };
   };
@@ -6166,7 +6309,7 @@ function altaPdfRellenar(d){
 async function altaPdfDespues(d, cia, pol, tipo){
   const pat = normPat(aV("a_pat") || d.Patente), out = [];
   try{
-    const up = await apiPost({action: "admin_doc_upload", key: KEY, patente: polDocKey({Patente: pat, Compania: cia, Poliza: pol}), poliza: pol, tipo, name: d.archivo.name, data: d.archivo.data});
+    const up = await apiPost({action: "admin_doc_upload", key: KEY, noAviso: true, patente: polDocKey({Patente: pat, Compania: cia, Poliza: pol}), poliza: pol, tipo, name: d.archivo.name, data: d.archivo.data});
     out.push(up.ok ? "PDF adjunto" : "no se pudo adjuntar el PDF (" + (up.error || "error") + ")");
   }catch(e){ out.push("no se pudo adjuntar el PDF"); }
   if(pat && /Automot|Motoveh/i.test(aV("a_ramo") || d.Ramo) && aV("a_ini") && aV("a_fin")){
