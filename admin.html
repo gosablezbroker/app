@@ -2301,7 +2301,8 @@ async function renderUsuApp(forzar){
     $("uaBody").innerHTML = `<div class="loading">Cargando…</div>`;
     try{
       const L = sh => apiGet({action:"admin_list", key:KEY, sheet:sh}).then(r => r.ok ? (r.rows || []) : []).catch(() => []);
-      const [u, a, s1, r1, i1, c1, c2, gr] = await Promise.all([L("Usuarios"), apiPost({action:"admin_cliente_polizas_list", key:KEY}), L("Mis siniestros"), L("Reclamos terceros"), L("Inspecciones"), L("Otras consultas"), L("Cotizacion Hogar"), apiPost({action:"admin_grupos_list", key:KEY}).catch(() => ({ok:false}))]);
+      const [u, a, s1, r1, i1, c1, c2, gr, en1] = await Promise.all([L("Usuarios"), apiPost({action:"admin_cliente_polizas_list", key:KEY}), L("Mis siniestros"), L("Reclamos terceros"), L("Inspecciones"), L("Otras consultas"), L("Cotizacion Hogar"), apiPost({action:"admin_grupos_list", key:KEY}).catch(() => ({ok:false})), apiPost({action:"admin_endosos_list", key:KEY}).catch(() => ({ok:false}))]);
+      ua.end = en1 && en1.ok ? (en1.rows || []) : []; if(en1 && en1.ok){ en.rows = ua.end; if(en1.estados) en.estados = en1.estados; }
       ua.grupos = gr && gr.ok ? (gr.rows || []) : [];
       ua.usuarios = u.filter(x => x.Email);
       ua.pol = a.ok ? (a.rows || []) : [];
@@ -2313,19 +2314,20 @@ async function renderUsuApp(forzar){
   pintarUsuApp();
 }
 const uaMail = x => String(x || "").trim().toLowerCase();
+const uaEndDe = email => (ua.end || []).filter(x => uaMail(x.email) === email);
 function uaSinDe(email){ return ua.sin.filter(r => uaMail(r["Email sesion"]) === email || uaMail(r["Email formulario"]) === email); }
 function pintarUsuApp(){
   const q = ua.q.toLowerCase();
   const lista = ua.usuarios.filter(u => !q || [u.Email, u.Nombre].some(v => String(v || "").toLowerCase().includes(q)));
   const filas = lista.map(u => {
     const em = uaMail(u.Email);
-    const np = ua.pol.filter(p => uaMail(p.Email) === em).length, ns = uaSinDe(em).length;
+    const np = ua.pol.filter(p => uaMail(p.Email) === em).length, ns = uaSinDe(em).length, ne = uaEndDe(em).length;
     const ult = uaFecha(u["Ultimo ingreso"]);
-    return `<tr data-ua="${esc(em)}" style="cursor:pointer"><td><b>${esc(u.Nombre || "—")}</b></td><td>${esc(u.Email)}</td><td>${esc(uaFmt(uaFecha(u["Primer ingreso"])).split(" ")[0] || "")}</td><td>${esc(ult ? uaFmt(ult) : "")}</td><td style="text-align:center">${np}</td><td style="text-align:center">${ns}</td><td><button class="btn sm" data-ua-ver="${esc(em)}">Ver ficha</button></td></tr>`;
+    return `<tr data-ua="${esc(em)}" style="cursor:pointer"><td><b>${esc(u.Nombre || "—")}</b></td><td>${esc(u.Email)}</td><td>${esc(uaFmt(uaFecha(u["Primer ingreso"])).split(" ")[0] || "")}</td><td>${esc(ult ? uaFmt(ult) : "")}</td><td style="text-align:center">${np}</td><td style="text-align:center">${ns}</td><td style="text-align:center">${ne}</td><td><button class="btn sm" data-ua-ver="${esc(em)}">Ver ficha</button></td></tr>`;
   }).join("");
-  $("uaBody").innerHTML = `<p class="muted" style="padding:0 0 10px">Personas registradas en la app. Tocá una para ver sus pólizas, siniestros y todos los movimientos entre ustedes y nosotros.</p>
+  $("uaBody").innerHTML = `<p class="muted" style="padding:0 0 10px">Personas registradas en la app. Tocá una para ver sus pólizas, siniestros y endosos, modificarlos desde ahí y ver todos los movimientos entre ustedes y nosotros.</p>
     <div style="display:flex;gap:8px;margin-bottom:10px"><input id="uaQ" type="text" placeholder="Buscar por nombre o mail" value="${esc(ua.q)}" style="flex:1;max-width:420px"></div>
-    ${filas ? `<div class="tblwrap"><table><thead><tr><th>Nombre</th><th>Mail</th><th>Se registró</th><th>Último ingreso</th><th>Pólizas</th><th>Siniestros</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="muted">No hay usuarios que coincidan.</p>'}
+    ${filas ? `<div class="tblwrap"><table><thead><tr><th>Nombre</th><th>Mail</th><th>Se registró</th><th>Último ingreso</th><th>Pólizas</th><th>Siniestros</th><th>Endosos</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="muted">No hay usuarios que coincidan.</p>'}
     <p class="muted" style="margin-top:8px;font-size:.82rem">${lista.length} usuario${lista.length === 1 ? "" : "s"}</p>`;
   const qi = $("uaQ");
   qi.oninput = () => { ua.q = qi.value; const pos = qi.selectionStart; pintarUsuApp(); const n = $("uaQ"); n.focus(); n.setSelectionRange(pos, pos); };
@@ -3073,7 +3075,7 @@ function clienteNuevo(emailFijo){
 function abrirFichaUsuario(email){
   const u = ua.usuarios.find(x => uaMail(x.Email) === email) || {Email:email};
   const pols = ua.pol.filter(p => uaMail(p.Email) === email);
-  const sins = uaSinDe(email);
+  const sins = uaSinDe(email), ends = uaEndDe(email);
   const tr = new Set(sins.map(x => String(x.Tramite)));
   const ev = [];
   const add = (f, tipo, txt) => { const d = uaFecha(f); if(d) ev.push({d, tipo, txt}); };
@@ -3101,6 +3103,7 @@ function abrirFichaUsuario(email){
   const delMail = r => Object.values(r).some(v => uaMail(v) === email);
   ua.cons.filter(delMail).forEach(r => add(r.Fecha, "Consulta", `Nos hizo una consulta${r.Tramite ? " (" + r.Tramite + ")" : ""}`));
   ua.cot.filter(delMail).forEach(r => add(r.Fecha, "Cotización", `Pidió una cotización de hogar${r.Tramite ? " (" + r.Tramite + ")" : ""}`));
+  ends.forEach(x => add(x.fecha, "Endoso", `Pidió ${String(x.tipo || "un endoso").toLowerCase()} de la póliza ${x.poliza || ""} (${x.tramite}), estado “${x.estado || ""}”`));
   ev.sort((a, b) => b.d - a.d);
   const card = (t, inner) => `<div style="box-sizing:border-box;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin-bottom:14px;background:var(--card)"><b style="font-size:1rem">${t}</b><div style="margin-top:8px">${inner}</div></div>`;
   $("modalTitle").textContent = u.Nombre || email;
@@ -3110,16 +3113,18 @@ function abrirFichaUsuario(email){
   const vincHtml = `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Los mails vinculados ven <b>todas las pólizas y gestiones</b> de este grupo y pueden hacer trámites. Cada uno ingresa con su propio mail y contraseña.</p>
     ${miembros.length ? miembros.map(m => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bd)"><span>${esc(m.email)}</span><button class="btn sm" data-vq="${esc(m.email)}">Quitar</button></div>`).join("") : '<p class="muted" style="margin:0 0 8px">Todavía no tiene cuentas vinculadas.</p>'}
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="vqMail" type="email" placeholder="mail a vincular" style="flex:1;min-width:200px"><button class="btn sm pri" id="vqAdd">Vincular</button></div><div id="vqMsg"></div>`;
-  const polHtml = pols.length ? `<div class="tblwrap"><table><thead><tr><th>Compañía</th><th>Póliza</th><th>Ramo</th><th>Bien</th><th>Vigencia</th><th>PDF</th></tr></thead><tbody>${pols.map(p => {
+  const polHtml = pols.length ? `<div class="tblwrap"><table><thead><tr><th>Compañía</th><th>Póliza</th><th>Ramo</th><th>Bien</th><th>Vigencia</th><th>PDF</th><th></th></tr></thead><tbody>${pols.map(p => {
     const ds = allDocs.filter(d => String(d.poliza || "").trim() === String(p.Poliza).trim() && normPat(d.patente) === normPat(p.DocKey));
-    return `<tr><td>${esc(p.Compania)}</td><td><b>${esc(p.Poliza)}</b></td><td>${esc(p.Ramo)}</td><td style="white-space:normal">${esc(p.Bien)}</td><td>${esc(p.Inicio)} → ${esc(p.Fin)}</td><td>${["Poliza","Credencial"].map(tp => `${tp === "Poliza" ? "Póliza" : "Credencial"}: ${ds.some(d => d.tipo === tp) ? "✔" : "—"}`).join("<br>")}</td></tr>`;
-  }).join("")}</tbody></table></div>` : '<p class="muted">Todavía no le cargaste pólizas. Hacelo desde “Clientes y sus pólizas”.</p>';
+    return `<tr><td>${esc(p.Compania)}</td><td><b>${esc(p.Poliza)}</b></td><td>${esc(p.Ramo)}</td><td style="white-space:normal">${esc(p.Bien)}</td><td>${esc(p.Inicio)} → ${esc(p.Fin)}</td><td>${["Poliza","Credencial"].map(tp => `${tp === "Poliza" ? "Póliza" : "Credencial"}: ${ds.some(d => d.tipo === tp) ? "✔" : "—"}`).join("<br>")}</td><td><button class="btn sm" data-ua-pq="${esc(p.Compania)}|${esc(p.Poliza)}">Quitar</button></td></tr>`;
+  }).join("")}</tbody></table></div>` : '<p class="muted">Todavía no le cargaste pólizas.</p>';
+  const polHtml2 = `<div style="margin:0 0 8px"><button class="btn sm pri" data-ua-gp="1">＋ Gestionar pólizas (asignar, importar PDF, subir archivos)</button></div>` + polHtml;
+  const endHtml = ends.length ? `<div class="tblwrap"><table><thead><tr><th>Gestión</th><th>Fecha</th><th>Pedido</th><th>Póliza</th><th>Estado</th><th></th></tr></thead><tbody>${ends.map(x => `<tr><td><b>${esc(x.tramite)}</b></td><td>${esc(String(x.fecha || "").split(" ")[0])}</td><td>${esc(x.tipo || "")}</td><td>${esc(x.poliza || "")}${x.compania ? `<div class="muted" style="padding:0;font-size:.78rem">${esc(x.compania)}</div>` : ""}</td><td><span class="chip" style="cursor:default">${esc(x.estado || "Recibido")}</span></td><td><button class="btn sm" data-ua-end="${esc(x.tramite)}">Ver / modificar</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">No pidió endosos ni bajas.</p>';
   const sinHtml = sins.length ? `<div class="tblwrap"><table><thead><tr><th>Trámite</th><th>Fecha</th><th>Patente</th><th>Estado</th><th></th></tr></thead><tbody>${sins.map(r => `<tr><td><b>${esc(r.Tramite)}</b></td><td>${esc(uaFmt(uaFecha(r.Fecha)).split(" ")[0] || r.Fecha || "")}</td><td>${esc(r.Patente || "")}</td><td><span class="chip" style="cursor:default">${esc(r.Estado || "Recibido")}</span></td><td><button class="btn sm" data-ua-sin="${esc(r.Tramite)}">Gestionar</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">No cargó siniestros.</p>';
   const movHtml = ev.length ? `<div style="max-height:360px;overflow:auto">${ev.map(e => `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--bd);font-size:.9rem"><span class="muted" style="flex:none;width:118px;font-size:.8rem">${esc(uaFmt(e.d))}</span><span class="chip" style="cursor:default;flex:none;align-self:flex-start;font-size:.72rem">${esc(e.tipo)}</span><span style="flex:1;min-width:0">${esc(e.txt)}</span></div>`).join("")}</div>` : '<p class="muted">Todavía no hay movimientos.</p>';
   $("modalBody").innerHTML = `<div style="margin-bottom:14px;font-size:.92rem;line-height:1.6"><b>${esc(u.Nombre || "Sin nombre")}</b><br><span class="muted">${esc(email)}${u.Proveedor ? " · ingresa con " + esc(u.Proveedor) : ""}${u.Estado ? " · " + esc(u.Estado) : ""}</span>${/google/i.test(u.Proveedor || "") ? "" : ` <button class="btn sm" id="uaClave" style="margin-left:8px">Cambiar contraseña</button>`} <button class="btn sm" id="uaLink" style="margin-left:8px">Enviar enlace directo</button></div>
     <div id="uaMsg"></div>
     ${card("Cuentas vinculadas (familia / empresa)", vincHtml)}
-    ${card(`Pólizas que le cargamos (${pols.length})`, polHtml)}${card(`Siniestros que cargó (${sins.length})`, sinHtml)}${card(`Movimientos (${ev.length})`, movHtml)}`;
+    ${card(`Pólizas que le cargamos (${pols.length})`, polHtml2)}${card(`Siniestros que cargó (${sins.length})`, sinHtml)}${card(`Endosos y bajas que pidió (${ends.length})`, endHtml)}${card(`Movimientos (${ev.length})`, movHtml)}`;
   if($("uaClave")) $("uaClave").onclick = () => clienteNuevo(email);
   $("uaLink").onclick = () => enlacesDirectos(email, u.Nombre || "");
   const vqRecargar = async () => { const g = await apiPost({action:"admin_grupos_list", key:KEY}).catch(() => ({ok:false})); if(g.ok) ua.grupos = g.rows || []; abrirFichaUsuario(email); };
@@ -3140,6 +3145,16 @@ function abrirFichaUsuario(email){
     const row = ua.sin.find(r => String(r.Tramite) === b.dataset.uaSin); if(!row) return;
     hubRec = {}; ua.rec.forEach(x => hubRec[String(x.Tramite)] = x); hubInsp = {}; ua.insp.forEach(x => hubInsp[String(x.Tramite)] = x);
     openFicha(row);
+  });
+  $("modalBody").querySelectorAll("[data-ua-end]").forEach(b => b.onclick = () => abrirEndoso(b.dataset.uaEnd));
+  $("modalBody").querySelectorAll("[data-ua-gp]").forEach(b => b.onclick = () => { $("modalOverlay").classList.add("hide"); cp.email = email; cp.nombre = u.Nombre || ""; cp.res = []; cp.q = ""; cp.usuarios = null; selectTab("CliPol"); });
+  $("modalBody").querySelectorAll("[data-ua-pq]").forEach(b => b.onclick = async () => {
+    const [cia, pol] = b.dataset.uaPq.split("|");
+    if(!confirm("¿Quitar la póliza " + pol + " de este cliente? Deja de verla en la app.")) return;
+    b.disabled = true;
+    const r = await apiPost({action: "admin_cliente_poliza_borrar", key: KEY, email, compania: cia, poliza: pol}).catch(() => ({ok: false, error: "No se pudo conectar."}));
+    if(r.ok){ ua.pol = r.rows || []; cp.usuarios = null; abrirFichaUsuario(email); $("uaMsg").innerHTML = `<div class="ok">Póliza ${esc(pol)} quitada.</div>`; }
+    else { b.disabled = false; $("uaMsg").innerHTML = `<div class="err">${esc(r.error || "No se pudo quitar.")}</div>`; }
   });
   $("modalOverlay").classList.remove("hide");
 }
