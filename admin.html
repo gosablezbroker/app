@@ -1082,7 +1082,7 @@ function cliDetalle(c, idx){
   const ord = c.pols.slice().sort((a, b) => ((estadoPol(a).d || 8e15) - (estadoPol(b).d || 8e15)));
   const vig = ord.filter(p => estadoPol(p).k === "vigente"), otras = ord.filter(p => estadoPol(p).k !== "vigente");
   const premio = vig.reduce((s, p) => s + num(p.Premio), 0);
-  return `<div class="cliBox" data-ci="${idx}"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;align-items:flex-start"><div>${datos}</div><button class="btn sm pri" data-nw="${idx}">Abrir ficha en ventana nueva</button></div>` +
+  return `<div class="cliBox" data-ci="${idx}"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;align-items:flex-start"><div>${datos}</div><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-cliedit="${idx}">✏ Editar datos</button><button class="btn sm pri" data-nw="${idx}">Abrir ficha en ventana nueva</button></span></div>` +
     `<h4 class="cliH">Pólizas vigentes <span class="pill k-ok">${vig.length}</span>${premio ? ` <small class="muted" style="padding:0">Premio total ${money(premio)}</small>` : ""}</h4>` +
     (vig.length ? cliPolTabla(vig, c.pols) : `<div class="muted" style="padding:2px 0">No tiene pólizas vigentes.</div>`) +
     (otras.length ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Vencidas y anuladas (${otras.length})</summary>${cliPolTabla(otras, c.pols)}</details>` : "") + `</div>`;
@@ -1124,13 +1124,13 @@ function renderClientes(){
     c.email = c.email || r.Email || ""; c.tel = c.tel || r.Telefono || r.Celular || ""; c.pols.push(r); if(r.Ramo) c.ramos.add(r.Ramo);
     const e = estadoPol(r); if(e.k === "vigente" && e.d && (!c.prox || e.d < c.prox)) c.prox = e.d;
   });
-  const todos = [...mapa.values()].sort((a, b) => a.nom.localeCompare(b.nom, "es"));
+  const todos = [...mapa.values()].filter(c => c.pols.length).sort((a, b) => a.nom.localeCompare(b.nom, "es"));
   const q = $("cliBuscar").value.trim().toLowerCase();
   const f = q ? todos.filter(c => [c.nom, c.doc, c.email, c.tel].some(x => String(x).toLowerCase().includes(q))) : todos;
   const conMail = todos.filter(c => c.email).length, multi = todos.filter(c => c.pols.length > 1).length;
-  if(!(datosModulo.clientes || []).length) $("cliMsg").innerHTML = `<div class="muted" style="padding:0">Todavía no importaste la agenda de clientes: se muestran solo los clientes que tienen pólizas.</div>`;
+  if(!(datosModulo.clientes || []).length) $("cliMsg").innerHTML = `<div class="muted" style="padding:0">Se muestran los clientes que tienen o tuvieron pólizas con nosotros.</div>`;
   const k = (n, t, c) => `<div class="kpi ${c || ""}"><b>${n}</b><span>${t}</span></div>`;
-  $("cliKpi").innerHTML = k(todos.length, "Clientes") + k(multi, "Con más de una póliza") + k(todos.filter(c => !c.pols.length).length, "Sin pólizas", "k-mut") + k(conMail, "Con email") + k(todos.length - conMail, "Sin email", "k-warn");
+  $("cliKpi").innerHTML = k(todos.length, "Clientes") + k(multi, "Con más de una póliza") + k(todos.filter(c => c.pols.some(p => estadoPol(p).k === "vigente")).length, "Con póliza vigente") + k(todos.filter(c => !c.pols.some(p => estadoPol(p).k === "vigente")).length, "Solo pólizas anteriores", "k-mut") + k(conMail, "Con email") + k(todos.length - conMail, "Sin email", "k-warn");
   $("cliConteo").textContent = f.length + " resultados";
   const paginas = Math.max(1, Math.ceil(f.length / CLI_PAGE)); if(cliPage > paginas) cliPage = paginas;
   const pag = f.slice((cliPage - 1) * CLI_PAGE, cliPage * CLI_PAGE);
@@ -1143,11 +1143,47 @@ function renderClientes(){
   h += `</tbody></table></div>`;
   if(paginas > 1) h += `<div class="pager"><button class="btn sm" id="cliAnt" ${cliPage <= 1 ? "disabled" : ""}>&laquo; Anterior</button><span>Página ${cliPage} de ${paginas}</span><button class="btn sm" id="cliSig" ${cliPage >= paginas ? "disabled" : ""}>Siguiente &raquo;</button></div>`;
   $("cliTabla").innerHTML = h; activarFichas($("cliTabla"));
+  $("cliTabla").querySelectorAll("[data-cliedit]").forEach(b => b.onclick = e => { e.stopPropagation(); cliEditar(pag[Number(b.dataset.cliedit)]); });
   $("cliTabla").querySelectorAll("[data-nw]").forEach(b => b.onclick = e => { e.stopPropagation(); fichaVentana(pag[Number(b.dataset.nw)]); });
   $("cliTabla").querySelectorAll(".cliBox").forEach(box => { const c = pag[Number(box.dataset.ci)];
     box.querySelectorAll("tr.cpol").forEach(tr => tr.onclick = e => { e.stopPropagation(); const p = c.pols[Number(tr.dataset.cp)]; abrirPoliza(Object.assign({r: p}, tdClasif(p))); }); });
   if($("cliAnt")) $("cliAnt").onclick = () => { cliPage--; renderClientes(); };
   if($("cliSig")) $("cliSig").onclick = () => { cliPage++; renderClientes(); };
+}
+
+// ===== Editar los datos de un cliente: se aplican a todas sus pólizas (vigentes y anteriores) =====
+function cliEditar(c){
+  const p0 = c.pols[0] || {}, v = k => { const x = c.pols.map(p => String(p[k] || "").trim()).filter(Boolean); return x.length ? x[0] : ""; };
+  $("modalTitle").textContent = "Editar datos del cliente";
+  $("modalBody").innerHTML = `<div style="grid-column:1/-1">
+    <p class="muted" style="margin:0 0 10px">Los cambios se guardan en las <b>${c.pols.length} póliza${c.pols.length === 1 ? "" : "s"}</b> de este cliente (vigentes y anteriores). No se le avisa nada al cliente.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">${altaCampo("ce_nom", "Nombre / razón social", c.nom || nombreDe(p0), {ancho: "1 1 300px"})}${altaCampo("ce_dni", "DNI", v("DNI"), {ancho: "1 1 140px"})}${altaCampo("ce_cuit", "CUIT", v("CUIT"), {ancho: "1 1 160px"})}
+    ${altaCampo("ce_mail", "Email", v("Email") || c.email || "", {ancho: "1 1 300px"})}${altaCampo("ce_tel", "Teléfono", v("Telefono") || c.tel || "", {ancho: "1 1 200px"})}</div>
+    <div id="ceMsg" style="margin-top:10px"></div>
+    <div style="margin-top:12px;display:flex;gap:8px"><button class="btn pri" id="ceOk">Guardar en todas sus pólizas</button><button class="btn" id="ceNo">Cancelar</button></div></div>`;
+  $("modalOverlay").classList.remove("hide");
+  $("ceNo").onclick = () => $("modalOverlay").classList.add("hide");
+  $("ceOk").onclick = async () => {
+    const nom = aV("ce_nom"), dni = aV("ce_dni"), cuit = aV("ce_cuit"), mail = aV("ce_mail"), tel = aV("ce_tel"), msg = h => $("ceMsg").innerHTML = h;
+    if(!nom) return msg(`<div class="err">Falta el nombre.</div>`);
+    if(mail && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(mail)) return msg(`<div class="err">El email no parece válido.</div>`);
+    const b = $("ceOk"); b.disabled = true; let hechas = 0;
+    try{
+      for(const r of c.pols){
+        b.textContent = "Guardando " + (hechas + 1) + " de " + c.pols.length + "…";
+        const p = Object.assign({}, r); delete p._mov; delete p.Origen;
+        const nomViejo = nombreDe(r).toLowerCase();
+        if(String(r.Tomador || "").trim().toLowerCase() === nomViejo || !String(r.Tomador || "").trim()) p.Tomador = nom;
+        p.Asegurado = nom; p.DNI = dni; p.CUIT = cuit; p.Email = mail; p.Telefono = tel;
+        const x = await apiPost({action: "admin_poliza_guardar", key: KEY, poliza: p, original: {Compania: r.Compania, Poliza: r.Poliza}});
+        if(!x.ok) throw new Error(x.error || "No se pudo guardar");
+        hechas++;
+      }
+      busqDatos = null; datosModulo.rows = null; datosModulo.cuotas = null; datosModulo.movs = null;
+      $("modalOverlay").classList.add("hide");
+      await cargarModulo("Clientes", true);
+    }catch(e){ b.disabled = false; b.textContent = "Guardar en todas sus pólizas"; msg(`<div class="err">${esc(e.message || "Se cortó la conexión.")} Se guardaron ${hechas} de ${c.pols.length}; podés volver a intentar.</div>`); }
+  };
 }
 function renderReno(){
   const dias = Number($("renoRango").value), cia = $("renoCia").value;
