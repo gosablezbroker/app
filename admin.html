@@ -1173,6 +1173,47 @@ function renderVig(){
 $("btnIniRef").onclick = () => cargarModulo("Inicio", true);
 $("btnCliRef").onclick = () => cargarModulo("Clientes", true);
 
+
+// ===== Renovación provisoria: se carga la renovación antes de que la compañía la emita, con un número provisorio =====
+function renovProvAbrir(r){
+  const fin = parseDateFlexible(r.Fin), dmy = d => String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
+  const sig = fin ? new Date(fin.getFullYear() + 1, fin.getMonth(), fin.getDate()) : null;
+  const ya = r._renovada;
+  $("modalTitle").textContent = "Preparar la renovación";
+  $("modalBody").innerHTML = `<div style="grid-column:1/-1">
+    <p class="muted" style="margin:0 0 10px"><b>${esc(nombreDe(r))}</b> · ${esc(r.Compania)} · póliza ${esc(r.Poliza)} · vence ${esc(r.Fin || "—")}</p>
+    ${ya ? `<div class="err" style="margin:0 0 10px">Esta póliza ya tiene una renovación cargada (N° ${esc(ya.Poliza)}). Revisá antes de crear otra.</div>` : ""}
+    <p class="muted" style="margin:0 0 10px">Se crea la renovación con un número provisorio y los mismos datos del cliente y del bien. Cuando la compañía la emita, la editás con el número real. <b>No se le avisa nada al cliente.</b></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">${altaCampo("rp_pol", "Número provisorio", "PROV-" + String(r.Poliza || "").trim(), {ancho: "1 1 200px"})}${altaCampo("rp_ini", "Vigencia desde", r.Fin || "", {ancho: "1 1 140px", ph: "dd/mm/aaaa"})}${altaCampo("rp_fin", "Vigencia hasta", sig ? dmy(sig) : "", {ancho: "1 1 140px", ph: "dd/mm/aaaa"})}${altaCampo("rp_prem", "Premio (si ya lo sabés)", r.Premio || "", {ancho: "1 1 140px"})}</div>
+    <div id="rpMsg" style="margin-top:10px"></div>
+    <div style="margin-top:12px;display:flex;gap:8px"><button class="btn pri" id="rpOk">Crear la renovación</button><button class="btn" id="rpNo">Cancelar</button></div></div>`;
+  $("modalOverlay").classList.remove("hide");
+  $("rpNo").onclick = () => $("modalOverlay").classList.add("hide");
+  $("rpOk").onclick = async () => {
+    const pol = aV("rp_pol"), ini = aV("rp_ini"), fn = aV("rp_fin"), msg = h => $("rpMsg").innerHTML = h;
+    if(!pol) return msg(`<div class="err">Poné un número provisorio.</div>`);
+    if(!parseDateFlexible(ini) || !parseDateFlexible(fn)) return msg(`<div class="err">Revisá las fechas: formato dd/mm/aaaa.</div>`);
+    if(parseDateFlexible(fn) <= parseDateFlexible(ini)) return msg(`<div class="err">La vigencia "hasta" tiene que ser posterior a la de "desde".</div>`);
+    if(datosModulo.rows && datosModulo.rows.some(x => x.Compania === r.Compania && String(x.Poliza).trim() === pol)) return msg(`<div class="err">Ya existe una póliza con ese número en ${esc(r.Compania)}.</div>`);
+    const b = $("rpOk"); b.disabled = true; b.textContent = "Creando…";
+    try{
+      const prem = aV("rp_prem");
+      const x = await apiPost({action: "admin_poliza_guardar", key: KEY,
+        poliza: {Compania: r.Compania, Ramo: r.Ramo || "", Poliza: pol, Estado: "Provisoria", Tomador: r.Tomador || "", Asegurado: r.Asegurado || "", Bien: r.Bien || "", Patente: normPat(r.Patente), Suma: r.Suma || "", Prima: "", Premio: prem,
+          Inicio: ini, Fin: fn, Email: r.Email || "", Telefono: r.Telefono || "", CUIT: r.CUIT || "", DNI: r.DNI || "", Productor: r.Productor || "", Renovacion: r.Renovacion || "", IdRef: ""},
+        mov: {Compania: r.Compania, Poliza: pol, Endoso: "0", Tipo: "Renovación provisoria", Emision: ini, Desde: ini, Hasta: fn, Premio: prem, Cuotas: "", Cliente: nombreDe(r), Patente: normPat(r.Patente), Estado: "Vigente", Renueva: String(r.Poliza || "")}});
+      if(!x.ok) throw new Error(x.error || "No se pudo crear.");
+      busqDatos = null; datosModulo.rows = null; datosModulo.cuotas = null; datosModulo.movs = null; ENVIOS_CACHE_LIMPIAR();
+      $("modalOverlay").classList.add("hide");
+      const rows = await cargarBusqueda(true); datosModulo.rows = rows;
+      const nueva = rows.find(y => y.Compania === r.Compania && String(y.Poliza).trim() === pol);
+      if(nueva) abrirPoliza(Object.assign({r: nueva}, tdClasif(nueva)));
+      if(currentTab === "Enviadas") renderEnviadas();
+    }catch(e){ b.disabled = false; b.textContent = "Crear la renovación"; msg(`<div class="err">${esc(e.message || "Se cortó la conexión. Probá de nuevo.")}</div>`); }
+  };
+}
+function ENVIOS_CACHE_LIMPIAR(){ Object.keys(ENVIOS).forEach(k => delete ENVIOS[k]); }
+
 // ===== Pólizas enviadas: tabla con vencimiento y renovación automática =====
 const env = {q: "", f: "todas", filas: [], autoOk: true, ver: null};
 async function renderEnviadas(forzar){
@@ -1217,8 +1258,10 @@ function envDibujar(base){
       const dias = f.dias == null ? `<span class="muted" style="padding:0">—</span>` : `<span class="pill ${f.dias < 0 ? "k-bad" : f.dias <= 7 ? "k-bad" : f.dias <= 30 ? "k-warn" : "k-ok"}">${f.dias}</span>`;
       const auto = !env.autoOk ? `<span class="muted" style="padding:0;font-size:.8rem">Falta actualizar el sistema</span>` : !f.r ? `<span class="muted" style="padding:0;font-size:.8rem">No está en la cartera</span>` :
         `<label style="display:flex;gap:8px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" data-envauto="${i}" ${act ? "checked" : ""} style="width:auto"> <b style="color:${act ? "#15803d" : "#5d6b86"}">${act ? "Prendida" : "Apagada"}</b></label>` + (f.auto && f.auto.estado ? `<div class="muted" style="padding:0;font-size:.76rem;white-space:normal;max-width:240px">${esc(f.auto.estado)}</div>` : "");
-      return `<tr><td style="white-space:nowrap">${esc(u.fecha)}${f.l.length > 1 ? `<div class="muted" style="padding:0;font-size:.74rem">${f.l.length} envíos</div>` : ""}</td><td style="white-space:normal;min-width:150px">${esc(r.Asegurado || r.Tomador || u.asegurado || "—")}</td><td>${esc(r.Compania || u.compania || "")}</td><td>${esc(r.Poliza || u.poliza || "")}</td><td style="white-space:normal;min-width:120px">${f.r ? riesgoDe(r).resumen : esc(u.patente || "")}</td><td style="white-space:normal;max-width:190px;word-break:break-all">${esc(u.email)}</td><td style="white-space:nowrap">${esc(r.Fin || "—")}</td><td>${dias}</td><td>${auto}</td><td>${f.r ? ctBoton(r, true) : ""}</td></tr>`; }).join("") + `</tbody></table></div><div id="envMsg"></div>` + (lista.length > 400 ? `<p class="muted">Se muestran las primeras 400: usá el buscador.</p>` : "");
+      return `<tr><td style="white-space:nowrap">${esc(u.fecha)}${f.l.length > 1 ? `<div class="muted" style="padding:0;font-size:.74rem">${f.l.length} envíos</div>` : ""}</td><td style="white-space:normal;min-width:150px">${f.r ? `<a href="#" data-envver="${i}" style="font-weight:700" title="Ver la póliza y todos sus datos">${esc(r.Asegurado || r.Tomador || u.asegurado || "—")}</a>` : esc(u.asegurado || "—")}</td><td>${esc(r.Compania || u.compania || "")}</td><td>${esc(r.Poliza || u.poliza || "")}</td><td style="white-space:normal;min-width:120px">${f.r ? riesgoDe(r).resumen : esc(u.patente || "")}</td><td style="white-space:normal;max-width:190px;word-break:break-all">${esc(u.email)}</td><td style="white-space:nowrap">${esc(r.Fin || "—")}</td><td>${dias}</td><td>${auto}</td><td style="white-space:nowrap">${f.r ? ctBoton(r, true) + ` <button class="btn sm" data-envren="${i}" title="Crear ya la renovación con un número provisorio">＋ Renovación</button>` : ""}</td></tr>`; }).join("") + `</tbody></table></div><div id="envMsg"></div>` + (lista.length > 400 ? `<p class="muted">Se muestran las primeras 400: usá el buscador.</p>` : "");
   $("envTabla").querySelectorAll("[data-envauto]").forEach(c => c.onchange = () => envAuto(env.filas[Number(c.dataset.envauto)], c));
+  $("envTabla").querySelectorAll("[data-envver]").forEach(a => a.onclick = e => { e.preventDefault(); const r = env.filas[Number(a.dataset.envver)].r; abrirPoliza(Object.assign({r}, tdClasif(r))); });
+  $("envTabla").querySelectorAll("[data-envren]").forEach(b => b.onclick = () => renovProvAbrir(env.filas[Number(b.dataset.envren)].r));
 }
 async function envAuto(f, chk){
   const r = f.r, on = chk.checked, msg = $("envMsg"); chk.disabled = true;
@@ -1467,9 +1510,10 @@ function abrirPoliza(c){
       <div class="muted" style="padding:2px 0 0">${riesgoDe(r).resumen}</div>
       ${tieneMail || tieneTel ? `<div class="muted" style="padding:2px 0 0;font-size:.84rem">${[tieneTel ? "Tel. " + tieneTel : "", tieneMail].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
       <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px">${prem ? `<div class="pcPrem" style="margin:0">${money(prem)}</div>` : ""}<div style="flex:1 1 220px">${tdVigBar(c)}</div></div>
+      ${/provis/i.test(String(r.Estado || "")) ? `<div style="margin-top:8px;padding:9px 12px;border-radius:10px;background:#fdf0dc;border-left:4px solid #d97706;font-size:.86rem;line-height:1.45"><b>Renovación provisoria:</b> todavía no la emitió la compañía. Cuando la emita, tocá <b>Editar póliza</b>, poné el número real y cambiá el estado a <b>Vigente</b>.</div>` : ""}
       <div id="polCts" class="muted" style="padding:2px 0 0;font-size:.84rem"></div>
       <div id="polEnv" style="margin-top:10px"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button>${ctBoton(r, true)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" id="btnEditPol">Editar póliza</button><button class="btn sm" id="btnEndPol">Agregar endoso</button><button class="btn sm" id="btnRenovProv" title="Crear ya la renovación con un número provisorio, aunque la compañía todavía no la haya emitido">＋ Preparar renovación</button>${ctBoton(r, true)}</div>
       ${credAplica(r) && String(r.Patente || "").replace(/[^A-Za-z0-9]/g, "") ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.88rem"><b>🪪 Credencial</b><button class="btn sm" id="credCia" title="El PDF de la credencial que mandó la compañía (pestaña Documentos)">⬇ De la compañía</button><button class="btn sm" id="credBroker" title="Nuestra credencial, con la vigencia de esta póliza">⬇ Gosalbez Broker</button><button class="btn sm" id="credFotoWa" title="Copia la imagen de nuestra credencial y abre el chat de WhatsApp del cliente para pegarla" style="background:#25d366;border-color:#25d366;color:#fff">📷 Foto para WhatsApp</button>${mercosurAplica(r) ? `<button class="btn sm" id="credMerc" title="El certificado Mercosur que mandó la compañía (pestaña Documentos)">⬇ Certificado Mercosur</button>` : ""}<span id="credMsg" class="muted" style="padding:0;font-size:.8rem"></span></div>` : ""}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:.88rem"><b>👥 Grupo</b><select id="polGr" style="width:auto;max-width:260px"><option value="">Sin grupo</option>${((datosModulo.grupos || {}).lista || []).map(g => `<option${g.Grupo === grupoDe(r) ? " selected" : ""}>${esc(g.Grupo)}</option>`).join("")}<option value="__nuevo">+ Crear grupo nuevo…</option></select><span id="polGrMsg" class="muted" style="padding:0"></span></div></div>`;
   // Pestañas
@@ -1526,6 +1570,7 @@ function abrirPoliza(c){
     e.target.disabled = false;
   };
   $("btnEndPol").onclick = () => { cerrarPoliza(); altaAbrir("endoso", r); };
+  $("btnRenovProv").onclick = () => renovProvAbrir(r);
   $("drawer").classList.remove("hide"); $("drawerScrim").classList.remove("hide");
 }
 function cerrarPoliza(){ $("drawer").classList.add("hide"); $("drawerScrim").classList.add("hide"); }
@@ -2677,8 +2722,9 @@ async function renderVencimientos(forzar){
     </div>
     <h3 style="margin:6px 0 8px;font-size:1rem">${titulo} <small class="muted">(${lista.length})</small></h3>
     ${esCred ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Se toma la vigencia más nueva de cada patente: si ya cargaste la renovación, no aparece acá. Para actualizarla, cargá la nueva credencial desde <b>Credenciales automotores</b>.</p>` : ven.filtro === "vencidas" ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">Si la póliza fue renovada (otra póliza más nueva del mismo bien o patente), no aparece acá.</p>` : ven.filtro === "porvencer" ? `<p class="muted" style="margin:0 0 8px;font-size:.88rem">No se muestran las pólizas con refacturación mensual (se extienden solas cada mes): si dejan de extenderse, aparecen en «vencidas».</p>` : ""}
-    ${lista.length ? `<div class="tblwrap"><table><thead><tr><th>${esCred ? "Vigencia hasta" : "Vence"}</th><th>Estado</th><th>Cliente</th>${esCred ? "<th>Patente</th><th>Vehículo</th>" : "<th>Póliza</th><th>Ramo</th><th>Bien / riesgo</th>"}<th>Compañía</th><th>Contacto</th></tr></thead><tbody>${lista.slice(0, 600).map(x => `<tr><td>${esc(x.r.Fin)}</td><td>${pill(x.dd)}</td><td style="white-space:normal;min-width:150px"><b>${esc(nombreDe(x.r) || "—")}</b></td>${esCred ? `<td><b>${esc(x.r.Patente)}</b></td><td style="white-space:normal">${esc([x.r.Marca, x.r.Modelo, x.r.Anio].filter(Boolean).join(" "))}</td>` : `<td>${esc(x.r.Poliza)}</td><td>${esc(x.r.Ramo)}</td><td style="white-space:normal;max-width:240px">${esc(x.r.Patente || x.r.Bien || "")}</td>`}<td>${esc(x.r.Compania)}</td><td style="white-space:normal">${contacto(x.r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="muted" style="padding:16px">No hay nada en esta lista. 🎉</div>`}`;
+    ${lista.length ? `<div class="tblwrap"><table><thead><tr><th>${esCred ? "Vigencia hasta" : "Vence"}</th><th>Estado</th><th>Cliente</th>${esCred ? "<th>Patente</th><th>Vehículo</th>" : "<th>Póliza</th><th>Ramo</th><th>Bien / riesgo</th>"}<th>Compañía</th><th>Contacto</th></tr></thead><tbody>${lista.slice(0, 600).map((x, vi) => `<tr data-vr="${vi}" style="cursor:pointer" title="Ver todos los datos de la póliza"><td>${esc(x.r.Fin)}</td><td>${pill(x.dd)}</td><td style="white-space:normal;min-width:150px"><b>${esc(nombreDe(x.r) || "—")}</b></td>${esCred ? `<td><b>${esc(x.r.Patente)}</b></td><td style="white-space:normal">${esc([x.r.Marca, x.r.Modelo, x.r.Anio].filter(Boolean).join(" "))}</td>` : `<td>${esc(x.r.Poliza)}</td><td>${esc(x.r.Ramo)}</td><td style="white-space:normal;max-width:240px">${esc(x.r.Patente || x.r.Bien || "")}</td>`}<td>${esc(x.r.Compania)}</td><td style="white-space:normal">${contacto(x.r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="muted" style="padding:16px">No hay nada en esta lista. 🎉</div>`}`;
   box.querySelectorAll("[data-vf]").forEach(b => b.onclick = () => { ven.filtro = b.dataset.vf; renderVencimientos(); });
+  box.querySelectorAll("tr[data-vr]").forEach(tr => tr.onclick = e => { if(e.target.closest("a,button,input")) return; const x = lista[Number(tr.dataset.vr)]; if(x) abrirPoliza(Object.assign({r: x.r}, tdClasif(x.r))); });
   $("venRef").onclick = () => renderVencimientos(true);
   if($("venDias")) $("venDias").onchange = e => { ven.dias = Number(e.target.value); renderVencimientos(); };
   $("venCia").onchange = e => { ven.cia = e.target.value; renderVencimientos(); };
