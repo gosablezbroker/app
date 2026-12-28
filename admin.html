@@ -2548,7 +2548,7 @@ function merArmar(ops){
     const ref = (String(ult.OBSERVACIO || "").match(/p[oó]liza\s*No\.?\s*(\d+)/i) || [])[1] || "";
     const anulada = /anulaci/i.test(ult.OPERACION);
     rows.push({Compania:"Mercantil Andina", Ramo: ramo, Poliza: String(ult.POLIZA), Estado: anulada ? "Anulada" : "Vigente", Tomador: nom, Asegurado: nom,
-      Bien: bien.replace(/^[^:]*:\s*/, "") + (dom ? "" : ""), Patente: pat, Suma: String(ult.SUMA || ""), Prima: "", Premio: String(ult.PREMIO || ""),
+      Bien: bien.replace(/^[^:]*:\s*/, "") + (dom ? "" : ""), Patente: pat, Suma: String(ult.SUMA || ""), Prima: "", Premio: String(([...lst].reverse().find(o => parseFloat(o.PREMIO) > 0) || ult).PREMIO || ""),
       Inicio: merDmy(base.DESDE), Fin: finMax ? merDmy(finMax) : merDmy(ult.HASTA), Email: "", Telefono: "", CUIT: doc.length === 11 ? doc : "", DNI: doc.length && doc.length < 11 ? doc : "",
       Productor: String(ult.PRODUCTOR || ""), Renovacion: lst.some(o => /extensi/i.test(o.OPERACION)) ? "Refacturación mensual" : "", IdRef: ref, Origen: "Mercantil OPE", Domicilio: dom});
     lst.forEach(o => movs.push({Compania:"Mercantil Andina", Poliza: String(o.POLIZA), Endoso: String(o.ENDOSO || ""), Tipo: String(o.OPERACION || "").replace(/^./, c => c.toUpperCase()),
