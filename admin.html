@@ -1017,7 +1017,7 @@ async function gqAbrirPoliza(r, q){
 { const T = {SIN:["#e5484d","Denuncias, inspecciones y reclamos a terceros"], GAC:["#0b6bff","Usuarios de la app, sus pólizas, siniestros y movimientos"], ALT:["#16a34a","Cotizá, mandá el link al cliente y seguí cada alta nueva"], END:["#ca8a04","Pedidos de endoso y baja de pólizas de los clientes"], CON:["#8e4ec6","Consultas y cotizaciones de clientes"], POL:["#f76b15","Todas las pólizas de la cartera"], CLI:["#3e63dd","Listado de clientes"], REP:["#ca8a04","Renovaciones y reportes"], IMP:["#30a46c","Importar datos de Adminse"], CRE:["#6e56cf","Vehículos y credenciales automotor"], COB:["#16a34a","Detalle mensual de pagos por empresa: armalo y mandalo por mail"], MCO:["#0891b2","Cotizá un auto en varias compañías y mandale el comparativo al cliente"], VEN:["#dc2626","Pólizas vencidas sin renovar, por vencer y credenciales que ya no están vigentes"]};
   const box = document.getElementById("iniTiles");
   document.querySelectorAll(".side .sec").forEach(b => {
-    const k = b.dataset.sec; if(k === "INI" || !T[k]) return;
+    const k = b.dataset.sec; if(k === "INI" || !T[k] || b.hidden) return;
     b.style.setProperty("--tc", T[k][0]);
     const t = document.createElement("button"); t.className = "tile"; t.style.setProperty("--tc", T[k][0]);
     t.innerHTML = `<span class="ti">${b.querySelector("svg").outerHTML}</span><b>${b.querySelector("span").textContent}</b><small>${T[k][1]}</small>`;
