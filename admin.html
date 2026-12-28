@@ -2573,6 +2573,7 @@ async function credDesdeCartera(){
   return " (No se pudieron actualizar las credenciales; se actualizan solas a la noche.)";
 }
 async function carGuardarCia(hoja, nombre, desc, rows, movs){
+  rows.forEach(r => { r.Compania = canonCia(r.Compania); }); (movs || []).forEach(m => { m.Compania = canonCia(m.Compania); });
   const prev = await apiPost({action:"admin_cartera_list", key:KEY, hoja}).catch(() => ({}));
   // Se busca la misma póliza por cualquiera de sus números (la compañía usa uno corto y uno largo) y la patente.
   // Mercantil usa el número completo (517443176) en un listado y los últimos dígitos (17443176) en otro: se comparan los últimos 7.
