@@ -6930,6 +6930,18 @@ $("btnImportAll").onclick = async () => {
 
 // --- Buscador general de pólizas (todas las compañías) ---
 let busqDatos = null, busqCargando = null;
+// Un solo nombre por compañía (en la cartera aparecen escritos de varias formas: mayúsculas, sin tilde, etc.)
+function canonCia(c){
+  const t = String(c || "").trim(), k = t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+  if(!k) return t;
+  if(/\bart\b/.test(k)) return /smg|swiss/.test(k) ? "SMG ART" : /experta/.test(k) ? "Experta ART" : /provincia/.test(k) ? "Provincia ART" : t;
+  if(/^(smg|swiss)/.test(k)) return "SMG";
+  if(/mercantil/.test(k)) return "Mercantil Andina";
+  if(/rio uruguay|^rus$/.test(k)) return "Río Uruguay";
+  if(/galicia/.test(k)) return "Galicia Seguros";
+  if(/meridional/.test(k)) return "Meridional";
+  return t;
+}
 async function cargarBusqueda(forzar){
   if(busqDatos && !forzar && Date.now() - busqDatos.t < 120000) return busqDatos.rows;
   if(busqCargando) return busqCargando;
@@ -6977,6 +6989,7 @@ async function cargarBusqueda(forzar){
       if(nPat(r.Patente) && yaPol.has(cuotaKey(c, "") + "|" + nPat(r.Patente) + "|" + sin5(r.Poliza))) return;
       push(Object.assign({}, r, {Ramo: "Automotores", Compania: c})); });
     (otr.ok ? (otr.rows || []) : []).forEach(o => push({Compania:"SMG", Ramo: ramoCanon(o.Ramo || (otr.ramos || {})[o.CodRamo] || ""), Poliza: o.Poliza, Asegurado: o.Cliente, Inicio: o.Inicio, Fin: o.Fin}));
+    rows.forEach(r => { r.Compania = canonCia(r.Compania); });
     busqDatos = {t: Date.now(), rows};
     return rows;
   })();
