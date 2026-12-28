@@ -347,6 +347,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="COB" data-tab="Cobranza">Detalle de pagos</button>
         <button class="tab" data-sec="MCO" data-tab="Multicot">Cotizar autos</button>
         <button class="tab" data-sec="VEN" data-tab="Vencimientos">Vencimientos</button>
+        <button class="tab" data-sec="VEN" data-tab="Enviadas">Pólizas enviadas</button>
         <button class="tab" data-sec="GAC" data-tab="CliPol">Clientes y sus pólizas</button>
         <button class="tab" data-sec="GAC" data-tab="UsuApp">Usuarios de la app</button>
         <button class="tab" data-sec="GAC" data-tab="Usuarios">Lista de usuarios</button>
@@ -466,6 +467,10 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
       </div>
       <div id="viewCobranza" class="hide">
         <div id="cbBody"><div class="loading">Cargando…</div></div>
+      </div>
+      <div id="viewEnv" class="hide">
+        <div class="panelTitle"><h2>Pólizas enviadas</h2><button class="btn sm" id="btnEnvRef">Actualizar</button></div>
+        <div id="envBody"><div class="loading">Cargando…</div></div>
       </div>
       <div id="viewVenc" class="hide">
         <div id="venBody"><div class="loading">Cargando…</div></div>
@@ -1167,6 +1172,73 @@ function renderVig(){
 }
 $("btnIniRef").onclick = () => cargarModulo("Inicio", true);
 $("btnCliRef").onclick = () => cargarModulo("Clientes", true);
+
+// ===== Pólizas enviadas: tabla con vencimiento y renovación automática =====
+const env = {q: "", f: "todas", filas: [], autoOk: true, ver: null};
+async function renderEnviadas(forzar){
+  const b = $("envBody"); b.innerHTML = `<div class="loading">Cargando…</div>`;
+  try{
+    if(!datosModulo.rows || forzar) datosModulo.rows = await cargarBusqueda(forzar);
+    const [e, a] = await Promise.all([apiPost({action:"admin_poliza_envios", key:KEY}), apiPost({action:"admin_renov_auto_list", key:KEY}).catch(() => ({ok:false}))]);
+    if(!e.ok) throw new Error(e.error || "No se pudieron leer los envíos.");
+    env.autoOk = !!a.ok; const auto = {}; (a.ok ? a.rows : []).forEach(x => auto[x.clave] = x);
+    const cart = {}; datosModulo.rows.forEach(r => { const k = grClave(r), d = parseDateFlexible(r.Fin); if(!cart[k] || (d && (!cart[k].d || d > cart[k].d))) cart[k] = {r, d}; });
+    const porClave = {}; (e.envios || []).forEach(x => { (porClave[x.clave] = porClave[x.clave] || []).push(x); });
+    const hoy = new Date(); hoy.setHours(0,0,0,0);
+    env.filas = Object.keys(porClave).map(k => { const l = porClave[k], c = cart[k] || {}, u = l[0];
+      return {k, l, u, r: c.r || null, d: c.d || null, dias: c.d ? Math.round((c.d - hoy) / 864e5) : null, auto: auto[k] || null}; })
+      .sort((x, y) => (x.d ? x.d.getTime() : 9e15) - (y.d ? y.d.getTime() : 9e15));
+  }catch(err){ b.innerHTML = `<div class="err">${esc(err.message || "No se pudo cargar.")}</div>`; return; }
+  envDibujar(true);
+}
+function envDibujar(base){
+  const b = $("envBody");
+  if(base){
+    b.innerHTML = `<div style="margin:0 0 12px;padding:10px 14px;border-radius:10px;background:#eef4ff;border-left:4px solid #0b6bff;font-size:.88rem;line-height:1.5"><b>Cómo funciona la renovación automática:</b> prendé el interruptor de las pólizas que quieras. Cuando la póliza renueve (la cartera trae la vigencia nueva) y vos ya hayas subido la póliza nueva a <b>Documentos</b>, el sistema se la manda sola al cliente por mail, una vez por día. Las que no prendas no se tocan.</div>
+      <div class="toolbar"><input type="search" id="envQ" placeholder="Buscar cliente, póliza, patente o mail…" value="${esc(env.q)}"><select id="envF" style="max-width:260px"><option value="todas">Todas las enviadas</option><option value="60">Vencen en 60 días</option><option value="venc">Ya vencidas</option><option value="auto">Con renovación automática</option></select> <button class="btn sm" id="envVer" title="Mira qué se enviaría hoy sin mandar nada">Ver qué se enviaría hoy</button><span class="count" id="envN"></span></div>
+      <div id="envVerBox"></div><div id="envTabla"></div>`;
+    $("envF").value = env.f;
+    $("envQ").addEventListener("input", e => { env.q = e.target.value; envDibujar(); });
+    $("envF").onchange = e => { env.f = e.target.value; envDibujar(); };
+    $("envVer").onclick = envVer;
+  }
+  const q = env.q.trim().toLowerCase();
+  const lista = env.filas.filter(f => {
+    if(env.f === "60" && !(f.dias != null && f.dias >= 0 && f.dias <= 60)) return false;
+    if(env.f === "venc" && !(f.dias != null && f.dias < 0)) return false;
+    if(env.f === "auto" && !(f.auto && f.auto.activo)) return false;
+    if(!q) return true;
+    const r = f.r || {}; return [r.Asegurado, r.Tomador, f.u.asegurado, r.Poliza, f.u.poliza, r.Patente, f.u.patente, f.u.email, r.Compania, f.u.compania].join(" ").toLowerCase().includes(q);
+  });
+  $("envN").textContent = lista.length + " de " + env.filas.length;
+  if(!lista.length){ $("envTabla").innerHTML = `<div class="muted">${env.filas.length ? "No hay pólizas con ese filtro." : "Todavía no enviaste ninguna póliza desde “Enviar al cliente”."}</div>`; return; }
+  $("envTabla").innerHTML = `<div class="tblwrap"><table><thead><tr><th>Enviada</th><th>Cliente</th><th>Compañía</th><th>Póliza</th><th>Bien</th><th>Se la mandamos a</th><th>Vence</th><th>Días</th><th>Renovación automática</th><th></th></tr></thead><tbody>` +
+    lista.slice(0, 400).map(f => { const r = f.r || {}, u = f.u, i = env.filas.indexOf(f), act = f.auto && f.auto.activo;
+      const dias = f.dias == null ? `<span class="muted" style="padding:0">—</span>` : `<span class="pill ${f.dias < 0 ? "k-bad" : f.dias <= 7 ? "k-bad" : f.dias <= 30 ? "k-warn" : "k-ok"}">${f.dias}</span>`;
+      const auto = !env.autoOk ? `<span class="muted" style="padding:0;font-size:.8rem">Falta actualizar el sistema</span>` : !f.r ? `<span class="muted" style="padding:0;font-size:.8rem">No está en la cartera</span>` :
+        `<label style="display:flex;gap:8px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" data-envauto="${i}" ${act ? "checked" : ""} style="width:auto"> <b style="color:${act ? "#15803d" : "#5d6b86"}">${act ? "Prendida" : "Apagada"}</b></label>` + (f.auto && f.auto.estado ? `<div class="muted" style="padding:0;font-size:.76rem;white-space:normal;max-width:240px">${esc(f.auto.estado)}</div>` : "");
+      return `<tr><td style="white-space:nowrap">${esc(u.fecha)}${f.l.length > 1 ? `<div class="muted" style="padding:0;font-size:.74rem">${f.l.length} envíos</div>` : ""}</td><td style="white-space:normal;min-width:150px">${esc(r.Asegurado || r.Tomador || u.asegurado || "—")}</td><td>${esc(r.Compania || u.compania || "")}</td><td>${esc(r.Poliza || u.poliza || "")}</td><td style="white-space:normal;min-width:120px">${f.r ? riesgoDe(r).resumen : esc(u.patente || "")}</td><td style="white-space:normal;max-width:190px;word-break:break-all">${esc(u.email)}</td><td style="white-space:nowrap">${esc(r.Fin || "—")}</td><td>${dias}</td><td>${auto}</td><td>${f.r ? ctBoton(r, true) : ""}</td></tr>`; }).join("") + `</tbody></table></div><div id="envMsg"></div>` + (lista.length > 400 ? `<p class="muted">Se muestran las primeras 400: usá el buscador.</p>` : "");
+  $("envTabla").querySelectorAll("[data-envauto]").forEach(c => c.onchange = () => envAuto(env.filas[Number(c.dataset.envauto)], c));
+}
+async function envAuto(f, chk){
+  const r = f.r, on = chk.checked, msg = $("envMsg"); chk.disabled = true;
+  const mails = String(f.u.email || r.Email || "").split(/[;,\s\/]+/).map(x => x.trim().toLowerCase()).filter(x => x.includes("@") && !/gosalbez/i.test(x));
+  try{
+    const x = await apiPost({action:"admin_renov_auto_set", key:KEY, clave:f.k, activo:on, email:[...new Set(mails)].join(", "), compania:r.Compania || "", poliza:String(r.Poliza || ""), patente:r.Patente || "", asegurado:nombreDe(r), ramo:r.Ramo || "", bien:r.Bien || "", fin:r.Fin || "", dockey:polDocKey(r)});
+    if(!x.ok) throw new Error(x.error || "No se pudo guardar.");
+    f.auto = Object.assign(f.auto || {clave:f.k}, {activo:on, email:mails.join(", "), estado:on ? "Esperando la renovación (vence " + r.Fin + ")" : "Desactivada"});
+    envDibujar(); $("envMsg").innerHTML = `<div class="ok" style="margin-top:10px">${on ? "Listo: cuando renueve y subas la póliza nueva, se le manda sola a " + esc(mails.join(", ")) + "." : "Listo: se apagó el envío automático de esa póliza."}</div>`;
+  }catch(e){ chk.checked = !on; chk.disabled = false; if(msg) msg.innerHTML = `<div class="err" style="margin-top:10px">${esc(e.message || "No se pudo guardar.")}</div>`; }
+}
+async function envVer(){
+  const box = $("envVerBox"); box.innerHTML = `<div class="loading">Revisando…</div>`;
+  try{
+    const x = await apiPost({action:"admin_renov_auto_probar", key:KEY}); if(!x.ok) throw new Error(x.error || "No se pudo revisar.");
+    const l = x.res || [];
+    box.innerHTML = `<div style="margin:0 0 12px;padding:10px 14px;border-radius:10px;background:#f4f7ff;border:1px solid var(--bd);font-size:.88rem"><b>Revisión de hoy</b> (no se mandó nada)` + (l.length ? `<ul style="margin:6px 0 0 18px">${l.map(i => `<li><b>${esc(i.asegurado || i.clave)}</b> ${i.poliza ? "· póliza " + esc(i.poliza) : ""}: ${esc(i.estado)}</li>`).join("")}</ul>` : `<div class="muted" style="padding:0">No hay pólizas con el envío automático prendido.</div>`) + `</div>`;
+  }catch(e){ box.innerHTML = `<div class="err">${esc(e.message || "No se pudo revisar.")} Si recién actualizaste, puede faltar publicar la nueva versión del sistema.</div>`; }
+}
+$("btnEnvRef").onclick = () => renderEnviadas(true);
 $("btnRenoRef").onclick = () => cargarModulo("Renovaciones", true);
 $("btnVigRef").onclick = () => cargarModulo("Vigentes", true);
 $("cliBuscar").addEventListener("input", () => { cliPage = 1; renderClientes(); });
@@ -1790,10 +1862,10 @@ function selectTab(tab){
   $("viewSmg").classList.toggle("hide", tab !== "SMG");
   $("viewCar").classList.toggle("hide", !isCar);
   $("viewGalc").classList.toggle("hide", tab !== "GALC");
-  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", AltaPDF:"viewAlta", Solicitudes:"viewSolic", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", Multicot:"viewMulticot", Vencimientos:"viewVenc", CredVenc:"viewVenc"};
-  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewSolic","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewMulticot","viewVenc"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
+  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", AltaPDF:"viewAlta", Solicitudes:"viewSolic", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", Multicot:"viewMulticot", Vencimientos:"viewVenc", CredVenc:"viewVenc", Enviadas:"viewEnv"};
+  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewSolic","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewMulticot","viewVenc","viewEnv"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
   $("viewList").classList.toggle("hide", tab === "SMG" || isSmgCia || isCar || tab === "GALC" || !!nuevas[tab]);
-  if(tab === "Portales") renderPortales(); else if(tab === "Solicitudes") renderSolic(); else if(tab === "Alta") renderAlta(); else if(tab === "AltaPDF"){ altaEstado = {modo: "poliza", r: null, desdePdf: true}; renderAlta(); } else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Vencimientos") renderVencimientos(); else if(tab === "CredVenc"){ ven.filtro = "credv"; renderVencimientos(); } else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
+  if(tab === "Portales") renderPortales(); else if(tab === "Solicitudes") renderSolic(); else if(tab === "Alta") renderAlta(); else if(tab === "AltaPDF"){ altaEstado = {modo: "poliza", r: null, desdePdf: true}; renderAlta(); } else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Vencimientos") renderVencimientos(); else if(tab === "Enviadas") renderEnviadas(); else if(tab === "CredVenc"){ ven.filtro = "credv"; renderVencimientos(); } else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
   $("polBusq").classList.add("hide");
   if(sec !== "POL") $("busqGlobal").value = "";
   aplicarBusq();
@@ -1809,7 +1881,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Clientes y sus pólizas", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios de la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Clientes y sus pólizas", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios de la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "Enviadas":"Pólizas enviadas", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
