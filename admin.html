@@ -311,15 +311,15 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="sec" data-sec="VEN"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1.5"/></svg><span>Vencimientos</span></button>
         <button class="sec" data-sec="POL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg><span>Pólizas</span></button>
         <button class="sec" data-sec="CLI"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M17 11a3 3 0 100-6M22 20c0-3-2-4.5-4-5"/></svg><span>Clientes</span></button>
-        <button class="sec" data-sec="REP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reportes</span></button>
+        <button class="sec" data-sec="REP" hidden style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reportes</span></button>
         <button class="sec" data-sec="IMP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span>Importaciones</span></button>
         <button class="sec" data-sec="CRE" hidden style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l2-6h14l2 6M3 13v5h3v-2h12v2h3v-5M3 13h18M7 16h.01M17 16h.01"/></svg><span>Credenciales automotores</span></button>
       </div>
         <div class="tabs" id="subtabs">
         <button class="tab" data-sec="INI" data-tab="Inicio">Resumen de cartera</button>
         <button class="tab" data-sec="CLI" data-tab="Clientes">Clientes</button>
-        <button class="tab" data-sec="REP" data-tab="Renovaciones">Renovaciones</button>
-        <button class="tab" data-sec="REP" data-tab="Vigentes">Vigentes por ramo</button>
+        <button class="tab" data-sec="REP" data-tab="Renovaciones" hidden style="display:none">Renovaciones</button>
+        <button class="tab" data-sec="REP" data-tab="Vigentes" hidden style="display:none">Vigentes por ramo</button>
         <button class="tab" data-sec="IMP" data-tab="Importar">Importar</button>
         <button class="tab" data-sec="IMP" data-tab="Portales">Accesos a portales</button>
         <button class="tab" data-sec="SIN" data-tab="Mis siniestros">Gestión de siniestros</button>
