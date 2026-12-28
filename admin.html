@@ -313,7 +313,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="sec" data-sec="CLI"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M17 11a3 3 0 100-6M22 20c0-3-2-4.5-4-5"/></svg><span>Clientes</span></button>
         <button class="sec" data-sec="REP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reportes</span></button>
         <button class="sec" data-sec="IMP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span>Importaciones</span></button>
-        <button class="sec" data-sec="CRE"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l2-6h14l2 6M3 13v5h3v-2h12v2h3v-5M3 13h18M7 16h.01M17 16h.01"/></svg><span>Credenciales automotores</span></button>
+        <button class="sec" data-sec="CRE" hidden style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l2-6h14l2 6M3 13v5h3v-2h12v2h3v-5M3 13h18M7 16h.01M17 16h.01"/></svg><span>Credenciales automotores</span></button>
       </div>
         <div class="tabs" id="subtabs">
         <button class="tab" data-sec="INI" data-tab="Inicio">Resumen de cartera</button>
@@ -341,9 +341,9 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="POL" data-tab="CAR:MAP">Mapfre</button>
         <button class="tab" data-sec="POL" data-tab="CAR:ZUR">Zurich</button>
         <button class="tab" data-sec="POL" data-tab="CAR:OTR">Otras compañías</button>
-        <button class="tab" data-sec="CRE" data-tab="Vehiculos">Vehículos y credenciales</button>
-        <button class="tab" data-sec="CRE" data-tab="CredVenc">Credenciales vencidas</button>
-        <button class="tab" data-sec="CRE" data-tab="SMG">Importar de SMG</button>
+        <button class="tab" data-sec="CRE" data-tab="Vehiculos" hidden style="display:none">Vehículos y credenciales</button>
+        <button class="tab" data-sec="CRE" data-tab="CredVenc" hidden style="display:none">Credenciales vencidas</button>
+        <button class="tab" data-sec="CRE" data-tab="SMG" hidden style="display:none">Importar de SMG</button>
         <button class="tab" data-sec="COB" data-tab="Cobranza">Detalle de pagos</button>
         <button class="tab" data-sec="MCO" data-tab="Multicot">Cotizar autos</button>
         <button class="tab" data-sec="VEN" data-tab="Vencimientos">Vencimientos</button>
@@ -5839,9 +5839,9 @@ function solCertHtml(x, sinNomina){
     <div style="padding:20px 26px 6px">
       <div style="text-align:right;font-size:12px;color:#5b6478">${new Date().toLocaleDateString("es-AR")}</div>
       <div style="font-size:23px;font-weight:800;color:#0f2149;margin-top:2px">Certificado de Cobertura Provisorio</div>
-      <div style="font-size:14px;color:#5b6478;margin-top:3px">${esc(ramoT)} · ${esc(nom)} · Solicitud N° <b style="color:#0f2149">${esc(solNro(x))}</b></div>
+      <div style="font-size:14px;color:#5b6478;margin-top:3px">${esc(ramoT)} · ${esc(nom)} · Póliza provisoria N° <b style="color:#0f2149">PROV-${esc(solNro(x))}</b></div>
       <div style="margin:12px 0 0;padding:10px 14px;background:#fff8e6;border-left:4px solid #f0a500;border-radius:8px;font-size:12px;line-height:1.5"><b>Solicitud en trámite de emisión.</b> Este certificado provisorio es emitido por Gosalbez Broker de Seguros sobre la solicitud presentada a ${esc(nom)}. Queda sujeto a la aceptación del riesgo y a la emisión de la póliza por parte de la compañía, en sus condiciones generales y particulares.</div>
-      ${sec("Datos de la solicitud", grid([["Solicitud N°", solNro(x)], ["Compañía", nom], ["Vigencia desde", credFecha(x.Desde)], ["Vigencia hasta", credFecha(x.Hasta)], ["Productor", x.Productor], ["Ramo", ramoT]]))}
+      ${sec("Datos de la solicitud", grid([["Póliza provisoria N°", "PROV-" + solNro(x)], ["Solicitud N°", solNro(x)], ["Compañía", nom], ["Vigencia desde", credFecha(x.Desde)], ["Vigencia hasta", credFecha(x.Hasta)], ["Productor", x.Productor], ["Ramo", ramoT]]))}
       ${sec("Asegurado", grid([["Nombre", x.Asegurado]].concat(doc ? [doc] : []).concat(det.domicilio || det.localidad ? [["Domicilio", [det.domicilio, det.localidad].filter(Boolean).join(", ")]] : []).concat(x.Email ? [["Mail", x.Email]] : []).concat(det.beneficiario ? [["Beneficiario", det.beneficiario]] : [])))}
       ${veh ? sec("Datos del vehículo", grid([["Marca", V.marca], ["Modelo", V.modelo], ["Año", V.anio], ["Suma asegurada", plata(x.Suma)], ["Patente", x.Patente || "0 km / en trámite"], ["Uso", V.uso || "Particular"]].concat(V.chasis || V.motor ? [["Nro. chasis", V.chasis], ["Nro. motor", V.motor]] : []))) + sec("Cobertura", `<tr><td colspan="2" style="padding:10px 12px;font-size:14px;font-weight:700">${e(V.cobertura)}</td></tr>`) : ""}
       ${tp === "hogar" ? sec("Ubicación del riesgo", grid([["Domicilio", det.ubicacion], ["Tipo de vivienda", det.vivienda]])) : ""}
@@ -5873,7 +5873,7 @@ async function solCertDescargar(x, btn){
 async function solCredDescargar(x, btn){
   const old = btn.textContent; btn.disabled = true; btn.textContent = "Generando…";
   try{ const V = solDet(x).vehiculo || {};
-    const d = {Patente: x.Patente || "0 KM", Compania: x.Compania, Poliza: "Solicitud " + solNro(x) + " (provisoria)", Inicio: x.Desde, Fin: x.Hasta, Asegurado: x.Asegurado, Marca: V.marca, Modelo: V.modelo, Anio: V.anio, Chasis: V.chasis, Motor: V.motor};
+    const d = {Patente: x.Patente || "0 KM", Compania: x.Compania, Poliza: "PROV-" + solNro(x) + " (provisoria)", Inicio: x.Desde, Fin: x.Hasta, Asegurado: x.Asegurado, Marca: V.marca, Modelo: V.modelo, Anio: V.anio, Chasis: V.chasis, Motor: V.motor};
     descargarBlob(await pdfDePiezas([{html: credHtml(d), mm: 150}]), "Credencial provisoria " + limpiaNombre(d.Patente) + " - Solicitud " + limpiaNombre(solNro(x)) + ".pdf"); }
   catch(e){ alert(e.message || "No se pudo generar el PDF."); }
   btn.disabled = false; btn.textContent = old;
