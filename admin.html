@@ -1535,6 +1535,27 @@ function renovHtml(r){
     return `<tr${yo ? ' style="background:var(--tint,rgba(11,107,255,.07))"' : ` data-rv="${datosModulo.rows.indexOf(x)}" style="cursor:pointer"`}><td><b>${esc(x.Poliza)}</b>${yo ? ' <small class="muted" style="padding:0">(esta)</small>' : ""}</td><td>${esc(x.Inicio || "")} → ${esc(x.Fin || "")}</td><td>${x.Endoso ? "Endoso " + esc(x.Endoso) : ""}</td><td>${num(x.Premio) ? money(num(x.Premio)) : ""}</td><td>${x === cadena[0] ? '<span class="pill k-ok">Actual</span>' : '<span class="pill k-mut">Renovada</span>'} ${tdEstadoPill({...c, r: x})}</td></tr>`; };
   return `<div class="panelBox"><h3>Renovaciones de esta unidad</h3><div class="muted" style="padding:0 0 8px">De la más nueva a la más vieja. Tocá una para abrirla.</div><div class="tblwrap"><table><thead><tr><th>Póliza</th><th>Vigencia</th><th></th><th>Premio</th><th>Estado</th></tr></thead><tbody>${cadena.map(fila).join("")}</tbody></table></div></div>`;
 }
+// ===== Flota: todas las unidades (patentes) de una misma póliza =====
+function flotaDe(r){
+  const k = x => canonCia(x.Compania) + "|" + String(x.Poliza || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, "");
+  const kk = k(r); if(kk.endsWith("|")) return [];
+  const base = (datosModulo.rows && datosModulo.rows.length) ? datosModulo.rows : ((busqDatos && busqDatos.rows) || []);
+  return base.map((x, i) => ({x, i})).filter(o => k(o.x) === kk).sort((a, b) => String(a.x.Patente || "").localeCompare(String(b.x.Patente || "")));
+}
+function flotaHtml(r, fl){
+  const fila = o => { const x = o.x, ct = contactosDePoliza(x), veh = [x.Marca, x.Modelo, x.Anio].filter(Boolean).join(" ") || String(riesgoDe(x).resumen || "").replace(/<[^>]+>/g, ""),
+      cont = ct.length ? ct.map(c => esc([c.nombre, c.email, c.whatsapp ? "WA " + c.whatsapp : ""].filter(Boolean).join(" · "))).join("<br>") : `<span class="muted">Sin contacto: abrí la unidad para cargar el del conductor</span>`,
+      es = /anul|baja|cancel/i.test(String(x.Estado || "")), actual = x === r;
+    return `<tr${actual ? ' style="background:#eef3ff"' : ""}><td><b>${esc(x.Patente || "—")}</b>${es ? ` <span class="tag">${esc(x.Estado)}</span>` : ""}</td><td>${esc(veh)}</td><td style="font-size:.84rem">${cont}</td><td class="muted" style="white-space:nowrap">${esc(x.Inicio || "")}${x.Fin ? " – " + esc(x.Fin) : ""}</td>
+      <td style="white-space:nowrap"><button class="btn sm" data-flr="${o.i}">${actual ? "Esta unidad" : "Abrir"}</button> ${ctBoton(x, true)}</td></tr>`; };
+  return `<div class="panelBox"><h3 style="margin:0 0 4px">Unidades de la póliza ${esc(r.Poliza)} (${fl.length})</h3>
+    <div class="muted" style="padding:0 0 8px;font-size:.84rem">Tocá <b>Abrir</b> para ver todos los datos de la unidad y editar su conductor. El botón verde le manda la póliza o la credencial de esa unidad por mail o WhatsApp a su conductor.</div>
+    <div style="overflow-x:auto"><table class="t"><thead><tr><th>Patente</th><th>Vehículo</th><th>Conductor / contacto</th><th>Vigencia</th><th></th></tr></thead><tbody>${fl.map(fila).join("")}</tbody></table></div></div>`;
+}
+function flotaWire(fl){
+  const el = $("polFlota"); if(!el) return;
+  el.querySelectorAll("[data-flr]").forEach(b => b.onclick = () => { const o = fl.find(z => String(z.i) === b.dataset.flr); if(o && o.x !== undefined) abrirPoliza(Object.assign({r: o.x, i: o.i}, tdClasif(o.x))); });
+}
 function abrirPoliza(c){
   const r = c.r, prem = num(r.Premio);
   // Nunca mostramos nuestros propios datos como contacto del cliente
@@ -1555,10 +1576,12 @@ function abrirPoliza(c){
   // Pestañas
   const nCuo = cuotasDe(r).length, hist = movsHtml(r), pdf = tdPdf(r);
   const caja = (sol, vacio) => `<div class="panelBox">${fichaSecciones(r, sol) || `<div class="muted" style="padding:0">${vacio}</div>`}</div>`;
+  const fl = flotaDe(r);
   const secs = [
     {k: "datos", lab: "Póliza", html: caja(["Póliza", "Vigencia"], "Sin datos.")},
     {k: "cli", lab: "Cliente", html: `<div id="polCliBox">${caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.")}</div><div class="panelBox" id="polCtEd" style="margin-top:10px"></div>`},
     {k: "riesgo", lab: "Riesgo", html: caja(["Riesgo asegurado"], "No hay datos del riesgo asegurado.")},
+    ...(fl.length > 1 ? [{k: "flota", lab: "🚚 Flota (" + fl.length + ")", html: `<div id="polFlota">${flotaHtml(r, fl)}</div>`}] : []),
     {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: (fichaSecciones(r, ["Importes"]) ? caja(["Importes"], "") : "") + planPagoHtml(r)},
     {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
     {k: "hist", lab: "Historia", html: hist, oculto: !hist},
@@ -1580,6 +1603,7 @@ function abrirPoliza(c){
     secs.map(x => `<div data-ppanel="${x.k}" class="polPanel">${x.html}</div>`).join("");
   pintarTabs();
   docsPoliza(c);
+  if(fl.length > 1){ flotaWire(fl); cargarContactos().then(() => { if($("polFlota")){ $("polFlota").innerHTML = flotaHtml(r, fl); flotaWire(fl); } }).catch(() => {}); }
   enviosDe(r).then(l => { if($("polEnv")) $("polEnv").innerHTML = enviosHtml(l, 5).replace("margin:0 0 12px", "margin:0"); });
   recBox($("polRec"), {seccion: "Póliza", ref: grClave(r), abierto: true, ejemplo: "Ej: Pedir a la compañía el endoso de cambio de vehículo",
     detalle: [["Póliza", r.Compania + " N° " + r.Poliza], ["Asegurado", nombreDe(r)], ["Riesgo", riesgoDe(r).resumen.replace(/<[^>]+>/g, "")], ["Vigencia", (r.Inicio || "") + " al " + (r.Fin || "")], ["Mail", r.Email || ""], ["Teléfono", r.Telefono || ""]]});
