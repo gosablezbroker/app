@@ -1976,7 +1976,7 @@ function rusApiCaja(){
     const r = $("rusRes"), bt = $("rusProbar"); bt.disabled = true; r.innerHTML = "Consultando a RUS…";
     try{
       const x = await apiPost({action: "admin_rus_api_probar", key: KEY, codigo: $("rusCod").value.trim()});
-      if(!x.ok) r.innerHTML = `<div class="err">${esc(x.error || "No se pudo probar.")}</div>`;
+      if(!x.ok) r.innerHTML = `<div class="err">${esc(x.error || "No se pudo probar.")}</div>` + ((x.intentos || []).length ? `<details style="margin-top:6px"><summary>Ver detalle de los intentos</summary><div style="font-size:.78rem;word-break:break-all">${x.intentos.map(t => esc(t)).join("<br><br>")}</div></details>` : "");
       else r.innerHTML = `<div style="color:var(--ok,#1a9b5b)"><b>✔ Conectó con RUS (${esc(x.entorno)}).</b> ${esc(String(x.total))} propuestas en total. Muestra:</div>` + (x.muestra || []).map(m => `<div style="padding:4px 0;font-size:.86rem">${esc(m.seccion || "")} · póliza ${esc(String(m.poliza || ""))} · ${esc(m.estado || "")} · ${esc(m.vigencia || "")} · ${esc(m.patente || "")} · ${esc(m.socio || "")}</div>`).join("");
     }catch(e){ r.innerHTML = `<div class="err">${esc(e.message || "Se cortó la conexión.")}</div>`; }
     bt.disabled = false;
