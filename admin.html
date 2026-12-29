@@ -392,6 +392,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
           <summary style="cursor:pointer;padding:14px 0;font-weight:700;font-size:1rem">Importación individual por compañía <span class="pill" style="margin-left:6px">Solo si hace falta</span></summary>
           <p class="muted" style="padding:0 0 12px">Sirve para actualizar <strong>una sola compañía</strong> sin tocar las demás. Se usa el mismo Excel de Adminse (o el zip de Galicia), pero <strong>solo se reemplazan las pólizas de la compañía elegida</strong>; el resto del archivo se ignora. Si querés actualizar todo, usá la importación general de arriba.</p>
           <div class="impGrid" id="impGrid"><div class="loading">Cargando…</div></div>
+          <div id="rusApiBox" style="margin-top:14px"></div>
         </details>
       </div>
       <div id="viewTodas" class="hide">
@@ -1953,6 +1954,7 @@ function renderImp(){
   ];
   $("impGrid").innerHTML = items.map((it, i) => `<div class="impCard"><div class="impTop"><b>${esc(it.n)}</b><span class="pill ${it.met.startsWith("Auto") ? "k-ok" : ""}">${it.met.startsWith("Auto") ? "Automática" : "Individual"}</span></div><div class="muted" style="padding:0">${esc(it.sub)}</div><div class="impNum">${it.c}<small>${it.n === "Clientes" ? "clientes" : "pólizas"}</small></div><div class="muted" style="padding:0 0 10px">${it.f ? "Última importación: " + esc(it.f) : (it.c ? "" : "Sin importar todavía")}</div><button class="btn pri sm" data-i="${i}">${it.met.startsWith("Auto") ? "Importar SMG" : "Importar solo " + esc(it.n)}</button></div>`).join("");
   const disparo = {"CAR:SMO":"btnSmgImp", GALC:"btnGalSubir", Clientes:"btnCliSubir"};
+  rusApiCaja();
   $("impGrid").querySelectorAll("button[data-i]").forEach(b => b.onclick = () => {
     const it = items[Number(b.dataset.i)], t = it.tab;
     if(it.imp === "mer"){ $("merFile").click(); return; }
@@ -1963,6 +1965,23 @@ function renderImp(){
   });
 }
 $("impRef").onclick = () => cargarModulo("Importar", true);
+// Río Uruguay por API: por ahora solo una prueba de conexión (consulta, no guarda nada)
+function rusApiCaja(){
+  const b = $("rusApiBox"); if(!b) return;
+  b.innerHTML = `<div class="impCard" style="max-width:640px"><div class="impTop"><b>Río Uruguay por API</b><span class="pill">En prueba</span></div>
+    <div class="muted" style="padding:0">Conexión automática con RUS. Esta prueba solo consulta: no guarda ni cambia nada. Usa las claves cargadas en Apps Script (RUS_API_KEY, RUS_USER, RUS_PASSWORD) y el código de productor (RUS_PRODUCTOR).</div>
+    <div style="display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap"><input id="rusCod" placeholder="Código de productor en RUS (opcional si ya está cargado)" style="max-width:340px"><button class="btn pri sm" id="rusProbar">Probar conexión</button></div>
+    <div id="rusRes" class="muted" style="padding:0"></div></div>`;
+  $("rusProbar").onclick = async () => {
+    const r = $("rusRes"), bt = $("rusProbar"); bt.disabled = true; r.innerHTML = "Consultando a RUS…";
+    try{
+      const x = await apiPost({action: "admin_rus_api_probar", key: KEY, codigo: $("rusCod").value.trim()});
+      if(!x.ok) r.innerHTML = `<div class="err">${esc(x.error || "No se pudo probar.")}</div>`;
+      else r.innerHTML = `<div style="color:var(--ok,#1a9b5b)"><b>✔ Conectó con RUS (${esc(x.entorno)}).</b> ${esc(String(x.total))} propuestas en total. Muestra:</div>` + (x.muestra || []).map(m => `<div style="padding:4px 0;font-size:.86rem">${esc(m.seccion || "")} · póliza ${esc(String(m.poliza || ""))} · ${esc(m.estado || "")} · ${esc(m.vigencia || "")} · ${esc(m.patente || "")} · ${esc(m.socio || "")}</div>`).join("");
+    }catch(e){ r.innerHTML = `<div class="err">${esc(e.message || "Se cortó la conexión.")}</div>`; }
+    bt.disabled = false;
+  };
+}
 
 document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => selectTab("TODAS"));
 function selectTab(tab){
