@@ -1457,7 +1457,7 @@ function planPagoHtml(r){
 }
 const prodDe = r => String(r.Productor || "").replace(/\s+/g, " ").trim();
 function tdFila(c, i){
-  const r = c.r, rd = riesgoDe(r).resumen, prem = num(r.Premio), prim = num(r.Prima);
+  const r = c.r, rd = tdAgrupar && r._flota ? flotaResumen(r) : riesgoDe(r).resumen, prem = tdAgrupar && r._flota ? r._flota.reduce((t, x) => t + num(x.Premio), 0) : num(r.Premio), prim = num(r.Prima);
   return `<tr class="fila" data-i="${c.i}" style="cursor:pointer"><td><b>${esc(r.Poliza)}</b>${tdRenovTxt(r)}</td><td><b>${esc(r.Compania)}</b><br><span class="tag">${esc(r.Ramo || "—")}</span>${prodDe(r) ? `<br><small class="muted" style="padding:0" title="Productor">${esc(prodDe(r))}</small>` : ""}</td>` +
     `<td style="white-space:normal;min-width:200px"><b>${esc(nombreDe(r))}</b>${grupoDe(r) ? ` <span class="tag" title="Grupo" style="background:rgba(124,58,237,.1);color:#6d28d9">👥 ${esc(grupoDe(r))}</span>` : ""}<br><span class="muted" style="padding:0">${rd}</span></td>` +
     `<td>${prem ? `<b>${money(prem)}</b>` : ""}${prim ? `<br><small class="muted" style="padding:0">Prima ${money(prim)}</small>` : ""}${cuotasResumen(r) ? `<br><small class="muted" style="padding:0">${cuotasResumen(r)}</small>` : ""}</td><td style="min-width:170px">${tdVigBar(c)}</td><td>${tdEstadoPill(c)}</td><td>${tdPdfCelda(r)}</td></tr>`;
@@ -1468,7 +1468,7 @@ function tdRenovTxt(r){
   return "";
 }
 function tdTarjeta(c){
-  const r = c.r, rd = riesgoDe(r).resumen, prem = num(r.Premio);
+  const r = c.r, rd = tdAgrupar && r._flota ? flotaResumen(r) : riesgoDe(r).resumen, prem = tdAgrupar && r._flota ? r._flota.reduce((t, x) => t + num(x.Premio), 0) : num(r.Premio);
   return `<div class="pcard" data-i="${c.i}" style="cursor:pointer"><div class="pcTop"><b>${esc(r.Compania)}</b><span>${tdPdfCelda(r)} ${tdEstadoPill(c)}</span></div><div class="pcPol">${esc(r.Poliza)} <span class="tag">${esc(r.Ramo || "—")}</span>${tdRenovTxt(r).replace("<br>", " ")}</div><div class="pcCli">${esc(nombreDe(r))}</div><div class="muted" style="padding:0">${rd}</div>${prodDe(r) ? `<div class="muted" style="padding:2px 0 0"><small>Productor: ${esc(prodDe(r))}</small></div>` : ""}${prem ? `<div class="pcPrem">${money(prem)}</div>` : ""}${cuotasResumen(r) ? `<div class="muted" style="padding:2px 0 0"><small>${cuotasResumen(r)}</small></div>` : ""}${tdVigBar(c)}</div>`;
 }
 // ---- Documentos adjuntos de una póliza (PDF) ----
@@ -1564,7 +1564,7 @@ function abrirPoliza(c){
   $("drawerTit").innerHTML = `<div class="muted" style="padding:0">${esc(r.Compania)} · <span class="tag">${esc(r.Ramo || "—")}</span>${prodDe(r) ? ` · Productor: ${esc(prodDe(r))}` : ""}</div><h3 style="margin:2px 0 4px">Póliza ${esc(r.Poliza)} ${tdEstadoPill(c)}</h3>`;
   // Resumen fijo: cliente, riesgo, premio, vigencia y acciones
   const resumen = `<div class="panelBox" style="margin-bottom:12px"><b style="font-size:1.05rem">${esc(nombreDe(r))}</b>
-      <div class="muted" style="padding:2px 0 0">${riesgoDe(r).resumen}</div>
+      <div class="muted" style="padding:2px 0 0">${r._flota ? flotaResumen(r) : riesgoDe(r).resumen}</div>
       ${tieneMail || tieneTel ? `<div class="muted" style="padding:2px 0 0;font-size:.84rem">${[tieneTel ? "Tel. " + tieneTel : "", tieneMail].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
       <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px">${prem ? `<div class="pcPrem" style="margin:0">${money(prem)}</div>` : ""}<div style="flex:1 1 220px">${tdVigBar(c)}</div></div>
       ${/provis/i.test(String(r.Estado || "")) ? `<div style="margin-top:8px;padding:9px 12px;border-radius:10px;background:#fdf0dc;border-left:4px solid #d97706;font-size:.86rem;line-height:1.45"><b>Renovación provisoria:</b> todavía no la emitió la compañía. Cuando la emita, tocá <b>Editar póliza</b>, poné el número real y cambiá el estado a <b>Vigente</b>.</div>` : ""}
@@ -1823,7 +1823,7 @@ function agruparRenovaciones(rows){
   const par = rows.map((_, i) => i), raiz = i => { while(par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; }, unir = (a, b) => { a = raiz(a); b = raiz(b); if(a !== b) par[b] = a; };
   const cia = r => cuotaKey(r.Compania, "").split("|")[0], nPol = x => normPat(x).replace(/^0+/, "");
   const porPat = {}, porPol = {};
-  rows.forEach((r, i) => { delete r._prev; delete r._ant; delete r._renovada;
+  rows.forEach((r, i) => { delete r._prev; delete r._ant; delete r._renovada; delete r._flota; delete r._flotaDe;
     const pt = normPat(r.Patente); if(pt.length >= 6) (porPat[cia(r) + "|" + pt] = porPat[cia(r) + "|" + pt] || []).push(i);
     (porPol[cia(r) + "|" + nPol(r.Poliza)] = porPol[cia(r) + "|" + nPol(r.Poliza)] || []).push(i); });
   Object.values(porPat).forEach(l => l.forEach(i => unir(l[0], i)));
@@ -1841,6 +1841,20 @@ function agruparRenovaciones(rows){
     ant.forEach(i => { rows[i]._ant = true; rows[i]._renovada = prin; });
     prin._prev = ant.map(i => rows[i]);
   });
+  // Flotas: varias unidades (patentes) de una misma póliza se muestran como una sola póliza.
+  const fk = {};
+  rows.forEach(r => { if(r._ant) return; const p = nPol(r.Poliza); if(!p) return; (fk[canonCia(r.Compania) + "|" + p] = fk[canonCia(r.Compania) + "|" + p] || []).push(r); });
+  Object.values(fk).forEach(l => {
+    if(l.length < 2 || new Set(l.map(r => normPat(r.Patente))).size < 2) return;
+    l.sort((a, b) => String(a.Patente || "").localeCompare(String(b.Patente || "")));
+    const prin = l[0]; prin._flota = l; l.slice(1).forEach(r => { r._flotaDe = prin; });
+  });
+}
+// Texto de las unidades de una flota (para la lista y el detalle)
+function flotaResumen(r){
+  const l = r._flota || []; if(!l.length) return riesgoDe(r).resumen;
+  const un = x => `<b>${esc(x.Patente || "—")}</b> · ${esc([x.Marca, x.Modelo, x.Anio].filter(Boolean).join(" ") || String(riesgoDe(x).resumen || "").replace(/<[^>]+>/g, ""))}`;
+  return `<span class="tag" style="background:rgba(37,99,235,.1);color:#1d4ed8">🚚 Flota · ${l.length} unidades</span>` + l.slice(0, 6).map(x => `<br><span style="font-size:.84rem">${un(x)}</span>`).join("") + (l.length > 6 ? `<br><small class="muted" style="padding:0">+ ${l.length - 6} más</small>` : "");
 }
 // Fecha de emisión de la póliza: la del endoso 0 (o el primer movimiento) que trajo la compañía; si no hay, la de la cartera.
 function emisionDe(r){
@@ -1855,8 +1869,8 @@ function renderTodas(){
   if(currentTab === "CAR:SMO"){ if($("tdCia").value !== "SMG"){ tdPage = 1; } llenarCiaSmg = true; } else if(llenarCiaSmg){ llenarCiaSmg = false; $("tdCia").value = ""; }
   agruparRenovaciones(datosModulo.rows);
   const base = datosModulo.rows.map((r, i) => Object.assign({r, i}, tdClasif(r)));
-  const visibles = tdAgrupar ? base.filter(c => !c.r._ant) : base;
-  const nAnt = base.length - base.filter(c => !c.r._ant).length;
+  const visibles = tdAgrupar ? base.filter(c => !c.r._ant && !c.r._flotaDe) : base;
+  const nAnt = base.length - base.filter(c => !c.r._ant && !c.r._flotaDe).length;
   const cnt = {todas: visibles.length, vigentes: 0, porvencer: 0, vencidas: 0, anuladas: 0};
   visibles.forEach(c => { cnt[c.g]++; });
   const prima = visibles.filter(c => c.g === "vigentes" || c.g === "porvencer").reduce((s, c) => s + num(c.r.Premio), 0);
@@ -1885,7 +1899,7 @@ function renderTodas(){
   f.sort((a, b) => ord === "cli" ? nombreDe(a.r).localeCompare(nombreDe(b.r), "es") : ord === "premio" ? num(b.r.Premio) - num(a.r.Premio) :
     ord === "inicio" ? ((parseDateFlexible(b.r.Inicio) || 0) - (parseDateFlexible(a.r.Inicio) || 0)) : ord === "emision" ? ((emisionDe(b.r) || 0) - (emisionDe(a.r) || 0)) : ((a.d || 8e15) - (b.d || 8e15)));
   datosModulo.tdLista = f;
-  $("tdConteo").innerHTML = esc(f.length + (f.length === 1 ? " póliza" : " pólizas")) + ` <label style="display:inline-flex;gap:6px;align-items:center;margin-left:10px;font-size:.84rem;cursor:pointer" title="Las pólizas viejas que ya se renovaron quedan dentro de la nueva"><input type="checkbox" id="tdAgr" style="width:auto"${tdAgrupar ? " checked" : ""}> Agrupar renovaciones${nAnt ? ` <small class="muted" style="padding:0">(${nAnt} anteriores)</small>` : ""}</label>`;
+  $("tdConteo").innerHTML = esc(f.length + (f.length === 1 ? " póliza" : " pólizas")) + ` <label style="display:inline-flex;gap:6px;align-items:center;margin-left:10px;font-size:.84rem;cursor:pointer" title="Las pólizas viejas que ya se renovaron quedan dentro de la nueva, y las flotas se muestran como una sola póliza"><input type="checkbox" id="tdAgr" style="width:auto"${tdAgrupar ? " checked" : ""}> Agrupar renovaciones y flotas${nAnt ? ` <small class="muted" style="padding:0">(${nAnt} agrupadas)</small>` : ""}</label>`;
   $("tdAgr").onchange = e => { tdAgrupar = e.target.checked; tdPage = 1; renderTodas(); };
   document.querySelectorAll("#tdVista button").forEach(b => b.classList.toggle("on", b.dataset.v === tdVista));
   if(!f.length){ $("tdTabla").innerHTML = `<div class="muted">No hay pólizas para mostrar.</div>`; return; }
