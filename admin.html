@@ -2047,11 +2047,12 @@ function cobGalParseLineas(lineas){
     if(m){
       if(!mes) throw new Error("No encuentro el mes del resumen en el PDF.");
       const t = m[9].trim().split(/\s+/).filter(x => !/^\d{1,3}(,\d{3})+\.\d+$/.test(x)); // la última columna (cambio, ej. 1,535.0000) no se usa
+      const cp = /^\d{5}$/.test(t[0]) ? t.shift() : "0"; // en el resumen del organizador viene el código del productor de cada póliza
       const pa = num(t[0]), premio = num(t[1]), com = num(t[2]), rest = t.slice(4); let neta;
       if(/^\d{2}$/.test(rest[0] || "")){ rest.shift(); rest.shift(); neta = num(rest.shift()); } else neta = num(rest[rest.length - 1]);
       const pol = m[7].replace(/^0+/, ""), endo = String(Number(m[8])), mon = m[4], fecha = `${m[1]}/${String(mes).padStart(2, "0")}/${anio}`;
-      const base = [m[2], m[6], pol, endo, m[3] || "", mon, m[1], pa, com].join("|"); ocu[base] = (ocu[base] || 0) + 1;
-      ult = [base + "#" + ocu[base], fecha, cod, "0", String(Number(m[6])), pol, m[3] || "", m[5].trim(), endo, m[2], premio, pa, com, 0, neta, mon];
+      const base = [cod, cp, m[2], m[6], pol, endo, m[3] || "", mon, m[1], pa, com].join("|"); ocu[base] = (ocu[base] || 0) + 1;
+      ult = [base + "#" + ocu[base], fecha, cod, cp, String(Number(m[6])), pol, m[3] || "", m[5].trim(), endo, m[2], premio, pa, com, 0, neta, mon];
       filas.push(ult); return;
     }
     m = l.match(/^(\d{2})\s+(-?[\d.]+)\s+(-?[\d.]+)$/);
@@ -2074,18 +2075,20 @@ function cobAgrupar(lineas, nombres, ag, mes, modo){
   const gal = modo === "gal";
   // 1) Por agente y recibo: la prima es la suma de las líneas (una por cobertura); en SMG la comisión viene repetida en cada línea
   //    del mismo recibo, así que se cuenta UNA vez (si las líneas traen comisiones distintas, se suman). En Galicia cada línea es un cobro.
-  const gr = {};
-  lineas.forEach((l, i) => {
+  const gr = {}, occ = {};
+  lineas.forEach(l => {
     if(ag && String(l[1]) !== ag) return;
     if(mes && l[0].slice(3) !== mes) return;
-    const k = gal ? "L" + i : [l[1], l[3], l[4], l[6], l[5], l[0], l[7]].join("|"), g = gr[k] || (gr[k] = {ramo: l[3], pol: l[4], cuota: l[6], endo: l[5], fecha: l[0], rec: l[7], mon: l[13] || "$", premio: 0, prima: 0, net: 0, coms: [], ccs: []});
+    let k = [l[1], l[3], l[4], l[6], l[5], l[0], l[7]].join("|"), n = 0;
+    if(gal){ n = occ[k] = (occ[k] || 0) + 1; k += "|#" + n; } // en Galicia cada línea es un cobro: una línea repetida se cuenta aparte
+    const g = gr[k] || (gr[k] = {ramo: l[3], pol: l[4], cuota: l[6], endo: l[5], fecha: l[0], rec: l[7], mon: l[13] || "$", n: n, premio: 0, prima: 0, net: 0, coms: [], ccs: []});
     g.premio += l[8]; g.prima += l[9]; g.net += l[12]; g.coms.push(l[10]); g.ccs.push(l[11]);
   });
   const uno = a => a.length > 1 && a.every(x => Math.abs(x - a[0]) < 0.011) ? a[0] : a.reduce((s, x) => s + x, 0);
   // 2) Mismo cobro visto por organizador y productor: la prima es la misma (no se duplica), las comisiones se suman.
   const ev = {};
-  Object.entries(gr).forEach(([gk, g]) => {
-    const k = gal ? gk : [g.ramo, g.pol, g.cuota, g.endo, g.fecha, g.rec].join("|"), e = ev[k] || (ev[k] = {ramo: g.ramo, pol: g.pol, cuota: g.cuota, fecha: g.fecha, mon: g.mon, premio: 0, prima: 0, com: 0, cc: 0, net: 0});
+  Object.values(gr).forEach(g => {
+    const k = [g.ramo, g.pol, g.cuota, g.endo, g.fecha, g.rec, g.n].join("|"), e = ev[k] || (ev[k] = {ramo: g.ramo, pol: g.pol, cuota: g.cuota, fecha: g.fecha, mon: g.mon, premio: 0, prima: 0, com: 0, cc: 0, net: 0});
     if(Math.abs(g.prima) > Math.abs(e.prima)) e.prima = g.prima;
     if(Math.abs(g.premio) > Math.abs(e.premio)) e.premio = g.premio;
     e.com += uno(g.coms); e.cc += uno(g.ccs); e.net += g.net;
