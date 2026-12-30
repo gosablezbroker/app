@@ -1969,7 +1969,7 @@ function renderImp(){
 $("impRef").onclick = () => cargarModulo("Importar", true);
 // Río Uruguay por API: por ahora solo una prueba de conexión (consulta, no guarda nada)
 // ---- Cobranzas y comisiones de SMG (cuenta corriente del organizador) ----
-const cobS = {lineas: [], nombres: {}, archivos: [], filas: null, nomArch: "", ver: "guardado", q: "", ag: "", mes: "", abierto: {}, cargado: false};
+const cobS = {lineas: [], nombres: {}, archivos: [], filas: null, nomArch: "", ver: "guardado", q: "", ag: "", mes: "", abierto: {}, todas: true, cargado: false};
 function cobNum(v){
   if(typeof v === "number") return v;
   let s = String(v == null ? "" : v).trim(); if(!s) return 0;
@@ -2052,7 +2052,7 @@ function cobPintar(){
   if(q) pols = pols.filter(p => (p.pol + " " + p.nombre).toUpperCase().includes(q));
   pols.sort((a, b) => b.com - a.com);
   const pct = (c, p) => p > 0.01 ? (c / p * 100).toFixed(1).replace(".", ",") + " %" : "—";
-  const MAX = 300, vis = pols.slice(0, MAX);
+  const MAX = cobS.todas ? 100 : 300, vis = pols.slice(0, MAX);
   const head = prev
     ? `<div class="impCard" style="border-color:#e0a800;margin-bottom:12px"><b>Vista previa de «${esc(cobS.nomArch)}»</b> — todavía NO se guardó nada.<div class="muted" style="padding:0;margin:4px 0 8px">${cobS.filas.length.toLocaleString("es-AR")} líneas de comisión liquidada${cobS.ignoradas ? " · " + cobS.ignoradas + " líneas ignoradas (ayuda de gastos y otras que no son de una póliza)" : ""}. Revisá los números abajo y, si está bien, guardá.</div>
         <button class="btn" id="cobGuardar">Guardar en el sistema</button> <button class="btn sm" id="cobDescartar">Descartar</button> <span id="cobMsg" class="muted"></span></div>`
@@ -2067,12 +2067,13 @@ function cobPintar(){
       <input id="cobQ" placeholder="Buscar por póliza o asegurado" value="${esc(cobS.q)}" style="max-width:260px">
       <select id="cobAg"><option value="">Todos los códigos de agente</option>${ags.map(a => `<option value="${a}"${a === cobS.ag ? " selected" : ""}>Agente ${a}</option>`).join("")}</select>
       <select id="cobMes"><option value="">Todos los meses</option>${metas.map(m => `<option value="${m}"${m === cobS.mes ? " selected" : ""}>${m}</option>`).join("")}</select>
+      <button class="btn sm" id="cobTodas">${cobS.todas ? "Cerrar el detalle de cuotas" : "Ver todas las cuotas"}</button>
       <button class="btn sm" id="cobXls">Bajar a Excel</button>
     </div>
     <div style="overflow:auto"><table class="tbl" style="width:100%"><thead><tr><th>Póliza</th><th>Asegurado</th><th>Ramo</th><th style="text-align:right">Cuotas cobradas</th><th>Último cobro</th><th style="text-align:right">Prima cobrada</th><th style="text-align:right">Comisión</th><th style="text-align:right">%</th><th style="text-align:right">Adic. cobranza</th></tr></thead><tbody>
-    ${vis.map(p => { const k = p.ramo + "|" + p.pol, ab = cobS.abierto[k]; return `<tr class="cobFila" data-k="${esc(k)}" style="cursor:pointer"><td>${ab ? "▾" : "▸"} ${esc(p.pol)}</td><td>${esc(p.nombre)}</td><td>${esc(p.ramo)}</td><td style="text-align:right">${p.cobradas}${p.revertidas ? ` <span class="muted" title="Cuotas que se cobraron y se revirtieron">(+${p.revertidas} revertida${p.revertidas > 1 ? "s" : ""})</span>` : ""}</td><td>${esc(p.ult)}</td><td style="text-align:right">${cobM(p.prima)}</td><td style="text-align:right"><b>${cobM(p.com)}</b></td><td style="text-align:right">${pct(p.com, p.prima)}</td><td style="text-align:right">${p.cc ? cobM(p.cc) : ""}</td></tr>` +
+    ${vis.map(p => { const k = p.ramo + "|" + p.pol, ab = cobS.abierto[k] === undefined ? cobS.todas : cobS.abierto[k]; return `<tr class="cobFila" data-k="${esc(k)}" style="cursor:pointer"><td>${ab ? "▾" : "▸"} ${esc(p.pol)}</td><td>${esc(p.nombre)}</td><td>${esc(p.ramo)}</td><td style="text-align:right">${p.cobradas}${p.revertidas ? ` <span class="muted" title="Cuotas que se cobraron y se revirtieron">(+${p.revertidas} revertida${p.revertidas > 1 ? "s" : ""})</span>` : ""}</td><td>${esc(p.ult)}</td><td style="text-align:right">${cobM(p.prima)}</td><td style="text-align:right"><b>${cobM(p.com)}</b></td><td style="text-align:right">${pct(p.com, p.prima)}</td><td style="text-align:right">${p.cc ? cobM(p.cc) : ""}</td></tr>` +
       (ab ? `<tr><td colspan="9" style="background:var(--soft,#f6f7f9);padding:6px 18px"><table class="tbl" style="width:100%"><thead><tr><th>Cuota</th><th>Fecha de cobro</th><th style="text-align:right">Premio</th><th style="text-align:right">Prima</th><th style="text-align:right">Comisión</th><th style="text-align:right">%</th><th></th></tr></thead><tbody>${p.qs.map(c => `<tr><td>${esc(c.cuota)}</td><td>${esc(c.fecha)}</td><td style="text-align:right">${cobM(c.premio)}</td><td style="text-align:right">${cobM(c.prima)}</td><td style="text-align:right">${cobM(c.com)}</td><td style="text-align:right">${pct(c.com, c.prima)}</td><td class="muted">${c.prima > 0.01 ? "" : "revertida"}</td></tr>`).join("")}</tbody></table></td></tr>` : ""); }).join("")}
-    </tbody></table></div>${pols.length > MAX ? `<div class="muted">Se muestran las ${MAX} pólizas con más comisión de ${pols.length.toLocaleString("es-AR")}. Usá el buscador para ver otras.</div>` : ""}` : `<div class="muted">Todavía no hay cobranzas cargadas.</div>`);
+    </tbody></table></div>${pols.length > MAX ? `<div class="muted">Se muestran las ${MAX} pólizas con más comisión (con el detalle de cuotas abierto se muestran menos; cerralo para ver más) de ${pols.length.toLocaleString("es-AR")}. Usá el buscador para ver otras.</div>` : ""}` : `<div class="muted">Todavía no hay cobranzas cargadas.</div>`);
   const ms = t => { const e = $("cobMsg"); if(e) e.innerHTML = t; };
   const fi = $("cobFile");
   if(fi) fi.onchange = async () => {
@@ -2100,7 +2101,8 @@ function cobPintar(){
   const qi = $("cobQ"); if(qi) qi.oninput = () => { cobS.q = qi.value; const pos = qi.selectionStart; cobPintar(); const n = $("cobQ"); n.focus(); n.setSelectionRange(pos, pos); };
   if($("cobAg")) $("cobAg").onchange = e => { cobS.ag = e.target.value; cobPintar(); };
   if($("cobMes")) $("cobMes").onchange = e => { cobS.mes = e.target.value; cobPintar(); };
-  v.querySelectorAll(".cobFila").forEach(tr => tr.onclick = () => { cobS.abierto[tr.dataset.k] = !cobS.abierto[tr.dataset.k]; cobPintar(); });
+  v.querySelectorAll(".cobFila").forEach(tr => tr.onclick = () => { const k = tr.dataset.k, ab = cobS.abierto[k] === undefined ? cobS.todas : cobS.abierto[k]; cobS.abierto[k] = !ab; cobPintar(); });
+  if($("cobTodas")) $("cobTodas").onclick = () => { cobS.todas = !cobS.todas; cobS.abierto = {}; cobPintar(); };
   if($("cobXls")) $("cobXls").onclick = () => {
     const rows = [["Póliza", "Asegurado", "Ramo", "Cuota", "Fecha de cobro", "Premio", "Prima", "Comisión", "% sobre prima", "Adic. cobranza"]];
     cobAgrupar(lineas, nombres, cobS.ag, cobS.mes).filter(p => !q || (p.pol + " " + p.nombre).toUpperCase().includes(q)).sort((a, b) => a.pol - b.pol).forEach(p => p.qs.forEach(c => rows.push([p.pol, p.nombre, p.ramo, Number(c.cuota), c.fecha, c.premio, c.prima, c.com, c.prima > 0.01 ? Math.round(c.com / c.prima * 10000) / 100 : "", c.cc])));
