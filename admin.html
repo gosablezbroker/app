@@ -1585,7 +1585,7 @@ function abrirPoliza(c){
     {k: "cli", lab: "Cliente", html: `<div id="polCliBox">${caja(["Asegurado"], "No hay datos del cliente cargados en esta póliza.")}</div><div class="panelBox" id="polCtEd" style="margin-top:10px"></div>`},
     {k: "riesgo", lab: "Riesgo", html: caja(["Riesgo asegurado"], "No hay datos del riesgo asegurado.")},
     ...(fl.length > 1 ? [{k: "flota", lab: "🚚 Flota (" + fl.length + ")", html: `<div id="polFlota">${flotaHtml(r, fl)}</div>`}] : []),
-    {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: (fichaSecciones(r, ["Importes"]) ? caja(["Importes"], "") : "") + planPagoHtml(r)},
+    {k: "pagos", lab: "Forma de pago" + (nCuo ? " (" + nCuo + ")" : ""), html: (fichaSecciones(r, ["Importes"]) ? caja(["Importes"], "") : "") + planPagoHtml(r) + (/smg/i.test(String(r.Compania || "")) ? `<div id="polCobSmg" style="margin-top:12px"></div>` : "")},
     {k: "docs", lab: "Documentos " + (pdf ? "✔" : "＋"), html: `<div class="panelBox" id="drawerDocs"><h3>Documentos (PDF de la póliza)</h3><div class="loading">Cargando…</div></div>`},
     {k: "hist", lab: "Historia", html: hist, oculto: !hist},
     {k: "recor", lab: "🔔 Recordatorios", html: `<div id="polRec"></div>`},
@@ -1607,6 +1607,7 @@ function abrirPoliza(c){
   pintarTabs();
   docsPoliza(c);
   if(fl.length > 1){ flotaWire(fl); cargarContactos().then(() => { if($("polFlota")){ $("polFlota").innerHTML = flotaHtml(r, fl); flotaWire(fl); } }).catch(() => {}); }
+  if($("polCobSmg")) cobPolizaCargar(r);
   enviosDe(r).then(l => { if($("polEnv")) $("polEnv").innerHTML = enviosHtml(l, 5).replace("margin:0 0 12px", "margin:0"); });
   recBox($("polRec"), {seccion: "Póliza", ref: grClave(r), abierto: true, ejemplo: "Ej: Pedir a la compañía el endoso de cambio de vehículo",
     detalle: [["Póliza", r.Compania + " N° " + r.Poliza], ["Asegurado", nombreDe(r)], ["Riesgo", riesgoDe(r).resumen.replace(/<[^>]+>/g, "")], ["Vigencia", (r.Inicio || "") + " al " + (r.Fin || "")], ["Mail", r.Email || ""], ["Teléfono", r.Telefono || ""]]});
@@ -2037,6 +2038,28 @@ function cobAgrupar(lineas, nombres, ag, mes){
     p.ult = cob.reduce((m, q) => cobOrd(q.fecha) > cobOrd(m) ? q.fecha : m, "");
     return p;
   });
+}
+// Cuotas cobradas y comisión de una póliza de SMG (sale de la importación de cobranzas)
+async function cobPolizaCargar(r){
+  const el = () => $("polCobSmg"); if(!el()) return;
+  el().innerHTML = `<div class="muted" style="padding:0">Buscando cobranzas…</div>`;
+  try{
+    if(!cobS.cargado){
+      const x = await apiPost({action: "admin_cobranzas_leer", key: KEY});
+      if(!x.ok) throw new Error(x.error || "No se pudo leer.");
+      cobS.lineas = x.lineas; cobS.nombres = x.nombres; cobS.archivos = x.archivos; cobS.cargado = true;
+    }
+  }catch(e){ if(el()) el().innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  if(!el()) return;
+  const pol = String(r.Poliza || "").replace(/\D/g, "").replace(/^0+/, "");
+  const lin = cobS.lineas.filter(l => String(l[4]).replace(/^0+/, "") === pol);
+  const ps = pol ? cobAgrupar(lin, cobS.nombres, "", "") : [];
+  if(!ps.length){ el().innerHTML = `<div class="panelBox"><h3>Cobranzas y comisión</h3><div class="muted" style="padding:0">${cobS.archivos.length ? "No hay cobranzas de esta póliza en lo importado." : "Todavía no se importaron cobranzas (Importaciones → Cobranzas SMG)."}</div></div>`; return; }
+  const pct = (c, p) => p > 0.01 ? (c / p * 100).toFixed(1).replace(".", ",") + " %" : "—";
+  el().innerHTML = ps.map(p => `<div class="panelBox" style="margin-bottom:10px"><h3>Cuotas cobradas y comisión${ps.length > 1 ? " (ramo " + esc(p.ramo) + ")" : ""}</h3>
+    <div class="muted" style="padding:0 0 8px">${p.cobradas} cuota${p.cobradas === 1 ? "" : "s"} cobrada${p.cobradas === 1 ? "" : "s"} · Prima cobrada ${cobM(p.prima)} · Comisión <b>${cobM(p.com)}</b> · ${pct(p.com, p.prima)} sobre la prima</div>
+    <div style="overflow:auto"><table class="tbl" style="width:100%"><thead><tr><th>Cuota</th><th>Fecha de cobro</th><th style="text-align:right">Premio</th><th style="text-align:right">Prima</th><th style="text-align:right">Comisión</th><th style="text-align:right">%</th><th></th></tr></thead><tbody>
+    ${p.qs.map(c => `<tr><td>${esc(c.cuota)}</td><td>${esc(c.fecha)}</td><td style="text-align:right">${cobM(c.premio)}</td><td style="text-align:right">${cobM(c.prima)}</td><td style="text-align:right">${cobM(c.com)}</td><td style="text-align:right">${pct(c.com, c.prima)}</td><td class="muted">${c.prima > 0.01 ? "" : "revertida"}</td></tr>`).join("")}</tbody></table></div></div>`).join("");
 }
 async function renderCobSmg(){
   const v = $("cobSmgBody");
