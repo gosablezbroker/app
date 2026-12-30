@@ -321,6 +321,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <button class="tab" data-sec="REP" data-tab="Renovaciones" hidden style="display:none">Renovaciones</button>
         <button class="tab" data-sec="REP" data-tab="Vigentes" hidden style="display:none">Vigentes por ramo</button>
         <button class="tab" data-sec="IMP" data-tab="Importar">Importar</button>
+        <button class="tab" data-sec="IMP" data-tab="CobSMG">Cobranzas SMG</button>
         <button class="tab" data-sec="IMP" data-tab="Portales">Accesos a portales</button>
         <button class="tab" data-sec="SIN" data-tab="Mis siniestros">Gestión de siniestros</button>
         <button class="tab" data-sec="SIN" data-tab="InspPend">Inspecciones pendientes</button>
@@ -466,6 +467,7 @@ input[type=file]{padding:8px 10px;font-size:.82rem}
         <div class="panelTitle"><h2>Inspecciones pendientes</h2><button class="btn sm" id="btnIpRef">Actualizar</button></div>
         <div id="ipBody"><div class="loading">Cargando…</div></div>
       </div>
+      <div id="viewCobSmg" class="hide"><div id="cobSmgBody"></div></div>
       <div id="viewCobranza" class="hide">
         <div id="cbBody"><div class="loading">Cargando…</div></div>
       </div>
@@ -1966,6 +1968,145 @@ function renderImp(){
 }
 $("impRef").onclick = () => cargarModulo("Importar", true);
 // Río Uruguay por API: por ahora solo una prueba de conexión (consulta, no guarda nada)
+// ---- Cobranzas y comisiones de SMG (cuenta corriente del organizador) ----
+const cobS = {lineas: [], nombres: {}, archivos: [], filas: null, nomArch: "", ver: "guardado", q: "", ag: "", mes: "", abierto: {}, cargado: false};
+function cobNum(v){
+  if(typeof v === "number") return v;
+  let s = String(v == null ? "" : v).trim(); if(!s) return 0;
+  if(s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  const n = Number(s); return isFinite(n) ? n : 0;
+}
+function cobFecha(v){
+  if(typeof v === "number" && v > 20000){ const d = new Date(Math.round((v - 25569) * 864e5)); return String(d.getUTCDate()).padStart(2, "0") + "/" + String(d.getUTCMonth() + 1).padStart(2, "0") + "/" + d.getUTCFullYear(); }
+  const m = String(v || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m ? m[1].padStart(2, "0") + "/" + m[2].padStart(2, "0") + "/" + m[3] : "";
+}
+const cobOrd = f => { const p = String(f).split("/"); return p.length === 3 ? p[2] + p[1] + p[0] : ""; };
+const cobM = n => (n < 0 ? "-" : "") + "$ " + Math.abs(n).toLocaleString("es-AR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+function cobLeerArchivo(wb){
+  const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, raw: true, defval: ""});
+  const hi = aoa.findIndex(r => r.map(x => String(x).trim()).includes("Nro_pol") && r.map(x => String(x).trim()).includes("Imp_prima"));
+  if(hi < 0) throw new Error("No parece la cuenta corriente de SMG (no encuentro las columnas Nro_pol e Imp_prima).");
+  const h = aoa[hi].map(x => String(x).trim()), c = k => h.indexOf(k);
+  const filas = [], ocu = {}; let ignoradas = 0;
+  aoa.slice(hi + 1).forEach(r => {
+    const pol = String(r[c("Nro_pol")] || "").replace(/\.0+$/, "").trim(), desc = String(r[c("Txt_desc")] || "");
+    if(!pol || pol === "0" || !/liquidada/i.test(desc)){ if(pol || desc) ignoradas++; return; }
+    const f = cobFecha(r[c("Fec_cob_pago")]), ag = String(r[c("Cod_agente")]).trim(), tp = String(r[c("Cod_tipo_agente")]).trim(), ramo = String(r[c("Cod_ramo")]).trim();
+    const endo = String(r[c("Nro_endoso")]).trim(), cuota = String(r[c("Nro_cuota")]).trim(), rec = String(r[c("Nro_recibo")]).replace(/\.0+$/, "").trim();
+    const premio = cobNum(r[c("Imp_premio")]), prima = cobNum(r[c("Imp_prima")]), com = cobNum(r[c("Imp_comis_normal_eq")]), cc = cobNum(r[c("Comision_cobranzas")]), deb = cobNum(r[c("Debitos_creditos")]);
+    const base = [ag, f, ramo, pol, endo, cuota, rec, premio, prima, com].join("|"); ocu[base] = (ocu[base] || 0) + 1;
+    filas.push([base + "#" + ocu[base], f, ag, tp, ramo, pol, endo, String(r[c("Txt_nombre")] || "").trim(), cuota, rec, premio, prima, com, cc, deb, "Comisión liquidada"]);
+  });
+  if(!filas.length) throw new Error("El archivo no trae comisiones liquidadas de pólizas.");
+  return {filas, ignoradas};
+}
+const cobLin = f => [f[1], f[2], Number(f[3]), f[4], f[5], f[6], f[8], f[9], f[10], f[11], f[12], f[13], f[14]];
+// lin: [fecha, agente, tipo, ramo, pol, endoso, cuota, recibo, premio, prima, comision, comCob, debCred]
+function cobAgrupar(lineas, nombres, ag, mes){
+  const ev = {};
+  lineas.forEach(l => {
+    if(ag && String(l[1]) !== ag) return;
+    if(mes && l[0].slice(3) !== mes) return;
+    const k = [l[3], l[4], l[6], l[5], l[0], l[7]].join("|"), e = ev[k] || (ev[k] = {ramo: l[3], pol: l[4], cuota: l[6], fecha: l[0], premio: 0, prima: 0, com: 0, cc: 0});
+    if(Math.abs(l[9]) > Math.abs(e.prima)) e.prima = l[9];      // la prima es la misma para organizador y productor: no se suma dos veces
+    if(Math.abs(l[8]) > Math.abs(e.premio)) e.premio = l[8];
+    e.com += l[10]; e.cc += l[11];
+  });
+  const pols = {};
+  Object.values(ev).forEach(e => {
+    const pk = e.ramo + "|" + e.pol, p = pols[pk] || (pols[pk] = {ramo: e.ramo, pol: e.pol, nombre: nombres[pk] || "", cuotas: {}});
+    const q = p.cuotas[e.cuota] || (p.cuotas[e.cuota] = {cuota: e.cuota, premio: 0, prima: 0, com: 0, cc: 0, fecha: "", n: 0});
+    q.premio += e.premio; q.prima += e.prima; q.com += e.com; q.cc += e.cc; q.n++;
+    if(e.prima > 0 && cobOrd(e.fecha) > cobOrd(q.fecha)) q.fecha = e.fecha;
+  });
+  return Object.values(pols).map(p => {
+    const qs = Object.values(p.cuotas).sort((a, b) => Number(a.cuota) - Number(b.cuota));
+    const cob = qs.filter(q => q.prima > 0.01);
+    p.qs = qs; p.cobradas = cob.length; p.revertidas = qs.length - cob.length;
+    p.premio = qs.reduce((s, q) => s + q.premio, 0); p.prima = qs.reduce((s, q) => s + q.prima, 0); p.com = qs.reduce((s, q) => s + q.com, 0); p.cc = qs.reduce((s, q) => s + q.cc, 0);
+    p.ult = cob.reduce((m, q) => cobOrd(q.fecha) > cobOrd(m) ? q.fecha : m, "");
+    return p;
+  });
+}
+async function renderCobSmg(){
+  const v = $("cobSmgBody");
+  if(!cobS.cargado){
+    v.innerHTML = `<div class="loading">Cargando cobranzas guardadas…</div>`;
+    try{
+      const x = await apiPost({action: "admin_cobranzas_leer", key: KEY});
+      if(!x.ok) throw new Error(x.error || "No se pudo leer.");
+      cobS.lineas = x.lineas; cobS.nombres = x.nombres; cobS.archivos = x.archivos; cobS.cargado = true;
+    }catch(e){ v.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  }
+  cobPintar();
+}
+function cobPintar(){
+  const v = $("cobSmgBody"), prev = cobS.ver === "previa" && cobS.filas;
+  const lineas = prev ? cobS.filas.map(cobLin) : cobS.lineas, nombres = prev ? Object.fromEntries(cobS.filas.map(f => [f[4] + "|" + f[5], f[7]])) : cobS.nombres;
+  const ags = [...new Set(lineas.map(l => String(l[1])))].sort(), metas = [...new Set(lineas.map(l => l[0].slice(3)))].filter(Boolean).sort((a, b) => a.split("/").reverse().join("").localeCompare(b.split("/").reverse().join("")));
+  if(cobS.ag && !ags.includes(cobS.ag)) cobS.ag = ""; if(cobS.mes && !metas.includes(cobS.mes)) cobS.mes = "";
+  let pols = cobAgrupar(lineas, nombres, cobS.ag, cobS.mes);
+  const tot = pols.reduce((t, p) => ({cob: t.cob + p.cobradas, prima: t.prima + p.prima, com: t.com + p.com, cc: t.cc + p.cc}), {cob: 0, prima: 0, com: 0, cc: 0});
+  const q = cobS.q.trim().toUpperCase();
+  if(q) pols = pols.filter(p => (p.pol + " " + p.nombre).toUpperCase().includes(q));
+  pols.sort((a, b) => b.com - a.com);
+  const pct = (c, p) => p > 0.01 ? (c / p * 100).toFixed(1).replace(".", ",") + " %" : "—";
+  const MAX = 300, vis = pols.slice(0, MAX);
+  const head = prev
+    ? `<div class="impCard" style="border-color:#e0a800;margin-bottom:12px"><b>Vista previa de «${esc(cobS.nomArch)}»</b> — todavía NO se guardó nada.<div class="muted" style="padding:0;margin:4px 0 8px">${cobS.filas.length.toLocaleString("es-AR")} líneas de comisión liquidada${cobS.ignoradas ? " · " + cobS.ignoradas + " líneas ignoradas (ayuda de gastos y otras que no son de una póliza)" : ""}. Revisá los números abajo y, si está bien, guardá.</div>
+        <button class="btn" id="cobGuardar">Guardar en el sistema</button> <button class="btn sm" id="cobDescartar">Descartar</button> <span id="cobMsg" class="muted"></span></div>`
+    : `<div class="panelTitle"><h2>Importación de cobranzas (SMG)</h2></div>
+       <div class="impCard" style="margin-bottom:12px"><div class="muted" style="padding:0;margin-bottom:8px">Subí la cuenta corriente de SMG (el Excel con las comisiones liquidadas). Si volvés a subir el mismo archivo, o uno que repite meses, no se duplica nada.${cobS.archivos.length ? "<br>Ya cargado: " + cobS.archivos.map(esc).join(", ") : ""}</div>
+       <input type="file" id="cobFile" accept=".xlsx,.xls"> <span id="cobMsg" class="muted"></span></div>`;
+  v.innerHTML = head + (lineas.length ? `
+    <div class="kpis" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      ${[["Pólizas", pols.length.toLocaleString("es-AR")], ["Cuotas cobradas", tot.cob.toLocaleString("es-AR")], ["Prima cobrada", cobM(tot.prima)], ["Comisión percibida", cobM(tot.com)], ["% sobre la prima", pct(tot.com, tot.prima)]].map(k => `<div class="impCard" style="padding:8px 14px;min-width:120px"><div class="muted" style="padding:0;font-size:12px">${k[0]}</div><b style="font-size:17px">${k[1]}</b></div>`).join("")}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+      <input id="cobQ" placeholder="Buscar por póliza o asegurado" value="${esc(cobS.q)}" style="max-width:260px">
+      <select id="cobAg"><option value="">Todos los códigos de agente</option>${ags.map(a => `<option value="${a}"${a === cobS.ag ? " selected" : ""}>Agente ${a}</option>`).join("")}</select>
+      <select id="cobMes"><option value="">Todos los meses</option>${metas.map(m => `<option value="${m}"${m === cobS.mes ? " selected" : ""}>${m}</option>`).join("")}</select>
+      <button class="btn sm" id="cobXls">Bajar a Excel</button>
+    </div>
+    <div style="overflow:auto"><table class="tbl" style="width:100%"><thead><tr><th>Póliza</th><th>Asegurado</th><th>Ramo</th><th style="text-align:right">Cuotas cobradas</th><th>Último cobro</th><th style="text-align:right">Prima cobrada</th><th style="text-align:right">Comisión</th><th style="text-align:right">%</th><th style="text-align:right">Adic. cobranza</th></tr></thead><tbody>
+    ${vis.map(p => { const k = p.ramo + "|" + p.pol, ab = cobS.abierto[k]; return `<tr class="cobFila" data-k="${esc(k)}" style="cursor:pointer"><td>${ab ? "▾" : "▸"} ${esc(p.pol)}</td><td>${esc(p.nombre)}</td><td>${esc(p.ramo)}</td><td style="text-align:right">${p.cobradas}${p.revertidas ? ` <span class="muted" title="Cuotas que se cobraron y se revirtieron">(+${p.revertidas} revertida${p.revertidas > 1 ? "s" : ""})</span>` : ""}</td><td>${esc(p.ult)}</td><td style="text-align:right">${cobM(p.prima)}</td><td style="text-align:right"><b>${cobM(p.com)}</b></td><td style="text-align:right">${pct(p.com, p.prima)}</td><td style="text-align:right">${p.cc ? cobM(p.cc) : ""}</td></tr>` +
+      (ab ? `<tr><td colspan="9" style="background:var(--soft,#f6f7f9);padding:6px 18px"><table class="tbl" style="width:100%"><thead><tr><th>Cuota</th><th>Fecha de cobro</th><th style="text-align:right">Premio</th><th style="text-align:right">Prima</th><th style="text-align:right">Comisión</th><th style="text-align:right">%</th><th></th></tr></thead><tbody>${p.qs.map(c => `<tr><td>${esc(c.cuota)}</td><td>${esc(c.fecha)}</td><td style="text-align:right">${cobM(c.premio)}</td><td style="text-align:right">${cobM(c.prima)}</td><td style="text-align:right">${cobM(c.com)}</td><td style="text-align:right">${pct(c.com, c.prima)}</td><td class="muted">${c.prima > 0.01 ? "" : "revertida"}</td></tr>`).join("")}</tbody></table></td></tr>` : ""); }).join("")}
+    </tbody></table></div>${pols.length > MAX ? `<div class="muted">Se muestran las ${MAX} pólizas con más comisión de ${pols.length.toLocaleString("es-AR")}. Usá el buscador para ver otras.</div>` : ""}` : `<div class="muted">Todavía no hay cobranzas cargadas.</div>`);
+  const ms = t => { const e = $("cobMsg"); if(e) e.innerHTML = t; };
+  const fi = $("cobFile");
+  if(fi) fi.onchange = async () => {
+    const f = fi.files[0]; if(!f) return; ms("Leyendo el archivo…");
+    try{
+      if(!window.XLSX) throw new Error("No cargó el lector de Excel. Recargá la página.");
+      const r = cobLeerArchivo(XLSX.read(await f.arrayBuffer(), {type: "array"}));
+      cobS.filas = r.filas; cobS.ignoradas = r.ignoradas; cobS.nomArch = f.name; cobS.ver = "previa"; cobS.abierto = {}; cobPintar();
+    }catch(e){ ms(`<span class="err">${esc(e.message || "No se pudo leer el archivo.")}</span>`); }
+  };
+  if($("cobDescartar")) $("cobDescartar").onclick = () => { cobS.ver = "guardado"; cobS.filas = null; cobS.abierto = {}; cobPintar(); };
+  if($("cobGuardar")) $("cobGuardar").onclick = async () => {
+    const bt = $("cobGuardar"); bt.disabled = true; let nuevas = 0, rep = 0;
+    try{
+      for(let i = 0; i < cobS.filas.length; i += 1500){
+        ms(`Guardando… ${Math.min(i + 1500, cobS.filas.length).toLocaleString("es-AR")} de ${cobS.filas.length.toLocaleString("es-AR")}`);
+        const x = await apiPost({action: "admin_cobranzas_importar", key: KEY, archivo: cobS.nomArch, lineas: cobS.filas.slice(i, i + 1500)});
+        if(!x.ok) throw new Error(x.error || "No se pudo guardar.");
+        nuevas += x.nuevas; rep += x.repetidas;
+      }
+      cobS.ver = "guardado"; cobS.filas = null; cobS.cargado = false; await renderCobSmg();
+      const m = $("cobMsg"); if(m) m.innerHTML = `<b style="color:var(--ok,#1a9b5b)">✔ Guardado: ${nuevas.toLocaleString("es-AR")} líneas nuevas${rep ? " (" + rep.toLocaleString("es-AR") + " ya estaban)" : ""}.</b>`;
+    }catch(e){ ms(`<span class="err">${esc(e.message)} Si se cortó, volvé a subir el archivo: lo que ya se guardó no se duplica.</span>`); bt.disabled = false; }
+  };
+  const qi = $("cobQ"); if(qi) qi.oninput = () => { cobS.q = qi.value; const pos = qi.selectionStart; cobPintar(); const n = $("cobQ"); n.focus(); n.setSelectionRange(pos, pos); };
+  if($("cobAg")) $("cobAg").onchange = e => { cobS.ag = e.target.value; cobPintar(); };
+  if($("cobMes")) $("cobMes").onchange = e => { cobS.mes = e.target.value; cobPintar(); };
+  v.querySelectorAll(".cobFila").forEach(tr => tr.onclick = () => { cobS.abierto[tr.dataset.k] = !cobS.abierto[tr.dataset.k]; cobPintar(); });
+  if($("cobXls")) $("cobXls").onclick = () => {
+    const rows = [["Póliza", "Asegurado", "Ramo", "Cuota", "Fecha de cobro", "Premio", "Prima", "Comisión", "% sobre prima", "Adic. cobranza"]];
+    cobAgrupar(lineas, nombres, cobS.ag, cobS.mes).filter(p => !q || (p.pol + " " + p.nombre).toUpperCase().includes(q)).sort((a, b) => a.pol - b.pol).forEach(p => p.qs.forEach(c => rows.push([p.pol, p.nombre, p.ramo, Number(c.cuota), c.fecha, c.premio, c.prima, c.com, c.prima > 0.01 ? Math.round(c.com / c.prima * 10000) / 100 : "", c.cc])));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Cobranzas SMG"); XLSX.writeFile(wb, "Cobranzas SMG.xlsx");
+  };
+}
 function rusApiCaja(){
   const b = $("rusApiBox"); if(!b) return;
   b.innerHTML = `<div class="impCard" style="max-width:640px"><div class="impTop"><b>Río Uruguay por API</b><span class="pill">En prueba</span></div>
@@ -2000,10 +2141,10 @@ function selectTab(tab){
   $("viewSmg").classList.toggle("hide", tab !== "SMG");
   $("viewCar").classList.toggle("hide", !isCar);
   $("viewGalc").classList.toggle("hide", tab !== "GALC");
-  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", AltaPDF:"viewAlta", Solicitudes:"viewSolic", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", Multicot:"viewMulticot", Vencimientos:"viewVenc", CredVenc:"viewVenc", Enviadas:"viewEnv"};
-  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewSolic","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewMulticot","viewVenc","viewEnv"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
+  const nuevas = {Inicio:"viewInicio", Clientes:"viewClientes", Renovaciones:"viewReno", Vigentes:"viewVigRamo", TODAS:"viewTodas", "CAR:SMO":"viewTodas", Importar:"viewImp", Portales:"viewPortales", Alta:"viewAlta", AltaPDF:"viewAlta", Solicitudes:"viewSolic", CliPol:"viewCliPol", Estudios:"viewEstudios", UsuApp:"viewUsuApp", InspPend:"viewInspPend", Endosos:"viewEndosos", Altas:"viewAltas", Cobranza:"viewCobranza", CobSMG:"viewCobSmg", Multicot:"viewMulticot", Vencimientos:"viewVenc", CredVenc:"viewVenc", Enviadas:"viewEnv"};
+  ["viewImp","viewTodas","viewInicio","viewClientes","viewReno","viewVigRamo","viewPortales","viewAlta","viewSolic","viewCliPol","viewEstudios","viewUsuApp","viewInspPend","viewEndosos","viewAltas","viewCobranza","viewCobSmg","viewMulticot","viewVenc","viewEnv"].forEach(id => $(id).classList.toggle("hide", nuevas[tab] !== id));
   $("viewList").classList.toggle("hide", tab === "SMG" || isSmgCia || isCar || tab === "GALC" || !!nuevas[tab]);
-  if(tab === "Portales") renderPortales(); else if(tab === "Solicitudes") renderSolic(); else if(tab === "Alta") renderAlta(); else if(tab === "AltaPDF"){ altaEstado = {modo: "poliza", r: null, desdePdf: true}; renderAlta(); } else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Vencimientos") renderVencimientos(); else if(tab === "Enviadas") renderEnviadas(); else if(tab === "CredVenc"){ ven.filtro = "credv"; renderVencimientos(); } else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
+  if(tab === "Portales") renderPortales(); else if(tab === "Solicitudes") renderSolic(); else if(tab === "Alta") renderAlta(); else if(tab === "AltaPDF"){ altaEstado = {modo: "poliza", r: null, desdePdf: true}; renderAlta(); } else if(tab === "CliPol") renderCliPol(); else if(tab === "Estudios") renderEstudios(); else if(tab === "UsuApp") renderUsuApp(); else if(tab === "InspPend") renderInspPend(); else if(tab === "Cobranza") renderCobranza(); else if(tab === "CobSMG") renderCobSmg(); else if(tab === "Multicot") renderMulticot(); else if(tab === "Vencimientos") renderVencimientos(); else if(tab === "Enviadas") renderEnviadas(); else if(tab === "CredVenc"){ ven.filtro = "credv"; renderVencimientos(); } else if(tab === "Endosos") renderEndosos(); else if(tab === "Altas") renderAltas(); else if(nuevas[tab]) cargarModulo(tab);
   $("polBusq").classList.add("hide");
   if(sec !== "POL") $("busqGlobal").value = "";
   aplicarBusq();
@@ -2019,7 +2160,7 @@ function selectTab(tab){
     "Reclamos terceros":"Reclamos a la compañía del tercero",
     "Inspecciones":"Inspecciones pedidas por los asegurados",
     "Vehiculos":"Vehículos y pólizas",
-    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Clientes y sus pólizas", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios de la app", "Cobranza":"Cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "Enviadas":"Pólizas enviadas", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
+    "Usuarios":"Usuarios registrados", "Portales":"Accesos a portales", "Alta":"Póliza / endoso", "Solicitudes":"Solicitudes de póliza", "AltaPDF":"Importar póliza desde PDF", "CliPol":"Clientes y sus pólizas", "Estudios":"Estudios de Abogados Gestores", "UsuApp":"Usuarios de la app", "Cobranza":"Cobranzas", "CobSMG":"Importación de cobranzas", "Multicot":"Multicotizador", "Vencimientos":"Vencimientos", "Enviadas":"Pólizas enviadas", "CredVenc":"Credenciales vencidas", "InspPend":"Inspecciones pendientes", "Endosos":"Endosos / bajas", "Altas":"Altas y cotizaciones"
   };
   $("listTitle").textContent = titles[tab] || tab;
   $("buscador").value = "";
