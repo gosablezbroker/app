@@ -1972,7 +1972,7 @@ $("impRef").onclick = () => cargarModulo("Importar", true);
 // ---- Cobranzas y comisiones (SMG y Galicia) ----
 const COBCIA = {
   smg: {n: "SMG", cuota: "Cuota", cuotas: "Cuotas cobradas", extra: "Adic. cobranza", acepta: ".xlsx,.xls", pide: "la cuenta corriente de SMG (el Excel con las comisiones liquidadas)"},
-  gal: {n: "Galicia", cuota: "Endoso", cuotas: "Cobros", extra: "Comisión neta", acepta: ".csv,.txt", pide: "el detalle de cobranza de Galicia (el archivo .csv)"}
+  gal: {n: "Galicia", cuota: "Endoso", cuotas: "Cobros", extra: "Comisión neta", acepta: ".pdf,.csv", pide: "el resumen de cuenta corriente de Galicia (el PDF; también sirve el .csv)"}
 };
 const cobS = {cia: "smg", d: {smg: {lineas: [], nombres: {}, archivos: [], cargado: false}, gal: {lineas: [], nombres: {}, archivos: [], cargado: false}}, filas: null, nomArch: "", ignoradas: 0, ver: "guardado", q: "", ag: "", mes: "", abierto: {}, todas: true};
 function cobNum(v){
@@ -2031,6 +2031,42 @@ function cobLeerGalicia(texto, nombre){
   });
   if(!filas.length) throw new Error("El archivo no trae cobranzas de pólizas.");
   return {filas, ignoradas};
+}
+// Galicia: "Resumen de cuenta corriente productores" (PDF). Trae el día de cada cobro; las líneas con solo
+// jurisdicción e IIBB (02 -6.02 -6.02) se le suman a la comisión neta de la póliza anterior.
+function cobGalParseLineas(lineas){
+  const MESES = {ENERO: 1, FEBRERO: 2, MARZO: 3, ABRIL: 4, MAYO: 5, JUNIO: 6, JULIO: 7, AGOSTO: 8, SEPTIEMBRE: 9, SETIEMBRE: 9, OCTUBRE: 10, NOVIEMBRE: 11, DICIEMBRE: 12};
+  const num = x => { const n = parseFloat(String(x).replace(/,/g, "")); return isFinite(n) ? n : 0; };
+  let mes = 0, anio = 0, cod = "0"; const filas = [], ocu = {}; let ignoradas = 0, ult = null;
+  lineas.forEach(raw => {
+    const l = String(raw).trim(); if(!l) return;
+    let m = l.match(/MES DE ([A-ZÁÉÍÓÚ]+) DE (\d{4})/i);
+    if(m){ mes = MESES[m[1].toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")] || 0; anio = Number(m[2]); return; }
+    m = l.match(/\|\s*(\d{3,})\s*\|\s*\d{2}\/\d{2}\/\d{4}\s*\|/); if(m){ cod = m[1]; return; }
+    m = l.match(/^(\d{2})\s+(\d{5,})\s+(?:(\d+)\s+)?(U\$S|\$)\s+(.+?)\s+(\d{2})\s+(\d{9})\s+(\d{6})\s+(.+)$/);
+    if(m){
+      if(!mes) throw new Error("No encuentro el mes del resumen en el PDF.");
+      const t = m[9].trim().split(/\s+/).filter(x => !/^\d{1,3}(,\d{3})+\.\d+$/.test(x)); // la última columna (cambio, ej. 1,535.0000) no se usa
+      const pa = num(t[0]), premio = num(t[1]), com = num(t[2]), rest = t.slice(4); let neta;
+      if(/^\d{2}$/.test(rest[0] || "")){ rest.shift(); rest.shift(); neta = num(rest.shift()); } else neta = num(rest[rest.length - 1]);
+      const pol = m[7].replace(/^0+/, ""), endo = String(Number(m[8])), mon = m[4], fecha = `${m[1]}/${String(mes).padStart(2, "0")}/${anio}`;
+      const base = [m[2], m[6], pol, endo, m[3] || "", mon, m[1], pa, com].join("|"); ocu[base] = (ocu[base] || 0) + 1;
+      ult = [base + "#" + ocu[base], fecha, cod, "0", String(Number(m[6])), pol, m[3] || "", m[5].trim(), endo, m[2], premio, pa, com, 0, neta, mon];
+      filas.push(ult); return;
+    }
+    m = l.match(/^(\d{2})\s+(-?[\d.]+)\s+(-?[\d.]+)$/);
+    if(m && ult){ ult[14] = Math.round((ult[14] + num(m[3])) * 100) / 100; return; }
+    if(/PAGO DE COMISIONES|TOTALES|Saldo|COMISION COBRADA/i.test(l)) ignoradas++;
+  });
+  if(!filas.length) throw new Error("No encontré cobranzas de pólizas en el PDF.");
+  return {filas, ignoradas};
+}
+async function cobLeerGaliciaPdf(buf){
+  await libsPdf();
+  const pdf = await window.pdfjsLib.getDocument({data: new Uint8Array(buf)}).promise;
+  let lineas = [];
+  for(let i = 1; i <= pdf.numPages; i++) lineas = lineas.concat(ppLineasPagina((await (await pdf.getPage(i)).getTextContent()).items));
+  return cobGalParseLineas(lineas);
 }
 const cobLin = f => [f[1], f[2], Number(f[3]), f[4], f[5], f[6], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15]];
 // lin: [fecha, agente, tipo, ramo, pol, endoso, cuota, recibo, premio, prima, comision, comCob, otro, desc]
@@ -2128,7 +2164,7 @@ function cobPintar(){
     const f = fi.files[0]; if(!f) return; ms("Leyendo el archivo…");
     try{
       let r;
-      if(cia === "gal") r = cobLeerGalicia(new TextDecoder("windows-1252").decode(await f.arrayBuffer()), f.name);
+      if(cia === "gal") r = /\.pdf$/i.test(f.name) ? await cobLeerGaliciaPdf(await f.arrayBuffer()) : cobLeerGalicia(new TextDecoder("windows-1252").decode(await f.arrayBuffer()), f.name);
       else { if(!window.XLSX) throw new Error("No cargó el lector de Excel. Recargá la página."); r = cobLeerArchivo(XLSX.read(await f.arrayBuffer(), {type: "array"})); }
       cobS.filas = r.filas; cobS.ignoradas = r.ignoradas; cobS.nomArch = f.name; cobS.ver = "previa"; cobS.abierto = {}; cobPintar();
     }catch(e){ ms(`<span class="err">${esc(e.message || "No se pudo leer el archivo.")}</span>`); }
