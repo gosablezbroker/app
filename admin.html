@@ -2004,14 +2004,23 @@ function cobLeerArchivo(wb){
 const cobLin = f => [f[1], f[2], Number(f[3]), f[4], f[5], f[6], f[8], f[9], f[10], f[11], f[12], f[13], f[14]];
 // lin: [fecha, agente, tipo, ramo, pol, endoso, cuota, recibo, premio, prima, comision, comCob, debCred]
 function cobAgrupar(lineas, nombres, ag, mes){
-  const ev = {};
+  // 1) Por agente y recibo: la prima es la suma de las líneas (una por cobertura); la comisión que trae el archivo
+  //    está repetida en cada línea del mismo recibo, así que se cuenta UNA vez (si las líneas traen comisiones distintas, se suman).
+  const gr = {};
   lineas.forEach(l => {
     if(ag && String(l[1]) !== ag) return;
     if(mes && l[0].slice(3) !== mes) return;
-    const k = [l[3], l[4], l[6], l[5], l[0], l[7]].join("|"), e = ev[k] || (ev[k] = {ramo: l[3], pol: l[4], cuota: l[6], fecha: l[0], premio: 0, prima: 0, com: 0, cc: 0});
-    if(Math.abs(l[9]) > Math.abs(e.prima)) e.prima = l[9];      // la prima es la misma para organizador y productor: no se suma dos veces
-    if(Math.abs(l[8]) > Math.abs(e.premio)) e.premio = l[8];
-    e.com += l[10]; e.cc += l[11];
+    const k = [l[1], l[3], l[4], l[6], l[5], l[0], l[7]].join("|"), g = gr[k] || (gr[k] = {ramo: l[3], pol: l[4], cuota: l[6], endo: l[5], fecha: l[0], rec: l[7], premio: 0, prima: 0, coms: [], ccs: []});
+    g.premio += l[8]; g.prima += l[9]; g.coms.push(l[10]); g.ccs.push(l[11]);
+  });
+  const uno = a => a.length > 1 && a.every(x => Math.abs(x - a[0]) < 0.011) ? a[0] : a.reduce((s, x) => s + x, 0);
+  // 2) Mismo cobro visto por organizador y productor: la prima es la misma (no se duplica), las comisiones se suman.
+  const ev = {};
+  Object.values(gr).forEach(g => {
+    const k = [g.ramo, g.pol, g.cuota, g.endo, g.fecha, g.rec].join("|"), e = ev[k] || (ev[k] = {ramo: g.ramo, pol: g.pol, cuota: g.cuota, fecha: g.fecha, premio: 0, prima: 0, com: 0, cc: 0});
+    if(Math.abs(g.prima) > Math.abs(e.prima)) e.prima = g.prima;
+    if(Math.abs(g.premio) > Math.abs(e.premio)) e.premio = g.premio;
+    e.com += uno(g.coms); e.cc += uno(g.ccs);
   });
   const pols = {};
   Object.values(ev).forEach(e => {
