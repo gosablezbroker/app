@@ -2138,10 +2138,10 @@ function cobPintar(){
   const MAX = cobS.todas ? 100 : 300, vis = pols.slice(0, MAX);
   const sel = `<div style="display:flex;gap:8px;margin-bottom:12px">${Object.keys(COBCIA).map(k => `<button class="btn sm${k === cia ? " pri" : ""}" data-cobcia="${k}">${COBCIA[k].n}</button>`).join("")}</div>`;
   const head = prev
-    ? `<div class="impCard" style="border-color:#e0a800;margin-bottom:12px"><b>Vista previa de «${esc(cobS.nomArch)}»</b> — todavía NO se guardó nada.<div class="muted" style="padding:0;margin:4px 0 8px">${cobS.filas.length.toLocaleString("es-AR")} líneas de cobranza${cobS.ignoradas ? " · " + cobS.ignoradas + " líneas ignoradas (no son de una póliza)" : ""}. Revisá los números abajo y, si está bien, guardá. Si ya habías subido este mismo archivo, se reemplaza.</div>
+    ? `<div class="impCard" style="border-color:#e0a800;margin-bottom:12px"><b>Vista previa de «${esc(cobS.nomArch)}»</b> — todavía NO se guardó nada.<div class="muted" style="padding:0;margin:4px 0 8px">${cobS.filas.length.toLocaleString("es-AR")} líneas de cobranza${cobS.ignoradas ? " · " + cobS.ignoradas + " líneas ignoradas (no son de una póliza)" : ""}. ${cobS.lotes && cobS.lotes.length > 1 ? "Archivos: " + cobS.lotes.map(x => esc(x.nombre)).join(", ") + ". " : ""}${(cobS.fallas || []).length ? `<span class="err">No se pudieron leer: ${cobS.fallas.join(" · ")}. </span>` : ""}Revisá los números abajo y, si está bien, guardá. Si ya habías subido este mismo archivo, se reemplaza.</div>
         <button class="btn" id="cobGuardar">Guardar en el sistema</button> <button class="btn sm" id="cobDescartar">Descartar</button> <span id="cobMsg" class="muted"></span></div>`
     : `<div class="impCard" style="margin-bottom:12px"><div class="muted" style="padding:0;margin-bottom:8px">Subí ${cc.pide}. Si volvés a subir el mismo archivo, se reemplaza: no se duplica nada.${d.archivos.length ? "<br>Ya cargado: " + d.archivos.map(esc).join(", ") : ""}</div>
-       <input type="file" id="cobFile" accept="${cc.acepta}"> <span id="cobMsg" class="muted"></span></div>`;
+       <input type="file" id="cobFile" accept="${cc.acepta}" multiple> <span id="cobMsg" class="muted"></span></div>`;
   v.innerHTML = `<div class="panelTitle"><h2>Importación de cobranzas</h2></div>` + sel + head + (lineas.length ? `
     <div class="kpis" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
       ${[["Pólizas", pols.length.toLocaleString("es-AR")], [cc.cuotas, tot.cob.toLocaleString("es-AR")], ["Prima cobrada", cobM(tot.prima)], ["Comisión percibida", cobM(tot.com)], ["% sobre la prima", pct(tot.com, tot.prima)]].map(k => `<div class="impCard" style="padding:8px 14px;min-width:120px"><div class="muted" style="padding:0;font-size:12px">${k[0]}</div><b style="font-size:17px">${k[1]}</b></div>`).join("")}
@@ -2161,23 +2161,32 @@ function cobPintar(){
   v.querySelectorAll("[data-cobcia]").forEach(b => b.onclick = () => { if(b.dataset.cobcia === cobS.cia) return; Object.assign(cobS, {cia: b.dataset.cobcia, ver: "guardado", filas: null, q: "", ag: "", mes: "", abierto: {}}); renderCobSmg(); });
   const fi = $("cobFile");
   if(fi) fi.onchange = async () => {
-    const f = fi.files[0]; if(!f) return; ms("Leyendo el archivo…");
-    try{
-      let r;
-      if(cia === "gal") r = /\.pdf$/i.test(f.name) ? await cobLeerGaliciaPdf(await f.arrayBuffer()) : cobLeerGalicia(new TextDecoder("windows-1252").decode(await f.arrayBuffer()), f.name);
-      else { if(!window.XLSX) throw new Error("No cargó el lector de Excel. Recargá la página."); r = cobLeerArchivo(XLSX.read(await f.arrayBuffer(), {type: "array"})); }
-      cobS.filas = r.filas; cobS.ignoradas = r.ignoradas; cobS.nomArch = f.name; cobS.ver = "previa"; cobS.abierto = {}; cobPintar();
-    }catch(e){ ms(`<span class="err">${esc(e.message || "No se pudo leer el archivo.")}</span>`); }
+    const fs = [...fi.files]; if(!fs.length) return;
+    const lotes = [], fallas = []; let ign = 0;
+    for(const f of fs){
+      ms(`Leyendo ${esc(f.name)}…`);
+      try{
+        let r;
+        if(cia === "gal") r = /\.pdf$/i.test(f.name) ? await cobLeerGaliciaPdf(await f.arrayBuffer()) : cobLeerGalicia(new TextDecoder("windows-1252").decode(await f.arrayBuffer()), f.name);
+        else { if(!window.XLSX) throw new Error("No cargó el lector de Excel. Recargá la página."); r = cobLeerArchivo(XLSX.read(await f.arrayBuffer(), {type: "array"})); }
+        lotes.push({nombre: f.name, filas: r.filas}); ign += r.ignoradas;
+      }catch(e){ fallas.push(`${esc(f.name)}: ${esc(e.message || "no se pudo leer")}`); }
+    }
+    if(!lotes.length){ ms(`<span class="err">${fallas.join("<br>")}</span>`); return; }
+    cobS.lotes = lotes; cobS.filas = lotes.flatMap(x => x.filas); cobS.ignoradas = ign; cobS.fallas = fallas;
+    cobS.nomArch = lotes.length === 1 ? lotes[0].nombre : lotes.length + " archivos"; cobS.ver = "previa"; cobS.abierto = {}; cobPintar();
   };
   if($("cobDescartar")) $("cobDescartar").onclick = () => { cobS.ver = "guardado"; cobS.filas = null; cobS.abierto = {}; cobPintar(); };
   if($("cobGuardar")) $("cobGuardar").onclick = async () => {
     const bt = $("cobGuardar"); bt.disabled = true; let nuevas = 0, rep = 0;
     try{
-      for(let i = 0; i < cobS.filas.length; i += 1500){
-        ms(`Guardando… ${Math.min(i + 1500, cobS.filas.length).toLocaleString("es-AR")} de ${cobS.filas.length.toLocaleString("es-AR")}`);
-        const x = await apiPost({action: "admin_cobranzas_importar", key: KEY, hoja: cia, archivo: cobS.nomArch, reemplazar: i === 0, lineas: cobS.filas.slice(i, i + 1500)});
-        if(!x.ok) throw new Error(x.error || "No se pudo guardar.");
-        nuevas += x.nuevas; rep += x.repetidas;
+      for(const lote of cobS.lotes){
+        for(let i = 0; i < lote.filas.length; i += 1500){
+          ms(`Guardando ${esc(lote.nombre)}… ${Math.min(i + 1500, lote.filas.length).toLocaleString("es-AR")} de ${lote.filas.length.toLocaleString("es-AR")}`);
+          const x = await apiPost({action: "admin_cobranzas_importar", key: KEY, hoja: cia, archivo: lote.nombre, reemplazar: i === 0, lineas: lote.filas.slice(i, i + 1500)});
+          if(!x.ok) throw new Error(x.error || "No se pudo guardar.");
+          nuevas += x.nuevas; rep += x.repetidas;
+        }
       }
       cobS.ver = "guardado"; cobS.filas = null; d.cargado = false; await renderCobSmg();
       const m = $("cobMsg"); if(m) m.innerHTML = `<b style="color:var(--ok,#1a9b5b)">✔ Guardado: ${nuevas.toLocaleString("es-AR")} líneas${rep ? " (" + rep.toLocaleString("es-AR") + " ya estaban)" : ""}.</b>`;
